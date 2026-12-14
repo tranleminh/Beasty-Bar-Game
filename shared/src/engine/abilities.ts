@@ -3,7 +3,6 @@ import type { ActionPayload, CardInstance, GameState } from "../types/game";
 import type { BanishStyle, GameEvent, MoveStyle } from "../types/events";
 
 /**
- * Helper dùng chung cho Ticket 1.4:
  * Kiểm tra xem lá bài có phải Ngọ (07_blocker) đang chặn đường hay không.
  */
 export function isBlocker(card: CardInstance): boolean {
@@ -112,9 +111,102 @@ function resolveApex(
 }
 
 /**
+ * 11_charger (Sửu / Trâu):
+ * Đẩy lên phía trước vượt qua mọi con yếu hơn `effectiveRank`,
+ * chỉ dừng lại khi gặp con bằng/mạnh hơn hoặc gặp 07_blocker (Ngọ).
+ */
+function resolveCharger(
+  state: GameState,
+  actorCard: CardInstance,
+  effectiveRank: number,
+  events: GameEvent[],
+): void {
+  const startIndex = state.queue.findIndex((c) => c.id === actorCard.id);
+  if (startIndex <= 0) {
+    return;
+  }
+
+  let targetIndex = startIndex;
+  let blockerCardId: string | null = null;
+
+  for (let i = startIndex - 1; i >= 0; i--) {
+    const frontCard = state.queue[i];
+    if (isBlocker(frontCard)) {
+      blockerCardId = frontCard.id;
+      break;
+    }
+
+    const frontRank = ANIMAL_ROLE_SPECS[frontCard.roleId].rank;
+    if (frontRank < effectiveRank) {
+      targetIndex = i;
+    } else {
+      break;
+    }
+  }
+
+  if (targetIndex < startIndex) {
+    moveCardInQueue(state, actorCard.id, targetIndex, "charge", events);
+  }
+
+  if (blockerCardId) {
+    events.push({
+      type: "BLOCKED",
+      actorCardId: actorCard.id,
+      blockerCardId,
+    });
+  }
+}
+
+/**
+ * 10_predator (Dần / Hổ):
+ * Loại bỏ mọi con yếu hơn `effectiveRank` đứng liên tiếp phía trước nó,
+ * dừng lại khi gặp con bằng/mạnh hơn hoặc gặp 07_blocker (Ngọ).
+ */
+function resolvePredator(
+  state: GameState,
+  actorCard: CardInstance,
+  effectiveRank: number,
+  events: GameEvent[],
+): void {
+  const actorIndex = state.queue.findIndex((c) => c.id === actorCard.id);
+  if (actorIndex <= 0) {
+    return;
+  }
+
+  const targetIds: string[] = [];
+  let blockerCardId: string | null = null;
+
+  for (let i = actorIndex - 1; i >= 0; i--) {
+    const frontCard = state.queue[i];
+    if (isBlocker(frontCard)) {
+      blockerCardId = frontCard.id;
+      break;
+    }
+
+    const frontRank = ANIMAL_ROLE_SPECS[frontCard.roleId].rank;
+    if (frontRank < effectiveRank) {
+      targetIds.push(frontCard.id);
+    } else {
+      break;
+    }
+  }
+
+  if (targetIds.length > 0) {
+    banishCardsFromQueue(state, actorCard.id, targetIds, "chase", events);
+  }
+
+  if (blockerCardId) {
+    events.push({
+      type: "BLOCKED",
+      actorCardId: actorCard.id,
+      blockerCardId,
+    });
+  }
+}
+
+/**
  * 09_sorter (Tị / Rắn):
- * Sắp xếp toàn bộ hàng chờ theo sức mạnh giảm dần.
- * Các con cùng sức mạnh giữ nguyên thứ tự tương đối ban đầu (stable sort).
+ * Sắp xếp toàn bộ hàng chờ theo sức mạnh giảm dần (stable sort).
  */
 function resolveSorter(
   state: GameState,
@@ -147,6 +239,40 @@ function resolveSorter(
 }
 
 /**
+ * 08_stepper (Mùi / Dê):
+ * Nhảy vượt qua đúng 1 con đứng ngay trước mặt nếu con đó yếu hơn `effectiveRank`.
+ * Lưu ý: KHÔNG bị 07_blocker (Ngọ) chặn (rank 7 < 8 vẫn vượt bình thường).
+ */
+function resolveStepper(
+  state: GameState,
+  actorCard: CardInstance,
+  effectiveRank: number,
+  events: GameEvent[],
+): void {
+  const actorIndex = state.queue.findIndex((c) => c.id === actorCard.id);
+  if (actorIndex <= 0) {
+    return;
+  }
+
+  const frontCard = state.queue[actorIndex - 1];
+  const frontRank = ANIMAL_ROLE_SPECS[frontCard.roleId].rank;
+
+  if (frontRank < effectiveRank) {
+    const [card] = state.queue.splice(actorIndex, 1);
+    state.queue.splice(actorIndex - 1, 0, card);
+
+    events.push({
+      type: "SKIP_OVER",
+      cardId: actorCard.id,
+      fromIndex: actorIndex,
+      toIndex: actorIndex - 1,
+      skippedCardIds: [frontCard.id],
+      style: "step",
+    });
+  }
+}
+
+/**
  * 06_reverser (Hợi / Lợn):
  * Đảo ngược hoàn toàn đầu - đuôi hàng chờ.
  */
@@ -170,9 +296,8 @@ function resolveReverser(
 
 /**
  * 04_swarm (Thân / Khỉ):
- * - Nếu chỉ có 1 mình -> không làm gì.
- * - Nếu có >= 2 con 04_swarm trong hàng -> đuổi hết 12_apex & 11_charger,
- *   rồi tất cả 04_swarm kéo lên đầu hàng (con mới đánh đứng đầu nhất).
+ * Nếu có >= 2 con 04_swarm -> đuổi hết 12_apex & 11_charger,
+ * rồi các con 04_swarm kéo lên đầu hàng (con mới đánh đứng đầu nhất).
  */
 function resolveSwarm(
   state: GameState,
@@ -193,7 +318,6 @@ function resolveSwarm(
 
   banishCardsFromQueue(state, actorCard.id, scaredIds, "swarm_scare", events);
 
-  // Con mới đánh lên index 0; các con Khỉ cũ xếp ngay sau theo thứ tự trước đó
   moveCardInQueue(state, actorCard.id, 0, "swarm", events);
   otherSwarmIds.forEach((swarmId, idx) => {
     moveCardInQueue(state, swarmId, idx + 1, "swarm", events);
@@ -202,8 +326,8 @@ function resolveSwarm(
 
 /**
  * 01_disruptor (Tí / Chuột):
- * Loại tất cả các con thuộc 2 mức sức mạnh cao nhất hiện có trong hàng.
- * Không tự loại 01_disruptor (và không tự loại bản thân actor nếu Mão mượn chiêu).
+ * Loại tất cả các con thuộc 2 mức sức mạnh cao nhất hiện có trong hàng
+ * (không tự loại 01_disruptor).
  */
 function resolveDisruptor(
   state: GameState,
@@ -232,6 +356,33 @@ function resolveDisruptor(
 }
 
 /**
+ * Thực thi 1 trong 3 năng lực lặp lại theo `effectiveRoleId`.
+ * Export để Ticket 1.5 (05_mimic) có thể gọi trực tiếp.
+ */
+export function executeRecurringRoleAbility(
+  state: GameState,
+  actorCard: CardInstance,
+  effectiveRoleId: AnimalRoleId,
+  events: GameEvent[],
+): void {
+  const effectiveRank = ANIMAL_ROLE_SPECS[effectiveRoleId].rank;
+
+  switch (effectiveRoleId) {
+    case "11_charger":
+      resolveCharger(state, actorCard, effectiveRank, events);
+      break;
+    case "10_predator":
+      resolvePredator(state, actorCard, effectiveRank, events);
+      break;
+    case "08_stepper":
+      resolveStepper(state, actorCard, effectiveRank, events);
+      break;
+    default:
+      break;
+  }
+}
+
+/**
  * Thực thi năng lực tức thời theo vai trò `effectiveRoleId`.
  * Tách riêng hàm này để Ticket 1.5 (05_mimic) có thể gọi lại trực tiếp.
  */
@@ -246,6 +397,10 @@ export function executeImmediateRoleAbility(
     case "12_apex":
       resolveApex(state, actorCard, events);
       break;
+    case "11_charger":
+    case "10_predator":
+      executeRecurringRoleAbility(state, actorCard, effectiveRoleId, events);
+      break;
     case "09_sorter":
       resolveSorter(state, actorCard, effectiveRoleId, events);
       break;
@@ -259,10 +414,11 @@ export function executeImmediateRoleAbility(
       resolveDisruptor(state, actorCard, events);
       break;
     case "07_blocker":
-      // Nội tại đứng chặn 11_charger & 10_predator (xử lý ở Ticket 1.4)
+    case "08_stepper":
+      // 07_blocker là nội tại; 08_stepper không kích hoạt ở lượt vừa đánh xuống
       break;
     default:
-      // Các vai trò còn lại sẽ được bổ sung ở Ticket 1.4 và Ticket 1.5
+      // Các vai trò còn lại sẽ được bổ sung ở Ticket 1.5
       break;
   }
 }
@@ -287,11 +443,31 @@ export function resolveImmediateAbility(
 
 /**
  * Pha 2: Quét từ đầu hàng -> cuối hàng để kích hoạt năng lực lặp lại (Recurring).
- * Sẽ được cài đặt chi tiết ở Ticket 1.4.
+ * Mỗi lá kích hoạt tối đa 1 lần mỗi lượt và bỏ qua lá vừa đánh ở lượt hiện tại.
  */
 export function resolveRecurringAbilities(
-  _state: GameState,
-  _events: GameEvent[],
+  state: GameState,
+  events: GameEvent[],
 ): void {
-  // Stub cho Ticket 1.4
+  const processedIds = new Set<string>();
+
+  while (true) {
+    const nextCard = state.queue.find((card) => {
+      if (processedIds.has(card.id)) {
+        return false;
+      }
+      if (!ANIMAL_ROLE_SPECS[card.roleId].isRecurring) {
+        return false;
+      }
+      return card.playedOnTurn !== state.turnNumber;
+    });
+
+    if (!nextCard) {
+      break;
+    }
+
+    processedIds.add(nextCard.id);
+    executeRecurringRoleAbility(state, nextCard, nextCard.roleId, events);
+  }
 }
+
