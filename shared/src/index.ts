@@ -10,3 +10,7 @@ export interface PongPayload {
   clientSentAt: number;
   serverTime: string;
 }
+
+export * from "./types/roles";
+export * from "./types/game";
+export * from "./types/events";
