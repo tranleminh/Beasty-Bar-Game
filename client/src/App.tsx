@@ -1,16 +1,100 @@
-import { GAME_TITLE, GAME_VERSION } from "@game/shared";
+import { useEffect, useRef, useState } from "react";
+import { io, type Socket } from "socket.io-client";
+import {
+  GAME_TITLE,
+  GAME_VERSION,
+  type PingPayload,
+  type PongPayload,
+} from "@game/shared";
+
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
 
 export default function App() {
+  const socketRef = useRef<Socket | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [statusText, setStatusText] = useState("Đang kết nối tới server...");
+  const [pongInfo, setPongInfo] = useState<string | null>(null);
+  const [pinging, setPinging] = useState(false);
+
+  useEffect(() => {
+    const socket = io(SERVER_URL, {
+      transports: ["websocket", "polling"],
+    });
+    socketRef.current = socket;
+
+    socket.on("connect", () => {
+      setConnected(true);
+      setStatusText(`Đã kết nối (ID: ${socket.id})`);
+    });
+
+    socket.on("disconnect", () => {
+      setConnected(false);
+      setStatusText("Mất kết nối — đang thử kết nối lại...");
+    });
+
+    socket.on("connect_error", () => {
+      setConnected(false);
+      setStatusText(
+        "Chưa kết nối được (nếu dùng Render free, chờ 30-50s để server thức dậy)",
+      );
+    });
+
+    socket.on("pong_server", (data: PongPayload) => {
+      const latency = Math.max(0, Date.now() - data.clientSentAt);
+      const localTime = new Date(data.serverTime).toLocaleTimeString("vi-VN");
+      setPongInfo(
+        `${data.message} | Giờ server: ${localTime} | Độ trễ: ${latency}ms`,
+      );
+      setPinging(false);
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, []);
+
+  const handlePing = () => {
+    if (!socketRef.current || !connected) return;
+    setPinging(true);
+    const payload: PingPayload = { clientSentAt: Date.now() };
+    socketRef.current.emit("ping_server", payload);
+  };
+
   return (
-    <main className="min-h-dvh flex flex-col items-center justify-center p-6 text-center">
-      <div className="border-4 border-amber-400 bg-red-950/90 px-8 py-6 shadow-[6px_6px_0_0_#000]">
+    <main className="min-h-dvh flex flex-col items-center justify-center p-4 text-center">
+      <div className="w-full max-w-md border-4 border-amber-400 bg-red-950/90 px-6 py-6 shadow-[6px_6px_0_0_#000]">
         <h1 className="text-5xl text-amber-300 tracking-wide">{GAME_TITLE}</h1>
-        <p className="mt-3 text-2xl text-amber-100">
-          Phiên bản v{GAME_VERSION} — Kiểm tra dấu tiếng Việt &amp; Pixel UI
+        <p className="mt-2 text-xl text-amber-100/80">
+          v{GAME_VERSION} — Walking Skeleton
         </p>
-        <div className="mt-5 inline-block border-2 border-amber-300 bg-amber-500/20 px-4 py-1 text-xl text-amber-200 pixelated">
-          Tailwind + React + @game/shared OK
+
+        <div className="mt-5 border-2 border-amber-500/40 bg-black/40 p-3 text-left text-lg">
+          <p className="break-all text-amber-200/80">
+            Server: <span className="text-amber-100">{SERVER_URL}</span>
+          </p>
+          <p className="mt-1">
+            Trạng thái:{" "}
+            <span
+              className={connected ? "text-emerald-400" : "text-orange-300"}
+            >
+              {statusText}
+            </span>
+          </p>
         </div>
+
+        <button
+          onClick={handlePing}
+          disabled={!connected || pinging}
+          className="mt-5 w-full cursor-pointer border-4 border-amber-300 bg-amber-500 px-4 py-2 text-2xl text-red-950 shadow-[4px_4px_0_0_#000] active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {pinging ? "Đang gửi Ping..." : "Ping Server"}
+        </button>
+
+        {pongInfo && (
+          <div className="mt-4 border-2 border-emerald-400 bg-emerald-950/70 p-3 text-xl text-emerald-200">
+            {pongInfo}
+          </div>
+        )}
       </div>
     </main>
   );
