@@ -8,9 +8,9 @@
     "client"
   ],
   "scripts": {
+    "dev:server": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "test:shared": "npm test -w shared",
     "typecheck": "tsc -p shared/tsconfig.json && tsc -p server/tsconfig.json && tsc -p client/tsconfig.json"
-  },
-  "devDependencies": {
-    "typescript": "^7.0.2"
   }
 }
