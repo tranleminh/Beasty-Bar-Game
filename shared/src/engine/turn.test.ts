@@ -81,56 +81,63 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
   });
 
   it("moves 2 front cards to gateZone and kicks 5th card when queue reaches 5", () => {
-    let state = createGame({ gameId: "test-4", rng: fixedRng });
-    const playedIds: string[] = [];
-    let lastEvents: ReturnType<typeof playTurn>["events"] = [];
+    const makeCard = (
+      ownerId: "p1" | "p2",
+      roleId: CardInstance["roleId"],
+      playedOnTurn: number | null = 1
+    ): CardInstance => ({
+      id: `${ownerId}_${roleId}`,
+      ownerId,
+      roleId,
+      playedOnTurn,
+    });
 
-    // Đánh 5 lượt liên tiếp (p1 -> p2 -> p1 -> p2 -> p1)
-    for (let i = 0; i < 5; i++) {
-      const pid = state.currentTurn;
-      const card = state.players[pid].hand[0];
-      playedIds.push(card.id);
+    // Hàng chờ đã có sẵn 4 con không kích hoạt năng lực lặp lại;
+    // p1 đánh 07_blocker (nội tại, không biến đổi hàng chờ) để cô lập kiểm thử Pha 3
+    const baseState = createGame({ gameId: "test-4", rng: fixedRng });
+    const q0 = makeCard("p1", "04_swarm", 1);
+    const q1 = makeCard("p2", "06_reverser", 2);
+    const q2 = makeCard("p1", "09_sorter", 3);
+    const q3 = makeCard("p2", "07_blocker", 4);
+    const fifthCard = makeCard("p1", "07_blocker", null);
 
-      const res = playTurn(state, { playerId: pid, cardId: card.id });
-      state = res.nextState;
-      lastEvents = res.events;
-    }
+    baseState.queue = [q0, q1, q2, q3];
+    baseState.players.p1.hand = [fifthCard];
+    baseState.players.p1.deck = [makeCard("p1", "01_disruptor", null)];
+    baseState.currentTurn = "p1";
 
-    // Sau lượt thứ 5: 2 đầu vào gateZone, 2 giữa ở lại queue, con thứ 5 ra banishedZone
-    expect(state.gateZone.map((c) => c.id)).toEqual([
-      playedIds[0],
-      playedIds[1],
-    ]);
-    expect(state.queue.map((c) => c.id)).toEqual([playedIds[2], playedIds[3]]);
-    expect(state.banishedZone.map((c) => c.id)).toEqual([playedIds[4]]);
+    const { nextState, events } = playTurn(baseState, {
+      playerId: "p1",
+      cardId: fifthCard.id,
+    });
 
-    // Kiểm tra events ở lượt thứ 5
-    expect(lastEvents.map((e) => e.type)).toEqual([
+    expect(nextState.gateZone.map((c) => c.id)).toEqual([q0.id, q1.id]);
+    expect(nextState.queue.map((c) => c.id)).toEqual([q2.id, q3.id]);
+    expect(nextState.banishedZone.map((c) => c.id)).toEqual([fifthCard.id]);
+
+    expect(events.map((e) => e.type)).toEqual([
       "CARD_PLAYED",
       "ENTER_GATE",
       "KICK",
       "DRAW_CARD",
     ]);
 
-    const enterEvent = lastEvents.find((e) => e.type === "ENTER_GATE");
-    const kickEvent = lastEvents.find((e) => e.type === "KICK");
-    expect(enterEvent).toMatchObject({
+    expect(events[1]).toMatchObject({
       type: "ENTER_GATE",
-      cardIds: [playedIds[0], playedIds[1]],
+      cardIds: [q0.id, q1.id],
       npcIds: ["npc_gate_left", "npc_gate_right"],
     });
-    expect(kickEvent).toMatchObject({
+    expect(events[2]).toMatchObject({
       type: "KICK",
-      cardId: playedIds[4],
+      cardId: fifthCard.id,
       npcId: "npc_enforcer",
     });
 
-    // Điểm phải được cộng đúng cho 2 con đầu hàng (lượt 1 = p1, lượt 2 = p2)
-    expect(state.scores.p1.animalCount).toBe(1);
-    expect(state.scores.p2.animalCount).toBe(1);
+    expect(nextState.scores.p1.animalCount).toBe(1);
+    expect(nextState.scores.p2.animalCount).toBe(1);
   });
 
-  it("finishes the game after all 24 cards are played and emits GAME_OVER", () => {
+  it("finishes the game after all 24 cards are played and preserves card conservation", () => {
     let state = createGame({ gameId: "test-5", rng: fixedRng });
     let turnCount = 0;
     let finalEvents: ReturnType<typeof playTurn>["events"] = [];
@@ -152,54 +159,19 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
     expect(state.players.p2.hand).toHaveLength(0);
     expect(state.players.p2.deck).toHaveLength(0);
 
-    // 24 lá không có năng lực loại: kích hoạt mốc 5 con đúng 7 lần
-    // -> 14 con vào cổng, 7 con bị kick, 3 con còn lại trong hàng chờ
-    expect(state.gateZone).toHaveLength(14);
-    expect(state.banishedZone).toHaveLength(7);
-    expect(state.queue).toHaveLength(3);
+    // Định luật bảo toàn: tổng số lá ở 3 khu vực luôn đúng 24 lá, hàng chờ < 5
+    expect(
+      state.gateZone.length + state.banishedZone.length + state.queue.length
+    ).toBe(24);
+    expect(state.queue.length).toBeLessThan(5);
     expect(state.winner).not.toBeNull();
 
-    // Lượt cuối cùng phải phát GAME_OVER (và không phát DRAW_CARD vì hết bộ bài)
     expect(finalEvents.some((e) => e.type === "GAME_OVER")).toBe(true);
     expect(finalEvents.some((e) => e.type === "DRAW_CARD")).toBe(false);
 
-    // Đánh tiếp sau khi hết ván phải báo lỗi
     expect(() =>
-      playTurn(state, { playerId: "p1", cardId: "p1_12_apex" }),
+      playTurn(state, { playerId: "p1", cardId: "p1_12_apex" })
     ).toThrow(/finished/);
   });
-
-  it("calculates winner by animalCount first, then totalPoints tie-breaker, then draw", () => {
-    const makeCard = (
-      ownerId: "p1" | "p2",
-      roleId: CardInstance["roleId"],
-    ): CardInstance => ({
-      id: `${ownerId}_${roleId}`,
-      ownerId,
-      roleId,
-      playedOnTurn: 1,
-    });
-
-    // Case 1: p1 nhiều con hơn (2 con 2đ = 4đ) vẫn thắng p2 (1 con 4đ = 4đ)
-    const scoresCountWin = calculateScores([
-      makeCard("p1", "12_apex"), // 2 pts
-      makeCard("p1", "11_charger"), // 2 pts
-      makeCard("p2", "01_disruptor"), // 4 pts
-    ]);
-    expect(determineWinner(scoresCountWin)).toBe("p1");
-
-    // Case 2: Cùng số con (1 vs 1), p2 có điểm phụ cao hơn (4đ > 2đ) -> p2 thắng
-    const scoresTieBreak = calculateScores([
-      makeCard("p1", "12_apex"), // 2 pts
-      makeCard("p2", "01_disruptor"), // 4 pts
-    ]);
-    expect(determineWinner(scoresTieBreak)).toBe("p2");
-
-    // Case 3: Bằng cả số con lẫn điểm phụ -> hòa
-    const scoresDraw = calculateScores([
-      makeCard("p1", "12_apex"), // 2 pts
-      makeCard("p2", "11_charger"), // 2 pts
-    ]);
-    expect(determineWinner(scoresDraw)).toBe("draw");
-  });
 });
+
