@@ -18,6 +18,7 @@ import { useThemeAsset } from "../theme/useThemeAsset";
 import { useSound } from "../audio/SoundContext";
 import { NpcSprite } from "../components/AnimalSprite";
 import { ServerWakeupBanner } from "../components/game/ServerWakeupBanner";
+import { CheatsheetModal } from "../components/game/CheatsheetModal";
 import { GameBoardPage, type OnlineTurnPacket } from "./GameBoardPage";
 import {
   buildInviteUrl,
@@ -88,6 +89,7 @@ export function OnlineLobbyPage({
   const [error, setError] = useState<RoomErrorPayload | null>(null);
   const [copiedType, setCopiedType] = useState<"link" | "code" | null>(null);
   const [practicingWhileWaiting, setPracticingWhileWaiting] = useState(false);
+  const [showCheatsheet, setShowCheatsheet] = useState(false);
 
   // Tự focus vào ô biệt danh khi người dùng mở link mời (nhất là tab ẩn danh chưa có tên)
   useEffect(() => {
@@ -472,6 +474,15 @@ export function OnlineLobbyPage({
             >
               Gallery
             </button>
+            <button
+              type="button"
+              onClick={() => setShowCheatsheet(true)}
+              title="Bí Kíp 12 Con Giáp"
+              style={{ borderColor: accent, color: accent }}
+              className="cursor-pointer border bg-black/55 px-2 py-0.5 font-bold hover:bg-amber-400 hover:text-black"
+            >
+              ? Luật
+            </button>
           </div>
         </div>
 
@@ -776,6 +787,12 @@ export function OnlineLobbyPage({
           </div>
         )}
       </div>
+
+      <CheatsheetModal
+        open={showCheatsheet}
+        onClose={() => setShowCheatsheet(false)}
+        inMatch={false}
+      />
     </main>
   );
 }

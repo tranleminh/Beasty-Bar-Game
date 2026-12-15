@@ -10,6 +10,7 @@ interface TopBarProps {
   speed: PlaybackSpeed;
   onToggleSpeed: () => void;
   onBack?: () => void;
+  onOpenCheatsheet?: () => void;
 }
 
 export function TopBar({
@@ -18,6 +19,7 @@ export function TopBar({
   speed,
   onToggleSpeed,
   onBack,
+  onOpenCheatsheet,
 }: TopBarProps) {
   const { theme, themeId, setThemeId } = useTheme();
   const { muted, toggleMute, bgmMuted, toggleBgmMute } = useSound();
@@ -164,6 +166,22 @@ export function TopBar({
         >
           {themeId === "tet_zodiac" ? "Tết" : "Temp"}
         </button>
+
+        {onOpenCheatsheet && (
+          <button
+            type="button"
+            onClick={onOpenCheatsheet}
+            title="Mở Bí Kíp 12 Con Giáp (Luật chơi nhanh)"
+            aria-label="Mở Bí Kíp 12 Con Giáp"
+            style={{
+              borderColor: theme.palette.accent,
+              color: theme.palette.accent,
+            }}
+            className="cursor-pointer border-2 bg-black/60 px-2 py-0.5 text-sm leading-tight font-bold hover:bg-amber-400 hover:text-black sm:px-2.5 sm:text-lg"
+          >
+            ?
+          </button>
+        )}
       </div>
     </header>
   );

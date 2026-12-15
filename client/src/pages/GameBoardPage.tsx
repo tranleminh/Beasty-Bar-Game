@@ -23,6 +23,7 @@ import { CardDetailModal } from "../components/game/CardDetailModal";
 import { ActionBar } from "../components/game/ActionBar";
 import { JumpChoiceModal } from "../components/game/JumpChoiceModal";
 import { GameOverModal } from "../components/game/GameOverModal";
+import { CheatsheetModal } from "../components/game/CheatsheetModal";
 import {
   buildJumpAction,
   isActionAllowed,
@@ -444,6 +445,7 @@ export function GameBoardPage({
     roleId: AnimalRoleId;
     ownerId?: PlayerId;
   } | null>(null);
+  const [showCheatsheet, setShowCheatsheet] = useState(false);
   const [hoveredRoleId, setHoveredRoleId] = useState<AnimalRoleId | null>(null);
 
   const {
@@ -810,6 +812,7 @@ export function GameBoardPage({
         speed={speed}
         onToggleSpeed={() => setSpeed((s) => (s === 1 ? 1.5 : 1))}
         onBack={onBack}
+        onOpenCheatsheet={() => setShowCheatsheet(true)}
       />
 
       {/* Dải Đối thủ cố định chiều cao h-8 sm:h-9 */}
@@ -1144,6 +1147,13 @@ export function GameBoardPage({
           onBackHome={online ? online.onLeaveRoom : onBack}
         />
       )}
+
+      {/* Popup Bí Kíp 12 Con Giáp — mở/đóng độc lập, không ảnh hưởng trạng thái đang chọn */}
+      <CheatsheetModal
+        open={showCheatsheet}
+        onClose={() => setShowCheatsheet(false)}
+        inMatch
+      />
     </div>
   );
 }
