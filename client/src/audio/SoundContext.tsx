@@ -42,6 +42,7 @@ interface SoundContextValue {
   bgmMuted: boolean;
   toggleBgmMute: () => void;
   bgmPhase: BgmPhase;
+  activeBgmPhase: BgmPhase;
   bgmBar: number;
   bgmTempo: number | null;
   bgmDefaultTempo: number;
@@ -78,6 +79,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   });
 
   const [bgmPhase, setBgmPhaseState] = useState<BgmPhase>("stopped");
+  const [activeBgmPhase, setActiveBgmPhase] = useState<BgmPhase>("stopped");
   const [bgmBar, setBgmBar] = useState<number>(0);
   const [bgmTempo, setBgmTempoState] = useState<number | null>(null);
 
@@ -100,6 +102,14 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     return () => {
       engine?.dispose();
     };
+  }, []);
+
+  useEffect(() => {
+    const engine = bgmEngineRef.current;
+    if (!engine) return;
+    return engine.subscribePhaseChange((phase) => {
+      setActiveBgmPhase(phase);
+    });
   }, []);
 
   // Cập nhật bản nhạc theo theme hiện tại (tet_zodiac -> Ngày Xuân Long Phụng Sum Vầy; placeholder -> im lặng)
@@ -293,6 +303,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       bgmMuted,
       toggleBgmMute,
       bgmPhase,
+      activeBgmPhase,
       bgmBar,
       bgmTempo,
       bgmDefaultTempo,
@@ -310,6 +321,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       bgmMuted,
       toggleBgmMute,
       bgmPhase,
+      activeBgmPhase,
       bgmBar,
       bgmTempo,
       bgmDefaultTempo,

@@ -25,6 +25,15 @@ import { JumpChoiceModal } from "../components/game/JumpChoiceModal";
 import { GameOverModal } from "../components/game/GameOverModal";
 import { CheatsheetModal } from "../components/game/CheatsheetModal";
 import {
+  StageTransitionBanner,
+  type BannerStage,
+} from "../components/game/StageTransitionBanner";
+import {
+  getGameStage,
+  STAGE_ORDER,
+  type GameStage,
+} from "../utils/gameStage";
+import {
   buildJumpAction,
   isActionAllowed,
   selectQueueTarget,
@@ -412,7 +421,7 @@ export function GameBoardPage({
   online?: OnlineBoardProps;
 }) {
   const { theme } = useTheme();
-  const { playSfx, setBgmPhase } = useSound();
+  const { playSfx, setBgmPhase, activeBgmPhase } = useSound();
   const cardBackUrl = useThemeAsset(theme?.boardAssets?.cardBack);
   const { queueSprite, handSprite } = useResponsiveSpriteSizes();
 
@@ -520,6 +529,8 @@ export function GameBoardPage({
     setAwaitingServer(false);
     setSelection({ phase: "idle" });
     setErrorMsg(null);
+    announcedStageRef.current = getGameStage(syncedState);
+    setStageBanner(null);
     setLastTurnLog("Đã đồng bộ lại trạng thái bàn chơi mới nhất.");
   }, [online?.syncVersion, online?.sanitizedState, online?.lastTurn, cancelAnimation]);
 
@@ -530,29 +541,76 @@ export function GameBoardPage({
     setErrorMsg(online.serverError);
   }, [online?.serverError]);
 
-  // Tự động đổi 3 giai đoạn nhạc nền theo tổng số bài còn lại (24 -> 16 -> 8 -> 0)
+  // Tự động đổi 3 giai đoạn nhạc nền theo tỷ lệ số bài còn lại (early -> mid -> late)
+  const currentStage: GameStage = getGameStage(displayState);
+
   useEffect(() => {
     if (displayState.status === "finished") {
       setBgmPhase("stopped");
       return;
     }
+    setBgmPhase(currentStage);
+  }, [currentStage, displayState.status, setBgmPhase]);
 
-    const totalRemainingCards =
-      displayState.players.p1.hand.length +
-      displayState.players.p1.deck.length +
-      displayState.players.p2.hand.length +
-      displayState.players.p2.deck.length;
+  const [stageBanner, setStageBanner] = useState<{
+    stage: BannerStage;
+    key: number;
+  } | null>(null);
+  const announcedStageRef = useRef<GameStage>(getGameStage(gameState));
+  const trackedGameIdRef = useRef<string>(gameState.gameId);
+  const bannerTimerRef = useRef<number | null>(null);
 
-    if (totalRemainingCards > 16) {
-      setBgmPhase("early");
-    } else if (totalRemainingCards > 8) {
-      setBgmPhase("mid");
-    } else if (totalRemainingCards > 0) {
-      setBgmPhase("late");
-    } else {
-      setBgmPhase("stopped");
+  // Khi sang ván mới / đổi preset Sandbox / vừa reconnect từ giữa trận: đồng bộ mốc hiện tại để không bật banner giả
+  useEffect(() => {
+    if (trackedGameIdRef.current !== displayState.gameId) {
+      trackedGameIdRef.current = displayState.gameId;
+      announcedStageRef.current = getGameStage(displayState);
+      setStageBanner(null);
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+        bannerTimerRef.current = null;
+      }
     }
-  }, [displayState, setBgmPhase]);
+  }, [displayState]);
+
+  // Kích hoạt banner đúng nhịp nhạc nền vừa chuyển sang Mid hoặc Late
+  useEffect(() => {
+    if (displayState.status !== "playing") return;
+    if (activeBgmPhase !== "mid" && activeBgmPhase !== "late") return;
+
+    // Chỉ hiện khi giai đoạn thực sự tiến lên (early -> mid, mid -> late, hoặc early -> late)
+    if (STAGE_ORDER[activeBgmPhase] <= STAGE_ORDER[announcedStageRef.current]) {
+      return;
+    }
+
+    // Khớp với giai đoạn hiện tại của bàn chơi (tránh trễ từ ván trước)
+    if (STAGE_ORDER[currentStage] < STAGE_ORDER[activeBgmPhase]) {
+      return;
+    }
+
+    announcedStageRef.current = activeBgmPhase;
+    setStageBanner((prev) => ({
+      stage: activeBgmPhase,
+      key: (prev?.key ?? 0) + 1,
+    }));
+
+    if (bannerTimerRef.current !== null) {
+      window.clearTimeout(bannerTimerRef.current);
+    }
+    bannerTimerRef.current = window.setTimeout(() => {
+      setStageBanner(null);
+      bannerTimerRef.current = null;
+    }, 3500);
+  }, [activeBgmPhase, currentStage, displayState.status]);
+
+  // Dọn timer khi unmount
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+      }
+    };
+  }, []);
 
   // Tắt nhạc nền sạch sẽ khi rời màn hình bàn chơi
   useEffect(() => {
@@ -600,6 +658,12 @@ export function GameBoardPage({
     setHideGameOverModal(false);
     setInspectedRole(null);
     setHoveredRoleId(null);
+    announcedStageRef.current = getGameStage(next);
+    setStageBanner(null);
+    if (bannerTimerRef.current !== null) {
+      window.clearTimeout(bannerTimerRef.current);
+      bannerTimerRef.current = null;
+    }
     setLastTurnLog(hintLog);
   };
 
@@ -1153,6 +1217,12 @@ export function GameBoardPage({
         open={showCheatsheet}
         onClose={() => setShowCheatsheet(false)}
         inMatch
+      />
+
+      {/* Banner thông báo chuyển giai đoạn Giữa trận / Chặng cuối theo nhịp nhạc */}
+      <StageTransitionBanner
+        stage={stageBanner?.stage ?? null}
+        bannerKey={stageBanner?.key ?? 0}
       />
     </div>
   );

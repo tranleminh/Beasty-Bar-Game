@@ -53,9 +53,23 @@ export class AdaptiveBgmEngine {
   private isPausedByVisibility = false;
 
   private onBarChange?: (info: { phase: BgmPhase; bar: number }) => void;
+  private phaseListeners = new Set<(phase: BgmPhase) => void>();
 
   constructor(onBarChange?: (info: { phase: BgmPhase; bar: number }) => void) {
     this.onBarChange = onBarChange;
+  }
+
+  public subscribePhaseChange(
+    listener: (phase: BgmPhase) => void,
+  ): () => void {
+    this.phaseListeners.add(listener);
+    return () => {
+      this.phaseListeners.delete(listener);
+    };
+  }
+
+  private emitPhaseChange(phase: BgmPhase): void {
+    this.phaseListeners.forEach((listener) => listener(phase));
   }
 
   public setTrack(track: AdaptiveBgmTrack | null): void {
@@ -104,6 +118,7 @@ export class AdaptiveBgmEngine {
 
     if (!this.track || !ctx) {
       this.pendingPhase = phase;
+      this.emitPhaseChange(phase);
       return;
     }
 
@@ -115,22 +130,29 @@ export class AdaptiveBgmEngine {
       return;
     }
 
-    // Nếu đang phát pha khác và yêu cầu chuyển mượt -> hẹn đổi tại ranh giới ô nhịp kế tiếp
+    const isAudioActivelyTicking =
+      this.timerId !== null &&
+      ctx.state === "running" &&
+      !this.isMuted &&
+      !this.isPausedByVisibility;
+
+    // Nếu đang phát pha khác, đang có tiếng và yêu cầu chuyển mượt -> hẹn đổi tại ranh giới ô nhịp kế tiếp
     if (
       this.activePhase !== "stopped" &&
-      this.timerId !== null &&
+      isAudioActivelyTicking &&
       !options?.immediate
     ) {
       this.pendingPhase = phase;
       return;
     }
 
-    // Bắt đầu mới hoặc đổi ngay lập tức
+    // Bắt đầu mới, đổi ngay lập tức, hoặc đang tắt tiếng / chưa mở khóa audio
     this.activePhase = phase;
     this.pendingPhase = null;
     this.barIndex = 0;
     this.nextBarTime = ctx.currentTime + 0.06;
     this.syncMasterGain();
+    this.emitPhaseChange(this.activePhase);
     this.startLoop();
   }
 
@@ -163,6 +185,7 @@ export class AdaptiveBgmEngine {
     }
 
     this.onBarChange?.({ phase: "stopped", bar: 0 });
+    this.emitPhaseChange("stopped");
   }
 
   public dispose(): void {
@@ -260,6 +283,7 @@ export class AdaptiveBgmEngine {
         this.pendingPhase = null;
         this.barIndex = 0;
         this.syncMasterGain();
+        this.emitPhaseChange(this.activePhase);
       }
 
       if (this.activePhase === "stopped") break;
