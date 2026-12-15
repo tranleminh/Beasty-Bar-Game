@@ -112,5 +112,27 @@
       "roleDescription": "Bế con đứng thứ 5 ra ngoài khi hàng chờ đầy.",
       "color": "#ef4444"
     }
+  },
+  "vfx": {
+    "firecracker": {
+      "name": "VFX: Disrupt",
+      "description": "Hiệu ứng nổ diện rộng.",
+      "color": "#6366f1"
+    },
+    "dust_spark": {
+      "name": "VFX: Dash / Bolt",
+      "description": "Hiệu ứng di chuyển nhanh & giáng sét.",
+      "color": "#f59e0b"
+    },
+    "blocked": {
+      "name": "VFX: Blocked",
+      "description": "Hiệu ứng chặn đứng đòn tấn công.",
+      "color": "#ef4444"
+    },
+    "mask": {
+      "name": "VFX: Mimic",
+      "description": "Hiệu ứng sao chép năng lực.",
+      "color": "#06b6d4"
+    }
   }
 }

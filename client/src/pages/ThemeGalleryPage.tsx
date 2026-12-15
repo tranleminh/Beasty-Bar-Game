@@ -11,6 +11,8 @@ import {
   NpcSprite,
   type SpriteState,
 } from "../components/AnimalSprite";
+import { VFX_IDS } from "../theme/types";
+import { VfxSprite } from "../components/VfxSprite";
 
 export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
   const { themeId, setThemeId, availableThemes, theme, isLoading, error } =
@@ -18,7 +20,9 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
   const [globalState, setGlobalState] = useState<SpriteState>("idle");
   const [previewOwner, setPreviewOwner] = useState<PlayerId>("p1");
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
-
+  const [zoomScale, setZoomScale] = useState<1 | 2 | 3>(2);
+  const [showGrid, setShowGrid] = useState(false);
+  const spriteDisplaySize = (theme?.frameSize ?? 48) * zoomScale;
   const triggerSingleAction = (id: string) => {
     setActiveCardId(id);
     window.setTimeout(() => {
@@ -121,6 +125,31 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
               Phe: <strong>{previewOwner.toUpperCase()}</strong>
             </button>
 
+            {/* Zoom chuẩn bội số nguyên 48px / 96px / 144px */}
+            <button
+              onClick={() =>
+                setZoomScale((z) => (z === 3 ? 1 : ((z + 1) as 1 | 2 | 3)))
+              }
+              style={{ borderColor: theme.palette.boardBorder }}
+              className="cursor-pointer border-2 bg-black/40 px-3 py-1"
+            >
+              Zoom:{" "}
+              <strong>
+                {zoomScale}x ({spriteDisplaySize}px)
+              </strong>
+            </button>
+
+            {/* Bật/tắt lưới kiểm tra lệch tâm */}
+            <button
+              onClick={() => setShowGrid((g) => !g)}
+              style={{
+                borderColor: showGrid ? "#22d3ee" : theme.palette.boardBorder,
+              }}
+              className="cursor-pointer border-2 bg-black/40 px-3 py-1"
+            >
+              Lưới tâm: <strong>{showGrid ? "BẬT" : "TẮT"}</strong>
+            </button>
+
             {onBack && (
               <button
                 onClick={onBack}
@@ -128,6 +157,51 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
               >
                 ← Quay lại
               </button>
+            )}
+            {/* Danh sách 4 Hiệu Ứng Pixel (VFX) */}
+            {theme.vfx && (
+              <section className="mt-8 pb-8">
+                <h2
+                  style={{ color: theme.palette.accent }}
+                  className="mb-3 text-3xl"
+                >
+                  4 Hiệu Ứng Pixel — VFX ({VFX_IDS.length})
+                </h2>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {VFX_IDS.map((vfxId) => {
+                    const meta = theme.vfx?.[vfxId];
+                    if (!meta) return null;
+                    return (
+                      <div
+                        key={vfxId}
+                        style={{
+                          backgroundColor: theme.palette.panelBg,
+                          borderColor: theme.palette.boardBorder,
+                        }}
+                        className="flex items-center gap-3 border-2 p-3 shadow-[4px_4px_0_0_#000]"
+                      >
+                        <VfxSprite
+                          vfxId={vfxId}
+                          size={Math.min(spriteDisplaySize, 96)}
+                        />
+                        <div className="flex-1 text-left">
+                          <h3 className="text-xl leading-tight">{meta.name}</h3>
+                          <span className="inline-block border border-white/25 bg-black/40 px-1.5 text-xs">
+                            {vfxId}
+                          </span>
+                          <p
+                            style={{ color: theme.palette.textMuted }}
+                            className="mt-1 text-base leading-snug"
+                          >
+                            {meta.description}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
             )}
           </div>
         </header>
@@ -187,7 +261,8 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
                       roleId={roleId}
                       state={cardState}
                       ownerId={previewOwner}
-                      size={72}
+                      size={spriteDisplaySize}
+                      showGrid={showGrid}
                     />
                     <button
                       onClick={() => triggerSingleAction(roleId)}
@@ -259,7 +334,12 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
                   className="flex items-center gap-4 border-2 p-3 shadow-[4px_4px_0_0_#000]"
                 >
                   <div className="flex flex-col items-center gap-2">
-                    <NpcSprite roleId={npcId} state={npcState} size={68} />
+                    <NpcSprite
+                      roleId={npcId}
+                      state={npcState}
+                      size={spriteDisplaySize}
+                      showGrid={showGrid}
+                    />
                     <button
                       onClick={() => triggerSingleAction(npcId)}
                       className="cursor-pointer border border-white/30 bg-black/50 px-2 py-0.5 text-sm hover:bg-white/10"

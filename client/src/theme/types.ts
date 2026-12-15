@@ -3,6 +3,14 @@ import type { AnimalRoleId, NpcRoleId } from "@game/shared";
 export const AVAILABLE_THEMES = ["placeholder", "tet_zodiac"] as const;
 export type ThemeId = (typeof AVAILABLE_THEMES)[number];
 
+export const VFX_IDS = [
+  "firecracker",
+  "dust_spark",
+  "blocked",
+  "mask",
+] as const;
+export type VfxId = (typeof VFX_IDS)[number];
+
 export interface ThemePalette {
   boardBg: string;
   boardBorder: string;
@@ -36,14 +44,24 @@ export interface NpcThemeMeta {
   spriteFile?: string;
 }
 
+export interface VfxThemeMeta {
+  name: string;
+  description: string;
+  color: string;
+  spriteFile?: string;
+}
+
 export interface ThemeConfig {
   id: ThemeId;
   name: string;
   subtitle: string;
   spriteMode: "placeholder" | "spritesheet";
   frameSize: number;
+  frameWidth?: number; // Dành cho nâng cấp sprite chữ nhật (Early Access)
+  frameHeight?: number; // Dành cho nâng cấp sprite chữ nhật (Early Access)
   palette: ThemePalette;
   zones: ThemeZones;
   animals: Record<AnimalRoleId, AnimalThemeMeta>;
   npcs: Record<NpcRoleId, NpcThemeMeta>;
+  vfx?: Record<VfxId, VfxThemeMeta>;
 }

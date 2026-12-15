@@ -127,5 +127,31 @@
       "color": "#ef4444",
       "spriteFile": "sprites/npcs/npc_enforcer.png"
     }
+  },
+  "vfx": {
+    "firecracker": {
+      "name": "Pháo Tép Nổ",
+      "description": "Khói & hoa lửa khi Tí (Chuột) ném pháo.",
+      "color": "#ef4444",
+      "spriteFile": "vfx/vfx_firecracker.png"
+    },
+    "dust_spark": {
+      "name": "Bụi Chạy & Tia Sét",
+      "description": "Hiệu ứng lao húc (Sửu), phóng nhảy (Tuất/Mùi) và búa Thiên Lôi.",
+      "color": "#fbbf24",
+      "spriteFile": "vfx/vfx_dust_spark.png"
+    },
+    "blocked": {
+      "name": "Dấu X Chặn Đường",
+      "description": "Hiện ra khi Ngọ (Ngựa) đá chặn Sửu hoặc Dần.",
+      "color": "#f43f5e",
+      "spriteFile": "vfx/vfx_blocked.png"
+    },
+    "mask": {
+      "name": "Mặt Nạ Giấy Bồi",
+      "description": "Bay sang khi Mão (Mèo) mượn chiêu của con giáp khác.",
+      "color": "#38bdf8",
+      "spriteFile": "vfx/vfx_mask.png"
+    }
   }
 }

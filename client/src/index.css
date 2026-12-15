@@ -37,23 +37,7 @@
   }
 }
 
-@keyframes spritesheet-idle {
-  from {
-    background-position: 0% 0%;
-  }
-  to {
-    background-position: -200% 0%;
-  }
-}
-
-@keyframes spritesheet-action {
-  from {
-    background-position: -200% 0%;
-  }
-  to {
-    background-position: -400% 0%;
-  }
-}
+/* Strip ngang 4 frame (width = 400% khung): mỗi frame chiếm đúng 25% */
 
 .animate-sprite-idle {
   animation: sprite-bob-idle 1.1s steps(2, end) infinite;
@@ -61,12 +45,4 @@
 
 .animate-sprite-action {
   animation: sprite-pop-action 0.45s steps(3, end) infinite;
-}
-
-.animate-sheet-idle {
-  animation: spritesheet-idle 0.8s steps(2) infinite;
-}
-
-.animate-sheet-action {
-  animation: spritesheet-action 0.4s steps(2) infinite;
 }
