@@ -266,21 +266,15 @@ function drawQueuePath() {
 function drawBanishedAbyss() {
   const g = new PixelCanvas(48, 32);
 
-  // Mép con đường mây đứt đoạn ở cạnh trái (nối tiếp từ ô thứ 5)
-  g.rect(1, 20, 10, 5, "G");
-  g.rect(1, 21, 8, 3, "R");
-  g.cloudPuff(4, 26, 3, "W", "C");
-  g.cloudPuff(9, 27, 2, "C", "L");
+  // Đám mây giông tối căn giữa phía trên vực
+  g.cloudPuff(16, 7, 3, "M", "U");
+  g.cloudPuff(24, 5, 4, "V", "M");
+  g.cloudPuff(32, 6, 4, "M", "U");
 
-  // Đám mây giông tối phía trên vực
-  g.cloudPuff(25, 6, 4, "M", "U");
-  g.cloudPuff(33, 5, 4, "V", "M");
-  g.cloudPuff(40, 7, 3, "M", "U");
-
-  // Vòng xoáy Vực Hạ Giới (chàm -> tím đậm -> tím sáng)
+  // Vòng xoáy Vực Hạ Giới căn giữa khung 48x32 (chàm -> tím đậm -> tím sáng)
   for (let y = 14; y <= 30; y++) {
-    for (let x = 13; x <= 45; x++) {
-      const nx = (x - 29) / 15.5;
+    for (let x = 8; x <= 39; x++) {
+      const nx = (x - 23.5) / 15.5;
       const ny = (y - 23) / 7.5;
       const d = nx * nx + ny * ny;
       if (d <= 0.18) {
@@ -296,20 +290,19 @@ function drawBanishedAbyss() {
   }
 
   // Vệt xoáy sáng bên trong vực
-  g.line(18, 22, 23, 19, "L");
-  g.line(35, 25, 41, 22, "L");
-  g.line(23, 27, 32, 28, "V");
+  g.line(13, 22, 18, 19, "L");
+  g.line(30, 25, 36, 22, "L");
+  g.line(18, 27, 27, 28, "V");
 
   // Tia sét vàng của Thiên Lôi đánh thẳng xuống miệng vực
-  g.line(31, 3, 27, 9, "Y");
-  g.line(27, 9, 32, 10, "W");
-  g.line(32, 10, 26, 17, "Y");
-  g.line(26, 17, 29, 21, "S");
+  g.line(26, 3, 22, 9, "Y");
+  g.line(22, 9, 27, 10, "W");
+  g.line(27, 10, 21, 17, "Y");
+  g.line(21, 17, 24, 21, "S");
   // Tia lửa quanh điểm sét đánh
-  g.px(24, 16, "W").px(31, 15, "Y").px(25, 21, "Y").px(33, 19, "S");
+  g.px(19, 16, "W").px(26, 15, "Y").px(20, 21, "Y").px(28, 19, "S");
 
   g.outline("K");
-  g.flipHorizontal();
   return g;
 }
 
