@@ -13,11 +13,15 @@ interface QueueStageProps {
   state: GameState;
   spriteSize: number;
   hoveredRoleId: AnimalRoleId | null;
+  targetSelectionActive?: boolean;
+  validTargetIds?: readonly string[];
+  selectedTargetId?: string | null;
+  mimicSourceId?: string | null;
+  onSelectTarget?: (card: CardInstance) => void;
   onInspect: (roleId: AnimalRoleId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
 }
 
-// Ánh xạ trực quan từ Trái -> Phải: Ô trái cùng là #5 (queue[4]), ô phải cùng sát Cổng là #1 (queue[0])
 const VISUAL_SLOTS = [
   { queueIndex: 4, label: "#5 Loại", isDanger: true, isGate: false },
   { queueIndex: 3, label: "#4", isDanger: false, isGate: false },
@@ -31,21 +35,34 @@ const LONG_PRESS_MS = 400;
 function QueueSlotCard({
   card,
   spriteSize,
+  targetSelectionActive,
+  isValidTarget,
+  isSelectedTarget,
+  isMimicSource,
+  onSelectTarget,
   onInspect,
   onHoverRole,
 }: {
   card: CardInstance;
   spriteSize: number;
+  targetSelectionActive: boolean;
+  isValidTarget: boolean;
+  isSelectedTarget: boolean;
+  isMimicSource: boolean;
+  onSelectTarget?: (card: CardInstance) => void;
   onInspect: (roleId: AnimalRoleId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
 }) {
   const { theme } = useTheme();
   const holdTimerRef = useRef<number | null>(null);
+  const longPressedRef = useRef(false);
 
   if (!theme) return null;
 
   const spec = ANIMAL_ROLE_SPECS[card.roleId];
   const meta = theme.animals[card.roleId];
+
+  const isDisabledInTargetMode = targetSelectionActive && !isValidTarget;
 
   const clearHold = () => {
     if (holdTimerRef.current !== null) {
@@ -54,20 +71,37 @@ function QueueSlotCard({
     }
   };
 
+  const handleClick = () => {
+    if (longPressedRef.current) {
+      longPressedRef.current = false;
+      return;
+    }
+    if (targetSelectionActive) {
+      if (isValidTarget && onSelectTarget) {
+        onSelectTarget(card);
+      }
+      return;
+    }
+    onInspect(card.roleId);
+  };
+
   return (
     <div
       role="button"
-      tabIndex={0}
-      onClick={() => onInspect(card.roleId)}
+      tabIndex={isDisabledInTargetMode ? -1 : 0}
+      aria-disabled={isDisabledInTargetMode}
+      onClick={handleClick}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onInspect(card.roleId);
+          handleClick();
         }
       }}
       onPointerDown={() => {
+        longPressedRef.current = false;
         clearHold();
         holdTimerRef.current = window.setTimeout(() => {
+          longPressedRef.current = true;
           onInspect(card.roleId);
         }, LONG_PRESS_MS);
       }}
@@ -79,10 +113,43 @@ function QueueSlotCard({
       onPointerCancel={clearHold}
       onMouseEnter={() => onHoverRole(card.roleId)}
       onContextMenu={(e) => e.preventDefault()}
-      className="relative flex cursor-pointer flex-col items-center select-none"
-      title={`${meta.name} (Sức mạnh ${spec.rank}) — Bấm để xem chiêu`}
+      className={`relative flex flex-col items-center select-none transition-all ${
+        isDisabledInTargetMode
+          ? "cursor-not-allowed opacity-35 grayscale"
+          : "cursor-pointer"
+      } ${
+        isValidTarget
+          ? "-translate-y-1.5 scale-105"
+          : isSelectedTarget
+            ? "-translate-y-1.5"
+            : ""
+      }`}
+      title={
+        targetSelectionActive
+          ? isValidTarget
+            ? `Bấm để chọn ${meta.name}`
+            : `${meta.name} không phải mục tiêu hợp lệ`
+          : `${meta.name} (Sức mạnh ${spec.rank}) — Bấm để xem chiêu`
+      }
     >
-      {/* Huy hiệu số sức mạnh 1-12 nổi bật ngay trên đầu con thú */}
+      {/* Nhãn trạng thái mục tiêu khi chọn chiêu */}
+      {isValidTarget && (
+        <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 animate-bounce whitespace-nowrap border border-black bg-cyan-400 px-1 text-[11px] leading-tight font-bold text-black">
+          CHỌN
+        </span>
+      )}
+      {!isValidTarget && isSelectedTarget && (
+        <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap border border-black bg-amber-300 px-1 text-[11px] leading-tight font-bold text-black">
+          ĐÃ CHỌN
+        </span>
+      )}
+      {!isValidTarget && !isSelectedTarget && isMimicSource && (
+        <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap border border-black bg-sky-400 px-1 text-[11px] leading-tight font-bold text-black">
+          MƯỢN
+        </span>
+      )}
+
+      {/* Huy hiệu số sức mạnh 1-12 */}
       <span
         style={{
           backgroundColor: meta.color,
@@ -93,11 +160,24 @@ function QueueSlotCard({
         {spec.rank}
       </span>
 
-      <AnimalSprite
-        roleId={card.roleId}
-        ownerId={card.ownerId}
-        size={spriteSize}
-      />
+      <div
+        className={
+          isValidTarget
+            ? "ring-2 ring-cyan-300 shadow-[0_0_14px_rgba(34,211,238,0.85)]"
+            : isSelectedTarget
+              ? "ring-2 ring-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.9)]"
+              : isMimicSource
+                ? "ring-2 ring-sky-400"
+                : ""
+        }
+      >
+        <AnimalSprite
+          roleId={card.roleId}
+          ownerId={card.ownerId}
+          state={isSelectedTarget || isMimicSource ? "action" : "idle"}
+          size={spriteSize}
+        />
+      </div>
 
       {/* Tên ngắn dưới chân trên màn hình vừa/lớn */}
       <span className="mt-1 hidden max-w-[76px] truncate bg-black/65 px-1 text-xs leading-tight sm:inline-block lg:max-w-[96px] lg:text-sm">
@@ -111,6 +191,11 @@ export function QueueStage({
   state,
   spriteSize,
   hoveredRoleId,
+  targetSelectionActive = false,
+  validTargetIds = [],
+  selectedTargetId = null,
+  mimicSourceId = null,
+  onSelectTarget,
   onInspect,
   onHoverRole,
 }: QueueStageProps) {
@@ -123,12 +208,12 @@ export function QueueStage({
 
   const hoveredMeta = hoveredRoleId ? theme.animals[hoveredRoleId] : null;
   const hoveredSpec = hoveredRoleId ? ANIMAL_ROLE_SPECS[hoveredRoleId] : null;
+  const validSet = new Set(validTargetIds);
 
   return (
     <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-2 py-1 sm:px-4 md:gap-3">
       {/* === Dải Cổng & Vực gọn phía trên dành riêng cho MOBILE (< 768px) === */}
       <div className="flex w-full max-w-md items-center justify-between gap-2 md:hidden">
-        {/* Trái: Vực Hạ Giới + Thiên Lôi */}
         <div
           style={{ backgroundColor: theme.palette.panelBg }}
           className="flex items-center gap-1.5 border-2 border-rose-500/70 px-2 py-1"
@@ -143,10 +228,9 @@ export function QueueStage({
         </div>
 
         <div className="text-center text-xs tracking-wider text-amber-300/90">
-          TIẾN →
+          {targetSelectionActive ? "CHỌN MỤC TIÊU" : "TIẾN →"}
         </div>
 
-        {/* Phải: Cổng Nam Thiên Môn + Nam Tào/Bắc Đẩu */}
         <div
           style={{ backgroundColor: theme.palette.panelBg }}
           className="flex items-center gap-1.5 border-2 border-amber-400/80 px-2 py-1"
@@ -164,15 +248,17 @@ export function QueueStage({
         </div>
       </div>
 
-      {/* === SÂN KHẤU CHÍNH (Mobile: 5 ô full-width | Desktop: 3 cột Vực -> 5 Ô -> Cổng) === */}
+      {/* === SÂN KHẤU CHÍNH === */}
       <div
         style={{
           backgroundColor: `${theme.palette.panelBg}cc`,
-          borderColor: theme.palette.boardBorder,
+          borderColor: targetSelectionActive
+            ? "#22d3ee"
+            : theme.palette.boardBorder,
         }}
-        className="flex w-full max-w-6xl items-end justify-between gap-2 border-2 p-2 shadow-[4px_4px_0_0_#000] sm:p-3 md:gap-4 md:border-4 md:p-4"
+        className="flex w-full max-w-6xl items-end justify-between gap-2 border-2 p-2 shadow-[4px_4px_0_0_#000] transition-colors sm:p-3 md:gap-4 md:border-4 md:p-4"
       >
-        {/* Cột Trái (chỉ hiện trên Desktop >= 768px): Vực Hạ Giới + Thiên Lôi */}
+        {/* Cột Trái (Desktop): Vực Hạ Giới + Thiên Lôi */}
         <div className="hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px]">
           <div className="mb-1 text-center text-lg leading-none text-rose-300">
             {theme.zones.banished} ({state.banishedZone.length})
@@ -195,18 +281,23 @@ export function QueueStage({
           </div>
         </div>
 
-        {/* Cột Giữa: Con Đường Mây & Đèn Lồng (5 Ô Hàng Chờ) */}
+        {/* Cột Giữa: Con Đường Mây & 5 Ô Hàng Chờ */}
         <div className="flex min-w-0 flex-1 flex-col items-center">
           <div className="mb-1 hidden w-full items-center justify-between text-base opacity-85 md:flex">
             <span className="text-rose-300">← #5 Bị loại</span>
-            <span style={{ color: theme.palette.accent }}>
-              {theme.zones.queue} ({state.queue.length}/5)
+            <span
+              style={{
+                color: targetSelectionActive ? "#22d3ee" : theme.palette.accent,
+              }}
+            >
+              {targetSelectionActive
+                ? "Bấm vào 1 linh thú đang phát sáng để chọn mục tiêu"
+                : `${theme.zones.queue} (${state.queue.length}/5)`}
             </span>
             <span className="text-emerald-300">#1–#2 Vào Cổng →</span>
           </div>
 
-          <div className="relative flex h-[126px] w-full items-end justify-center sm:h-[148px] lg:h-[184px]">
-            {/* Ảnh nền Con Đường Mây 5 Ô */}
+          <div className="relative flex h-[132px] w-full items-end justify-center sm:h-[154px] lg:h-[190px]">
             {queuePathUrl ? (
               <img
                 src={queuePathUrl}
@@ -217,7 +308,6 @@ export function QueueStage({
               <div className="pointer-events-none absolute inset-x-0 bottom-0 grid h-[96px] w-full grid-cols-5 gap-1 border-2 border-dashed border-white/25 bg-black/30 p-1.5 sm:h-[114px]" />
             )}
 
-            {/* 5 Ô đặt linh thú (Trái -> Phải: queue[4] .. queue[0]) */}
             <div className="relative z-10 grid w-full grid-cols-5 items-end gap-1 px-0.5 pb-2 sm:gap-2 sm:px-2 sm:pb-3">
               {VISUAL_SLOTS.map(({ queueIndex, label, isDanger, isGate }) => {
                 const card = state.queue[queueIndex];
@@ -230,6 +320,13 @@ export function QueueStage({
                       <QueueSlotCard
                         card={card}
                         spriteSize={spriteSize}
+                        targetSelectionActive={targetSelectionActive}
+                        isValidTarget={
+                          targetSelectionActive && validSet.has(card.id)
+                        }
+                        isSelectedTarget={selectedTargetId === card.id}
+                        isMimicSource={mimicSourceId === card.id}
+                        onSelectTarget={onSelectTarget}
                         onInspect={onInspect}
                         onHoverRole={onHoverRole}
                       />
@@ -269,7 +366,7 @@ export function QueueStage({
           </div>
         </div>
 
-        {/* Cột Phải (chỉ hiện trên Desktop >= 768px): Cổng Nam Thiên Môn + Nam Tào & Bắc Đẩu */}
+        {/* Cột Phải (Desktop): Cổng Nam Thiên Môn + Nam Tào & Bắc Đẩu */}
         <div className="hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px]">
           <div className="mb-1 text-center text-lg leading-none text-amber-300">
             {theme.zones.gate} ({state.gateZone.length})
@@ -297,7 +394,7 @@ export function QueueStage({
         </div>
       </div>
 
-      {/* Thanh xem nhanh mô tả chiêu khi di chuột trên PC (ẩn trên Mobile để tiết kiệm chiều cao) */}
+      {/* Thanh xem nhanh mô tả chiêu khi di chuột trên PC */}
       <div
         style={{
           backgroundColor: theme.palette.panelBg,
