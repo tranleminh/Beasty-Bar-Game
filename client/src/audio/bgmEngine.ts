@@ -28,7 +28,7 @@ function noteToFreq(note: string): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-const LOOKAHEAD_SEC = 0.22;
+const LOOKAHEAD_SEC = 0.18;
 const SCHEDULER_INTERVAL_MS = 60;
 const PHASE_VOLUME: Record<Exclude<BgmPhase, "stopped">, number> = {
   early: 0.48, // Đẩy rõ tay trái ở Early Game để nghe đầy đặn trên cả loa điện thoại
@@ -49,6 +49,7 @@ export class AdaptiveBgmEngine {
   private barIndex = 0;
   private nextBarTime = 0;
   private timerId: number | null = null;
+  private suspendTimerId: number | null = null;
   private isMuted = false;
   private isPausedByVisibility = false;
 
@@ -80,9 +81,27 @@ export class AdaptiveBgmEngine {
     }
   }
 
-  public setMuted(muted: boolean): void {
+  public setMuted(
+    muted: boolean,
+    options?: { suspendContext?: boolean },
+  ): void {
     this.isMuted = muted;
     this.syncMasterGain();
+    if (muted) {
+      this.clearScheduler();
+      if (options?.suspendContext !== false) {
+        this.scheduleSuspend(35);
+      }
+      return;
+    }
+
+    if (!this.isPausedByVisibility && this.activePhase !== "stopped" && this.ctx) {
+      this.resumeContextIfNeeded();
+      if (this.nextBarTime < this.ctx.currentTime) {
+        this.nextBarTime = this.ctx.currentTime + 0.08;
+      }
+      this.startLoop();
+    }
   }
 
   public setTempoOverride(bpm: number | null): void {
@@ -93,11 +112,19 @@ export class AdaptiveBgmEngine {
   public setVisibilityPaused(paused: boolean): void {
     this.isPausedByVisibility = paused;
     this.syncMasterGain();
-    if (!paused && this.ctx && this.activePhase !== "stopped") {
+    if (paused) {
+      this.clearScheduler();
+      this.scheduleSuspend(35);
+      return;
+    }
+
+    if (this.ctx && this.activePhase !== "stopped" && !this.isMuted) {
+      this.resumeContextIfNeeded();
       // Kéo đồng hồ ô nhịp về sát hiện tại sau khi quay lại tab để tránh phát dồn nốt cũ
       if (this.nextBarTime < this.ctx.currentTime) {
         this.nextBarTime = this.ctx.currentTime + 0.08;
       }
+      this.startLoop();
     }
   }
 
@@ -151,9 +178,14 @@ export class AdaptiveBgmEngine {
     this.pendingPhase = null;
     this.barIndex = 0;
     this.nextBarTime = ctx.currentTime + 0.06;
+    if (!this.isMuted && !this.isPausedByVisibility) {
+      this.resumeContextIfNeeded();
+    }
     this.syncMasterGain();
     this.emitPhaseChange(this.activePhase);
-    this.startLoop();
+    if (!this.isMuted && !this.isPausedByVisibility) {
+      this.startLoop();
+    }
   }
 
   public tryStartPending(ctx: AudioContext | null): void {
@@ -169,10 +201,7 @@ export class AdaptiveBgmEngine {
     this.activePhase = "stopped";
     this.barIndex = 0;
 
-    if (this.timerId !== null) {
-      window.clearInterval(this.timerId);
-      this.timerId = null;
-    }
+    this.clearScheduler();
 
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
@@ -182,6 +211,7 @@ export class AdaptiveBgmEngine {
         0.0001,
         now + (immediate ? 0.04 : 0.35),
       );
+      this.scheduleSuspend(immediate ? 50 : 1600);
     }
 
     this.onBarChange?.({ phase: "stopped", bar: 0 });
@@ -189,7 +219,9 @@ export class AdaptiveBgmEngine {
   }
 
   public dispose(): void {
+    this.cancelPendingSuspend();
     this.stop(true);
+    this.cancelPendingSuspend();
     this.masterGain?.disconnect();
     this.rhFilter?.disconnect();
     this.lhFilter?.disconnect();
@@ -250,10 +282,44 @@ export class AdaptiveBgmEngine {
     this.masterGain.gain.setTargetAtTime(target, now, 0.04);
   }
 
-  private startLoop(): void {
+  private clearScheduler(): void {
     if (this.timerId !== null) {
       window.clearInterval(this.timerId);
+      this.timerId = null;
     }
+  }
+
+  private cancelPendingSuspend(): void {
+    if (this.suspendTimerId !== null) {
+      window.clearTimeout(this.suspendTimerId);
+      this.suspendTimerId = null;
+    }
+  }
+
+  private scheduleSuspend(delayMs: number): void {
+    this.cancelPendingSuspend();
+    if (!this.ctx) return;
+    this.suspendTimerId = window.setTimeout(() => {
+      this.suspendTimerId = null;
+      if (
+        this.ctx &&
+        this.ctx.state === "running" &&
+        (this.isMuted || this.isPausedByVisibility || this.activePhase === "stopped")
+      ) {
+        this.ctx.suspend().catch(() => {});
+      }
+    }, delayMs);
+  }
+
+  private resumeContextIfNeeded(): void {
+    this.cancelPendingSuspend();
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  private startLoop(): void {
+    this.clearScheduler();
     this.tick();
     this.timerId = window.setInterval(() => this.tick(), SCHEDULER_INTERVAL_MS);
   }
@@ -387,6 +453,23 @@ export class AdaptiveBgmEngine {
       chipGain.connect(env);
       env.connect(this.rhFilter);
 
+      oscMain.onended = () => {
+        try {
+          oscMain.disconnect();
+          env.disconnect();
+        } catch {
+          // Node đã được dọn trước đó
+        }
+      };
+      oscChip.onended = () => {
+        try {
+          oscChip.disconnect();
+          chipGain.disconnect();
+        } catch {
+          // Node đã được dọn trước đó
+        }
+      };
+
       oscMain.start(startTime);
       oscChip.start(startTime);
       oscMain.stop(startTime + duration + 0.07);
@@ -399,6 +482,15 @@ export class AdaptiveBgmEngine {
 
       oscBass.connect(env);
       env.connect(this.lhFilter);
+
+      oscBass.onended = () => {
+        try {
+          oscBass.disconnect();
+          env.disconnect();
+        } catch {
+          // Node đã được dọn trước đó
+        }
+      };
 
       oscBass.start(startTime);
       oscBass.stop(startTime + duration + 0.07);

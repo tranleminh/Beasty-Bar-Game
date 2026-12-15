@@ -43,7 +43,8 @@ export function ServerWakeupBanner({
           <img
             src={gateUrl}
             alt={theme.zones.gate}
-            className="pixelated h-[52px] w-[78px] animate-pulse object-contain"
+            decoding="async"
+            className="pixelated h-[52px] w-[78px] object-contain"
           />
         )}
         <NpcSprite roleId="npc_gate_right" state="action" size={48} />

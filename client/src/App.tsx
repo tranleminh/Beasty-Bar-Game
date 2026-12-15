@@ -32,6 +32,19 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  // Tạm dừng toàn bộ CSS sprite animations khi chuyển app / ẩn tab
+  useEffect(() => {
+    const syncVisibilityClass = () => {
+      document.documentElement.classList.toggle("is-tab-hidden", document.hidden);
+    };
+    syncVisibilityClass();
+    document.addEventListener("visibilitychange", syncVisibilityClass);
+    return () => {
+      document.removeEventListener("visibilitychange", syncVisibilityClass);
+      document.documentElement.classList.remove("is-tab-hidden");
+    };
+  }, []);
+
   const navigate = (next: AppView) => {
     const nextPath = getPathFromView(next);
     if (window.location.pathname !== nextPath) {

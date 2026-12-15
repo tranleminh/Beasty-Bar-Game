@@ -1,8 +1,9 @@
-import { useRef, type PointerEvent } from "react";
+import { memo, useRef, type PointerEvent } from "react";
 import {
   ANIMAL_ROLE_SPECS,
   type AnimalRoleId,
   type CardInstance,
+  type PlayerId,
 } from "@game/shared";
 import { useTheme } from "../../theme/ThemeContext";
 import { AnimalSprite } from "../AnimalSprite";
@@ -13,14 +14,14 @@ interface HandCardProps {
   disabled?: boolean;
   spriteSize?: number;
   onSelect?: (card: CardInstance) => void;
-  onInspect: (roleId: AnimalRoleId) => void;
+  onInspect: (roleId: AnimalRoleId, ownerId?: PlayerId) => void;
   onHoverRole?: (roleId: AnimalRoleId | null) => void;
 }
 
 const LONG_PRESS_MS = 360;
 const MOVE_CANCEL_PX = 12;
 
-export function HandCard({
+export const HandCard = memo(function HandCard({
   card,
   selected = false,
   disabled = false,
@@ -58,7 +59,7 @@ export function HandCard({
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {
         navigator.vibrate?.(15);
       }
-      onInspect(card.roleId);
+      onInspect(card.roleId, card.ownerId);
     }, LONG_PRESS_MS);
   };
 
@@ -134,7 +135,7 @@ export function HandCard({
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
-              onInspect(card.roleId);
+              onInspect(card.roleId, card.ownerId);
             }}
             className="flex h-5 w-5 cursor-pointer items-center justify-center border border-amber-300/80 bg-black/70 text-xs leading-none font-bold text-amber-200 hover:bg-amber-400 hover:text-black sm:h-6 sm:w-6 sm:text-base"
           >
@@ -176,4 +177,4 @@ export function HandCard({
       </div>
     </div>
   );
-}
+});

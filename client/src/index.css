@@ -67,13 +67,57 @@ button,
   image-rendering: crisp-edges;
 }
 
+/* ============================================================================
+   TICKET 6.4: GPU-COMPOSITED SPRITE ANIMATION (ZERO REACT RE-RENDER)
+   ============================================================================ */
+@keyframes sprite-strip-4 {
+  from {
+    transform: translate3d(0%, 0, 0);
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+/* Dải 4 frame chia đôi: 2 frame đầu (0, 1) cho trạng thái idle */
+@keyframes sprite-strip-4-first2 {
+  from {
+    transform: translate3d(0%, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* Dải 4 frame chia đôi: 2 frame cuối (2, 3) cho trạng thái action */
+@keyframes sprite-strip-4-last2 {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+.sprite-anim-4 {
+  animation: sprite-strip-4 var(--sprite-dur, 900ms) steps(4, end) infinite;
+}
+
+.sprite-anim-2-idle {
+  animation: sprite-strip-4-first2 var(--sprite-dur, 800ms) steps(2, end) infinite;
+}
+
+.sprite-anim-2-action {
+  animation: sprite-strip-4-last2 var(--sprite-dur, 450ms) steps(2, end) infinite;
+}
+
 @keyframes sprite-bob-idle {
   0%,
   100% {
-    transform: translateY(0px);
+    transform: translate3d(0, 0px, 0);
   }
   50% {
-    transform: translateY(-3px);
+    transform: translate3d(0, -3px, 0);
   }
 }
 
@@ -92,12 +136,31 @@ button,
   }
 }
 
-/* Strip ngang 4 frame (width = 400% khung): mỗi frame chiếm đúng 25% */
-
 .animate-sprite-idle {
   animation: sprite-bob-idle 1.1s steps(2, end) infinite;
 }
 
 .animate-sprite-action {
   animation: sprite-pop-action 0.45s steps(3, end) infinite;
+}
+
+/* Tạm dừng toàn bộ sprite khi người chơi chuyển app / ẩn tab */
+html.is-tab-hidden .sprite-anim-4,
+html.is-tab-hidden .sprite-anim-2-idle,
+html.is-tab-hidden .sprite-anim-2-action,
+html.is-tab-hidden .animate-sprite-idle,
+html.is-tab-hidden .animate-sprite-action {
+  animation-play-state: paused !important;
+}
+
+/* Tôn trọng chế độ Giảm chuyển động của iOS/Android */
+@media (prefers-reduced-motion: reduce) {
+  .sprite-anim-4,
+  .sprite-anim-2-idle,
+  .sprite-anim-2-action,
+  .animate-sprite-idle,
+  .animate-sprite-action {
+    animation: none !important;
+    transform: translate3d(0%, 0, 0);
+  }
 }

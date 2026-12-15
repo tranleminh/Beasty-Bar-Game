@@ -437,7 +437,7 @@ export function OnlineLobbyPage({
           <div className="flex items-center gap-1.5">
             <span
               className={`inline-block h-2.5 w-2.5 rounded-full ${
-                connected ? "bg-emerald-400" : "animate-pulse bg-orange-400"
+                connected ? "bg-emerald-400" : "bg-orange-400"
               }`}
             />
             <span
@@ -494,7 +494,8 @@ export function OnlineLobbyPage({
               <img
                 src={gateUrl}
                 alt={theme?.zones.gate ?? "Cổng Nam Thiên Môn"}
-                className="pixelated h-[72px] w-[108px] object-contain drop-shadow-[0_0_12px_rgba(251,191,36,0.45)]"
+                decoding="async"
+                className="pixelated h-[72px] w-[108px] object-contain"
               />
             ) : (
               <div className="flex h-[56px] items-center border-2 border-dashed border-amber-300/60 px-3 text-base text-amber-200">
@@ -506,7 +507,7 @@ export function OnlineLobbyPage({
 
           <h1
             style={{ color: accent }}
-            className="mt-2 text-3xl leading-none font-bold drop-shadow-[2px_2px_0_#000] sm:text-4xl"
+            className="mt-2 text-3xl leading-none font-bold [text-shadow:2px_2px_0_#000] sm:text-4xl"
           >
             {theme?.name ?? "12 Con Giáp — Đường Lên Thiên Đình"}
           </h1>
@@ -700,7 +701,7 @@ export function OnlineLobbyPage({
               </div>
               <div
                 style={{ color: accent }}
-                className="mt-1 text-5xl leading-none font-bold tracking-[0.28em] drop-shadow-[3px_3px_0_#000] sm:text-6xl"
+                className="mt-1 text-5xl leading-none font-bold tracking-[0.28em] [text-shadow:3px_3px_0_#000] sm:text-6xl"
               >
                 {room.roomCode}
               </div>
@@ -754,7 +755,7 @@ export function OnlineLobbyPage({
                       {p ? (
                         <span className="text-emerald-400">● Sẵn sàng</span>
                       ) : (
-                        <span className="animate-pulse text-amber-300">
+                        <span className="text-amber-300">
                           ○ Đang chờ...
                         </span>
                       )}

@@ -69,6 +69,8 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       return false;
     }
   });
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
 
   const [bgmMuted, setBgmMutedState] = useState<boolean>(() => {
     try {
@@ -131,7 +133,9 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   // Đồng bộ Mute tổng & Mute riêng BGM
   useEffect(() => {
     Howler.mute(muted);
-    bgmEngineRef.current?.setMuted(muted || bgmMuted);
+    bgmEngineRef.current?.setMuted(muted || bgmMuted, {
+      suspendContext: muted,
+    });
     try {
       window.localStorage.setItem(MUTE_STORAGE_KEY, String(muted));
       window.localStorage.setItem(BGM_MUTE_STORAGE_KEY, String(bgmMuted));
@@ -185,6 +189,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleFirstGesture = () => {
+      if (mutedRef.current) return;
       unlockAudio();
     };
 
@@ -267,8 +272,8 @@ export function SoundProvider({ children }: { children: ReactNode }) {
 
   const playSfx = useCallback(
     (id: SfxId): boolean => {
-      unlockAudio();
       if (muted) return false;
+      unlockAudio();
 
       const sound = howlsRef.current[id];
       if (!sound) return false;
@@ -282,13 +287,21 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   );
 
   const toggleMute = useCallback(() => {
-    unlockAudio();
-    setMutedState((prev) => !prev);
+    setMutedState((prev) => {
+      if (prev) {
+        unlockAudio();
+      }
+      return !prev;
+    });
   }, [unlockAudio]);
 
   const toggleBgmMute = useCallback(() => {
-    unlockAudio();
-    setBgmMutedState((prev) => !prev);
+    setBgmMutedState((prev) => {
+      if (prev && !mutedRef.current) {
+        unlockAudio();
+      }
+      return !prev;
+    });
   }, [unlockAudio]);
 
   const setMuted = useCallback((value: boolean) => {

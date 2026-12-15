@@ -209,9 +209,9 @@ export function CheatsheetModal({
                       {spec.rank}
                     </span>
 
-                    {/* Sprite 32x32 sắc nét */}
+                    {/* Sprite 32x32 tĩnh (không kích hoạt 12 CSS animation cùng lúc) */}
                     <div className="shrink-0">
-                      <AnimalSprite roleId={roleId} size={32} />
+                      <AnimalSprite roleId={roleId} size={32} animated={false} />
                     </div>
 
                     {/* Tên + Nhãn + 1 dòng mô tả chiêu */}

@@ -82,6 +82,8 @@ export function BoardPreview({ state }: { state: SpriteState }) {
                   <img
                     src={banishedUrl}
                     alt={theme.zones.banished}
+                    loading="lazy"
+                    decoding="async"
                     className="pixelated h-[108px] w-[162px] object-contain"
                   />
                 ) : (
@@ -105,6 +107,8 @@ export function BoardPreview({ state }: { state: SpriteState }) {
                   <img
                     src={queuePathUrl}
                     alt={theme.zones.queue}
+                    loading="lazy"
+                    decoding="async"
                     className="pixelated h-[118px] w-full object-fill"
                   />
                 ) : (
@@ -167,6 +171,8 @@ export function BoardPreview({ state }: { state: SpriteState }) {
                   <img
                     src={gateUrl}
                     alt={theme.zones.gate}
+                    loading="lazy"
+                    decoding="async"
                     className="pixelated h-[108px] w-[162px] object-contain"
                   />
                 ) : (
@@ -229,6 +235,8 @@ export function BoardPreview({ state }: { state: SpriteState }) {
                 <img
                   src={item.url}
                   alt={item.title}
+                  loading="lazy"
+                  decoding="async"
                   className={`pixelated ${item.imgClass}`}
                 />
               ) : (

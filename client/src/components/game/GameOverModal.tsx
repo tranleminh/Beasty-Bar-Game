@@ -215,7 +215,9 @@ export function GameOverModal({
               <img
                 src={gateUrl}
                 alt={theme.zones.gate}
-                className="pixelated h-[64px] w-[96px] object-contain drop-shadow-[0_0_10px_rgba(254,240,138,0.65)]"
+                loading="lazy"
+                decoding="async"
+                className="pixelated h-[64px] w-[96px] object-contain"
               />
             ) : (
               <div className="flex h-[52px] items-center border-2 border-dashed border-amber-300/70 px-3 text-base text-amber-200">
@@ -230,7 +232,7 @@ export function GameOverModal({
           </div>
           <h2
             style={{ color: theme.palette.accent }}
-            className="mt-0.5 text-3xl leading-none font-bold drop-shadow-[2px_2px_0_#000] sm:text-4xl"
+            className="mt-0.5 text-3xl leading-none font-bold [text-shadow:2px_2px_0_#000] sm:text-4xl"
           >
             {headline}
           </h2>

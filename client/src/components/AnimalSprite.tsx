@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import {
   ANIMAL_ROLE_SPECS,
   type AnimalRoleId,
@@ -16,6 +16,7 @@ interface AnimalSpriteProps {
   size?: number;
   showGrid?: boolean;
   flipX?: boolean;
+  animated?: boolean;
   className?: string;
 }
 
@@ -25,6 +26,7 @@ interface NpcSpriteProps {
   size?: number;
   showGrid?: boolean;
   flipX?: boolean;
+  animated?: boolean;
   className?: string;
 }
 
@@ -62,6 +64,7 @@ function SpriteSheetViewport({
   size,
   showGrid,
   flipX = false,
+  animated = true,
 }: {
   src: string;
   alt: string;
@@ -69,22 +72,14 @@ function SpriteSheetViewport({
   size: number;
   showGrid?: boolean;
   flipX?: boolean;
+  animated?: boolean;
 }) {
-  const [step, setStep] = useState<0 | 1>(0);
-
-  useEffect(() => {
-    setStep(0);
-    const intervalMs = state === "action" ? 225 : 400;
-    const timer = window.setInterval(() => {
-      setStep((prev) => (prev === 0 ? 1 : 0));
-    }, intervalMs);
-
-    return () => window.clearInterval(timer);
-  }, [state]);
-
-  // Idle dùng frame 0-1, Action dùng frame 2-3
-  const frameIndex = state === "action" ? 2 + step : step;
-  const offsetX = frameIndex * size;
+  // Idle dùng 2 frame đầu (0, 1), Action dùng 2 frame cuối (2, 3) qua GPU keyframes
+  const animClass = animated
+    ? state === "action"
+      ? "sprite-anim-2-action"
+      : "sprite-anim-2-idle"
+    : "";
 
   return (
     <div
@@ -97,12 +92,20 @@ function SpriteSheetViewport({
         src={src}
         alt={alt}
         draggable={false}
+        decoding="async"
         style={{
           width: size * 4,
           height: size,
-          transform: `translateX(-${offsetX}px)`,
+          ...(animated
+            ? undefined
+            : {
+                transform:
+                  state === "action"
+                    ? "translate3d(-50%, 0, 0)"
+                    : "translate3d(0%, 0, 0)",
+              }),
         }}
-        className="block max-w-none pixelated"
+        className={`block max-w-none pixelated ${animClass}`}
       />
       {showGrid && (
         <div className="pointer-events-none absolute inset-0 border border-cyan-300/70">
@@ -114,13 +117,14 @@ function SpriteSheetViewport({
   );
 }
 
-export function AnimalSprite({
+export const AnimalSprite = memo(function AnimalSprite({
   roleId,
   state = "idle",
   ownerId,
   size = 64,
   showGrid = false,
   flipX = false,
+  animated = true,
   className = "",
 }: AnimalSpriteProps) {
   const { theme } = useTheme();
@@ -185,6 +189,7 @@ export function AnimalSprite({
           size={size}
           showGrid={showGrid}
           flipX={flipX}
+          animated={animated}
         />
       ) : (
         <div
@@ -196,13 +201,17 @@ export function AnimalSprite({
               "inset -3px -3px 0 rgba(0,0,0,0.35), inset 3px 3px 0 rgba(255,255,255,0.25)",
           }}
           className={`pixelated relative z-10 flex flex-col items-center justify-center border-2 border-black text-white ${
-            state === "action" ? "animate-sprite-action" : "animate-sprite-idle"
+            animated
+              ? state === "action"
+                ? "animate-sprite-action"
+                : "animate-sprite-idle"
+              : ""
           }`}
         >
-          <span className="text-xl leading-none font-bold drop-shadow-[1px_1px_0_#000]">
+          <span className="text-xl leading-none font-bold [text-shadow:1px_1px_0_#000]">
             {spec.rank}
           </span>
-          <span className="mt-0.5 text-sm leading-none tracking-tight drop-shadow-[1px_1px_0_#000]">
+          <span className="mt-0.5 text-sm leading-none tracking-tight [text-shadow:1px_1px_0_#000]">
             {meta.shortLabel}
           </span>
         </div>
@@ -218,14 +227,15 @@ export function AnimalSprite({
       )}
     </div>
   );
-}
+});
 
-export function NpcSprite({
+export const NpcSprite = memo(function NpcSprite({
   roleId,
   state = "idle",
   size = 64,
   showGrid = false,
   flipX = false,
+  animated = true,
   className = "",
 }: NpcSpriteProps) {
   const { theme } = useTheme();
@@ -261,6 +271,7 @@ export function NpcSprite({
           size={size}
           showGrid={showGrid}
           flipX={flipX}
+          animated={animated}
         />
       </div>
     );
@@ -276,11 +287,15 @@ export function NpcSprite({
         borderColor: meta.color,
       }}
       className={`inline-flex shrink-0 items-center justify-center border border-dashed text-xs font-bold text-white select-none ${
-        state === "action" ? "animate-sprite-action" : "animate-sprite-idle"
+        animated
+          ? state === "action"
+            ? "animate-sprite-action"
+            : "animate-sprite-idle"
+          : ""
       } ${className}`}
       title={meta.name}
     >
       {meta.shortLabel}
     </div>
   );
-}
+});

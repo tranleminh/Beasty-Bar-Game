@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState, type CSSProperties } from "react";
 import { useTheme } from "../theme/ThemeContext";
 import type { VfxId } from "../theme/types";
 
@@ -10,7 +10,7 @@ interface VfxSpriteProps {
   className?: string;
 }
 
-export function VfxSprite({
+export const VfxSprite = memo(function VfxSprite({
   vfxId,
   size = 48,
   intervalMs = 180,
@@ -19,7 +19,6 @@ export function VfxSprite({
 }: VfxSpriteProps) {
   const { theme } = useTheme();
   const meta = theme?.vfx?.[vfxId];
-  const [frameIndex, setFrameIndex] = useState(0);
   const [hasSheet, setHasSheet] = useState(false);
 
   const spriteUrl =
@@ -46,14 +45,13 @@ export function VfxSprite({
     };
   }, [spriteUrl]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setFrameIndex((prev) => (prev + 1) % 4);
-    }, intervalMs);
-    return () => window.clearInterval(timer);
-  }, [intervalMs]);
-
   if (!meta) return null;
+
+  const spriteStyle = {
+    width: size * 4,
+    height: size,
+    "--sprite-dur": `${Math.max(120, intervalMs * 4)}ms`,
+  } as CSSProperties;
 
   const content =
     hasSheet && spriteUrl ? (
@@ -65,12 +63,9 @@ export function VfxSprite({
           src={spriteUrl}
           alt={meta.name}
           draggable={false}
-          style={{
-            width: size * 4,
-            height: size,
-            transform: `translateX(-${frameIndex * size}px)`,
-          }}
-          className="block max-w-none pixelated"
+          decoding="async"
+          style={spriteStyle}
+          className="sprite-anim-4 block max-w-none pixelated"
         />
       </div>
     ) : (
@@ -111,4 +106,4 @@ export function VfxSprite({
       {content}
     </div>
   );
-}
+});

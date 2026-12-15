@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from "react";
+import { memo, useMemo, useRef, type PointerEvent } from "react";
 import { LayoutGroup, motion } from "framer-motion";
 import {
   ANIMAL_ROLE_SPECS,
@@ -41,7 +41,7 @@ const VISUAL_SLOTS = [
 const LONG_PRESS_MS = 360;
 const MOVE_CANCEL_PX = 12;
 
-function QueueSlotCard({
+const QueueSlotCard = memo(function QueueSlotCard({
   card,
   spriteSize,
   speed,
@@ -194,7 +194,7 @@ function QueueSlotCard({
       >
       {/* Nhãn nổi cố định vị trí (absolute) để không đẩy khung hàng chờ */}
       {isValidTarget && (
-        <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 animate-bounce whitespace-nowrap border border-black bg-cyan-400 px-1 text-[11px] leading-tight font-bold text-black">
+        <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap border-2 border-black bg-cyan-300 px-1.5 text-[11px] leading-tight font-bold text-black shadow-[1px_1px_0_#000]">
           CHỌN
         </span>
       )}
@@ -223,15 +223,15 @@ function QueueSlotCard({
       <div
         className={`relative ${
           isEnteringGate
-            ? "ring-2 ring-yellow-200 shadow-[0_0_22px_rgba(254,240,138,0.95)]"
+            ? "ring-2 ring-yellow-200 shadow-[0_0_12px_rgba(254,240,138,0.75)]"
             : isBanishing
-              ? "ring-2 ring-rose-500 shadow-[0_0_16px_rgba(244,63,94,0.9)]"
+              ? "ring-2 ring-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.75)]"
               : isActing
-                ? "ring-2 ring-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.85)]"
+                ? "ring-2 ring-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.7)]"
                 : isValidTarget
-                  ? "ring-2 ring-cyan-300 shadow-[0_0_14px_rgba(34,211,238,0.85)]"
+                  ? "ring-2 ring-cyan-300"
                   : isSelectedTarget
-                    ? "ring-2 ring-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.9)]"
+                    ? "ring-2 ring-amber-300"
                     : isMimicSource
                       ? "ring-2 ring-sky-400"
                       : ""
@@ -266,7 +266,7 @@ function QueueSlotCard({
       </motion.div>
     </motion.div>
   );
-}
+});
 
 export function QueueStage({
   state,
@@ -288,21 +288,40 @@ export function QueueStage({
   const queuePathUrl = useThemeAsset(theme?.boardAssets?.queuePath);
   const banishedUrl = useThemeAsset(theme?.boardAssets?.banished);
 
+  const validSet = useMemo(() => new Set(validTargetIds), [validTargetIds]);
+  const actingSet = useMemo(
+    () => new Set(animFx.actingCardIds),
+    [animFx.actingCardIds],
+  );
+  const jumpingSet = useMemo(
+    () => new Set(animFx.jumpingCardIds),
+    [animFx.jumpingCardIds],
+  );
+  const banishingSet = useMemo(
+    () => new Set(animFx.banishingCardIds),
+    [animFx.banishingCardIds],
+  );
+  const enteringGateSet = useMemo(
+    () => new Set(animFx.enteringGateCardIds),
+    [animFx.enteringGateCardIds],
+  );
+  const hiddenSet = useMemo(
+    () => new Set(animFx.hiddenCardIds ?? []),
+    [animFx.hiddenCardIds],
+  );
+  const activeNpcSet = useMemo(
+    () => new Set(animFx.activeNpcIds),
+    [animFx.activeNpcIds],
+  );
+  const visibleQueueCount = useMemo(
+    () => state.queue.filter((c) => !hiddenSet.has(c.id)).length,
+    [state.queue, hiddenSet],
+  );
+
   if (!theme) return null;
 
   const hoveredMeta = hoveredRoleId ? theme.animals[hoveredRoleId] : null;
   const hoveredSpec = hoveredRoleId ? ANIMAL_ROLE_SPECS[hoveredRoleId] : null;
-
-  const validSet = new Set(validTargetIds);
-  const actingSet = new Set(animFx.actingCardIds);
-  const jumpingSet = new Set(animFx.jumpingCardIds);
-  const banishingSet = new Set(animFx.banishingCardIds);
-  const enteringGateSet = new Set(animFx.enteringGateCardIds);
-  const hiddenSet = new Set(animFx.hiddenCardIds ?? []);
-  const activeNpcSet = new Set(animFx.activeNpcIds);
-  const visibleQueueCount = state.queue.filter(
-    (c) => !hiddenSet.has(c.id),
-  ).length;
 
   const gateGlowing = animFx.enteringGateCardIds.length > 0;
   const enforcerActive = activeNpcSet.has("npc_enforcer");
@@ -393,10 +412,9 @@ export function QueueStage({
               <img
                 src={banishedUrl}
                 alt={theme.zones.banished}
-                className={`pixelated h-full w-full object-contain transition-all ${
-                  enforcerActive
-                    ? "brightness-125 drop-shadow-[0_0_12px_rgba(244,63,94,0.9)]"
-                    : ""
+                decoding="async"
+                className={`pixelated h-full w-full object-contain ${
+                  enforcerActive ? "brightness-115" : ""
                 }`}
               />
             ) : (
@@ -445,6 +463,7 @@ export function QueueStage({
               <img
                 src={queuePathUrl}
                 alt={theme.zones.queue}
+                decoding="async"
                 className="pixelated pointer-events-none absolute inset-x-0 bottom-0 h-[108px] w-full object-fill sm:h-[126px] lg:h-[154px]"
               />
             ) : (
@@ -531,10 +550,9 @@ export function QueueStage({
               <img
                 src={gateUrl}
                 alt={theme.zones.gate}
-                className={`pixelated h-full w-full object-contain transition-all ${
-                  gateGlowing
-                    ? "scale-105 brightness-125 drop-shadow-[0_0_16px_rgba(254,240,138,0.95)]"
-                    : ""
+                decoding="async"
+                className={`pixelated h-full w-full object-contain ${
+                  gateGlowing ? "brightness-115" : ""
                 }`}
               />
             ) : (

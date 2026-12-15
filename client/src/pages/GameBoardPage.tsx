@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ANIMAL_ROLE_IDS,
   calculateScores,
@@ -619,6 +619,54 @@ export function GameBoardPage({
     };
   }, [setBgmPhase]);
 
+  const isOnline = Boolean(online);
+  const viewerId: PlayerId = online ? online.playerId : displayState.currentTurn;
+  const isMyTurn = displayState.currentTurn === viewerId;
+  const canPlayNow =
+    !isAnimating &&
+    !awaitingServer &&
+    displayState.status === "playing" &&
+    (!isOnline || isMyTurn);
+
+  const handleCardSelect = useCallback(
+    (card: CardInstance) => {
+      if (!canPlayNow) return;
+      setErrorMsg(null);
+      setSelection((prev) => {
+        if (prev.phase !== "idle" && prev.card.id === card.id) {
+          return { phase: "idle" };
+        }
+        return startCardSelection(gameStateRef.current, card);
+      });
+    },
+    [canPlayNow],
+  );
+
+  const handleQueueTargetClick = useCallback(
+    (targetCard: CardInstance) => {
+      if (!canPlayNow) return;
+      setSelection((prev) =>
+        selectQueueTarget(gameStateRef.current, prev, targetCard),
+      );
+    },
+    [canPlayNow],
+  );
+
+  const handleInspectHandCard = useCallback(
+    (roleId: AnimalRoleId, ownerId?: PlayerId) => {
+      setInspectedRole({ roleId, ownerId });
+    },
+    [],
+  );
+
+  const handleInspectQueueRole = useCallback((roleId: AnimalRoleId) => {
+    setInspectedRole({ roleId });
+  }, []);
+
+  const handleHoverRole = useCallback((roleId: AnimalRoleId | null) => {
+    setHoveredRoleId(roleId);
+  }, []);
+
   if (!theme) {
     return (
       <div className="flex h-dvh items-center justify-center bg-stone-950 text-2xl text-amber-200">
@@ -627,17 +675,9 @@ export function GameBoardPage({
     );
   }
 
-  const isOnline = Boolean(online);
-  const viewerId: PlayerId = online ? online.playerId : displayState.currentTurn;
   const opponentId: PlayerId = viewerId === "p1" ? "p2" : "p1";
   const myPlayer = displayState.players[viewerId];
   const opponent = displayState.players[opponentId];
-  const isMyTurn = displayState.currentTurn === viewerId;
-  const canPlayNow =
-    !isAnimating &&
-    !awaitingServer &&
-    displayState.status === "playing" &&
-    (!isOnline || isMyTurn);
   const isSelfDisconnected = Boolean(online && online.isSocketConnected === false);
   const isOpponentDisconnected = Boolean(
     online &&
@@ -720,23 +760,6 @@ export function GameBoardPage({
       createSandboxState(sandboxGroup, nextPreset),
       getSandboxHint(nextPreset),
     );
-  };
-
-  const handleCardSelect = (card: CardInstance) => {
-    if (!canPlayNow) return;
-    setErrorMsg(null);
-
-    if (selection.phase !== "idle" && selection.card.id === card.id) {
-      cancelSelection();
-      return;
-    }
-
-    setSelection(startCardSelection(gameState, card));
-  };
-
-  const handleQueueTargetClick = (targetCard: CardInstance) => {
-    if (!canPlayNow) return;
-    setSelection((prev) => selectQueueTarget(gameState, prev, targetCard));
   };
 
   const handleBackStep = () => {
@@ -900,6 +923,7 @@ export function GameBoardPage({
                   key={c.id}
                   src={cardBackUrl}
                   alt="Bài úp"
+                  decoding="async"
                   className="pixelated h-6 w-4 object-contain"
                 />
               ) : (
@@ -1032,8 +1056,8 @@ export function GameBoardPage({
         selectedTargetId={selectedTargetId}
         mimicSourceId={mimicSourceId}
         onSelectTarget={handleQueueTargetClick}
-        onInspect={(roleId) => setInspectedRole({ roleId })}
-        onHoverRole={setHoveredRoleId}
+        onInspect={handleInspectQueueRole}
+        onHoverRole={handleHoverRole}
       />
 
       {/* KHU VỰC 3: Tay bài người chơi (khóa cứng chiều cao) */}
@@ -1076,7 +1100,7 @@ export function GameBoardPage({
               </div>
             ) : isAnimating ? (
               <div className="flex h-full w-full items-center justify-center gap-2 border-2 border-amber-400/70 bg-black/60 px-3 text-sm text-amber-200 sm:text-lg">
-                <span className="inline-block h-2.5 w-2.5 animate-ping rounded-full bg-amber-300" />
+                <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-300" />
                 <span>
                   Đang diễn hoạt ({speed}x) — vui lòng chờ xong lượt...
                 </span>
@@ -1111,6 +1135,7 @@ export function GameBoardPage({
                       <img
                         src={cardBackUrl}
                         alt="Bộ bài"
+                        decoding="async"
                         className="pixelated h-5 w-3.5 object-contain"
                       />
                     ) : (
@@ -1164,10 +1189,8 @@ export function GameBoardPage({
                     selected={!isAnimating && selectedCardId === card.id}
                     disabled={!canPlayNow}
                     onSelect={handleCardSelect}
-                    onInspect={(roleId) =>
-                      setInspectedRole({ roleId, ownerId: card.ownerId })
-                    }
-                    onHoverRole={setHoveredRoleId}
+                    onInspect={handleInspectHandCard}
+                    onHoverRole={handleHoverRole}
                   />
                 );
               })

@@ -73,7 +73,7 @@ export function ActionBar({
     return (
       <div className="flex h-full w-full items-center justify-between gap-2 border-2 border-cyan-300 bg-cyan-950/80 px-2 sm:px-3">
         <div className="min-w-0 truncate text-sm text-cyan-100 sm:text-lg">
-          <span className="mr-1.5 inline-block animate-pulse text-cyan-300">
+          <span className="mr-1.5 inline-block text-cyan-300">
             ◎
           </span>
           <strong>{promptText}</strong>
