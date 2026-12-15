@@ -6,6 +6,7 @@ interface VfxSpriteProps {
   vfxId: VfxId;
   size?: number;
   intervalMs?: number;
+  bare?: boolean;
   className?: string;
 }
 
@@ -13,6 +14,7 @@ export function VfxSprite({
   vfxId,
   size = 48,
   intervalMs = 180,
+  bare = false,
   className = "",
 }: VfxSpriteProps) {
   const { theme } = useTheme();
@@ -53,6 +55,47 @@ export function VfxSprite({
 
   if (!meta) return null;
 
+  const content =
+    hasSheet && spriteUrl ? (
+      <div
+        style={{ width: size, height: size }}
+        className="relative overflow-hidden"
+      >
+        <img
+          src={spriteUrl}
+          alt={meta.name}
+          draggable={false}
+          style={{
+            width: size * 4,
+            height: size,
+            transform: `translateX(-${frameIndex * size}px)`,
+          }}
+          className="block max-w-none pixelated"
+        />
+      </div>
+    ) : (
+      <div
+        style={{
+          width: Math.max(32, size - 8),
+          height: Math.max(32, size - 8),
+          backgroundColor: meta.color,
+        }}
+        className="animate-sprite-action flex items-center justify-center border-2 border-black text-xs font-bold text-white"
+      >
+        VFX
+      </div>
+    );
+
+  if (bare) {
+    return (
+      <div
+        className={`pointer-events-none inline-flex items-center justify-center select-none ${className}`}
+      >
+        {content}
+      </div>
+    );
+  }
+
   const outerSize = size + 4;
 
   return (
@@ -65,35 +108,7 @@ export function VfxSprite({
       className={`inline-flex items-center justify-center border-2 bg-black/50 select-none ${className}`}
       title={meta.name}
     >
-      {hasSheet && spriteUrl ? (
-        <div
-          style={{ width: size, height: size }}
-          className="relative overflow-hidden"
-        >
-          <img
-            src={spriteUrl}
-            alt={meta.name}
-            draggable={false}
-            style={{
-              width: size * 4,
-              height: size,
-              transform: `translateX(-${frameIndex * size}px)`,
-            }}
-            className="block max-w-none pixelated"
-          />
-        </div>
-      ) : (
-        <div
-          style={{
-            width: Math.max(32, size - 8),
-            height: Math.max(32, size - 8),
-            backgroundColor: meta.color,
-          }}
-          className="animate-sprite-action flex items-center justify-center border-2 border-black text-xs font-bold text-white"
-        >
-          VFX
-        </div>
-      )}
+      {content}
     </div>
   );
 }

@@ -89,7 +89,7 @@ export function HandCard({
         backgroundColor: theme.palette.panelBg,
         borderColor: selected ? "#fef08a" : ownerColor,
       }}
-      className={`relative flex cursor-pointer flex-col items-center justify-between border-2 p-1 text-center shadow-[3px_3px_0_0_#000] select-none transition-transform sm:p-2 ${
+      className={`relative flex h-full cursor-pointer flex-col items-center justify-between border-2 p-1 text-center shadow-[3px_3px_0_0_#000] select-none transition-transform sm:p-2 ${
         selected
           ? "-translate-y-2 ring-2 ring-amber-300"
           : "hover:-translate-y-1"
