@@ -1,0 +1,162 @@
+import { useRef } from "react";
+import {
+  ANIMAL_ROLE_SPECS,
+  type AnimalRoleId,
+  type CardInstance,
+} from "@game/shared";
+import { useTheme } from "../../theme/ThemeContext";
+import { AnimalSprite } from "../AnimalSprite";
+
+interface HandCardProps {
+  card: CardInstance;
+  selected?: boolean;
+  disabled?: boolean;
+  spriteSize?: number;
+  onSelect?: (card: CardInstance) => void;
+  onInspect: (roleId: AnimalRoleId) => void;
+  onHoverRole?: (roleId: AnimalRoleId | null) => void;
+}
+
+const LONG_PRESS_MS = 400;
+
+export function HandCard({
+  card,
+  selected = false,
+  disabled = false,
+  spriteSize = 48,
+  onSelect,
+  onInspect,
+  onHoverRole,
+}: HandCardProps) {
+  const { theme } = useTheme();
+  const holdTimerRef = useRef<number | null>(null);
+  const longPressedRef = useRef(false);
+
+  if (!theme) return null;
+
+  const spec = ANIMAL_ROLE_SPECS[card.roleId];
+  const meta = theme.animals[card.roleId];
+  const ownerColor =
+    card.ownerId === "p1" ? theme.palette.p1Color : theme.palette.p2Color;
+
+  const clearHold = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+
+  const handlePointerDown = () => {
+    longPressedRef.current = false;
+    clearHold();
+    holdTimerRef.current = window.setTimeout(() => {
+      longPressedRef.current = true;
+      onInspect(card.roleId);
+    }, LONG_PRESS_MS);
+  };
+
+  const handleClick = () => {
+    if (longPressedRef.current) {
+      longPressedRef.current = false;
+      return;
+    }
+    if (!disabled && onSelect) {
+      onSelect(card);
+    }
+  };
+
+  return (
+    <div
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+      onClick={handleClick}
+      onKeyDown={(e) => {
+        if ((e.key === "Enter" || e.key === " ") && !disabled && onSelect) {
+          e.preventDefault();
+          onSelect(card);
+        }
+      }}
+      onPointerDown={handlePointerDown}
+      onPointerUp={clearHold}
+      onPointerLeave={() => {
+        clearHold();
+        onHoverRole?.(null);
+      }}
+      onPointerCancel={clearHold}
+      onMouseEnter={() => onHoverRole?.(card.roleId)}
+      onContextMenu={(e) => e.preventDefault()}
+      style={{
+        backgroundColor: theme.palette.panelBg,
+        borderColor: selected ? "#fef08a" : ownerColor,
+      }}
+      className={`relative flex cursor-pointer flex-col items-center justify-between border-2 p-1 text-center shadow-[3px_3px_0_0_#000] select-none transition-transform sm:p-2 ${
+        selected
+          ? "-translate-y-2 ring-2 ring-amber-300"
+          : "hover:-translate-y-1"
+      } ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
+    >
+      {/* Hàng trên: Số sức mạnh 1-12 nổi bật + nút ? xem chi tiết */}
+      <div className="flex w-full items-center justify-between gap-0.5">
+        <span
+          style={{
+            backgroundColor: meta.color,
+            boxShadow: "1px 1px 0 #000",
+          }}
+          className="inline-flex min-w-[24px] items-center justify-center border border-black px-1 text-lg leading-none font-bold text-white sm:min-w-[30px] sm:text-2xl"
+        >
+          {spec.rank}
+        </span>
+
+        <div className="flex items-center gap-0.5">
+          <span className="hidden text-xs text-amber-300 sm:inline sm:text-sm">
+            ★{spec.points}
+          </span>
+          <button
+            type="button"
+            aria-label={`Xem chi tiết ${meta.name}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onInspect(card.roleId);
+            }}
+            className="flex h-5 w-5 cursor-pointer items-center justify-center border border-amber-300/80 bg-black/70 text-xs leading-none font-bold text-amber-200 hover:bg-amber-400 hover:text-black sm:h-6 sm:w-6 sm:text-base"
+          >
+            ?
+          </button>
+        </div>
+      </div>
+
+      {/* Giữa: Sprite con thú */}
+      <div className="my-1 flex items-center justify-center">
+        <AnimalSprite
+          roleId={card.roleId}
+          ownerId={card.ownerId}
+          size={spriteSize}
+        />
+      </div>
+
+      {/* Dưới: Tên con giáp + ký hiệu nhanh loại chiêu */}
+      <div className="w-full">
+        <div className="truncate text-sm leading-tight font-bold sm:text-lg">
+          <span className="sm:hidden">{meta.shortLabel}</span>
+          <span className="hidden sm:inline">{meta.name}</span>
+        </div>
+        <div className="mt-0.5 flex items-center justify-center gap-1 text-[11px] leading-none opacity-80 sm:text-xs">
+          {spec.isRecurring && (
+            <span className="text-amber-300" title="Lặp lại mỗi lượt">
+              ↻ Lặp
+            </span>
+          )}
+          {spec.requiresTarget && (
+            <span className="text-cyan-300" title="Cần chọn mục tiêu">
+              ◎ Chọn
+            </span>
+          )}
+          {!spec.isRecurring && !spec.requiresTarget && (
+            <span className="opacity-70">⚡ Tức thì</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

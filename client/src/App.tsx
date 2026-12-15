@@ -9,10 +9,17 @@ import {
 import { ThemeProvider } from "./theme/ThemeContext";
 import { ThemeGalleryPage } from "./pages/ThemeGalleryPage";
 import { SoundProvider } from "./audio/SoundContext";
+import { GameBoardPage } from "./pages/GameBoardPage";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
 
-function HomePingView({ onOpenGallery }: { onOpenGallery: () => void }) {
+function HomePingView({
+  onOpenPlay,
+  onOpenGallery,
+}: {
+  onOpenPlay: () => void;
+  onOpenGallery: () => void;
+}) {
   const socketRef = useRef<Socket | null>(null);
   const [connected, setConnected] = useState(false);
   const [statusText, setStatusText] = useState("Đang kết nối tới server...");
@@ -94,6 +101,13 @@ function HomePingView({ onOpenGallery }: { onOpenGallery: () => void }) {
         </button>
 
         <button
+          onClick={onOpenPlay}
+          className="mt-3 w-full cursor-pointer border-4 border-emerald-300 bg-emerald-600 px-4 py-2 text-2xl text-white shadow-[4px_4px_0_0_#000] active:translate-y-0.5"
+        >
+          Vào Bàn Chơi (/play)
+        </button>
+
+        <button
           onClick={onOpenGallery}
           className="mt-3 w-full cursor-pointer border-2 border-amber-400/70 bg-black/40 px-4 py-2 text-xl text-amber-200 hover:bg-amber-400/10"
         >
@@ -110,20 +124,33 @@ function HomePingView({ onOpenGallery }: { onOpenGallery: () => void }) {
   );
 }
 
+type AppView = "home" | "play" | "gallery";
+
+function getViewFromPath(pathname: string): AppView {
+  if (pathname === "/play") return "play";
+  if (pathname === "/dev/gallery") return "gallery";
+  return "home";
+}
+
+const VIEW_TO_PATH: Record<AppView, string> = {
+  home: "/",
+  play: "/play",
+  gallery: "/dev/gallery",
+};
+
 export default function App() {
-  const [view, setView] = useState<"home" | "gallery">(() =>
-    window.location.pathname === "/dev/gallery" ? "gallery" : "home",
+  const [view, setView] = useState<AppView>(() =>
+    getViewFromPath(window.location.pathname),
   );
 
-  const navigate = (nextView: "home" | "gallery") => {
+  const navigate = (nextView: AppView) => {
     setView(nextView);
-    const nextPath = nextView === "gallery" ? "/dev/gallery" : "/";
-    window.history.pushState({}, "", nextPath);
+    window.history.pushState({}, "", VIEW_TO_PATH[nextView]);
   };
 
   useEffect(() => {
     const onPopState = () => {
-      setView(window.location.pathname === "/dev/gallery" ? "gallery" : "home");
+      setView(getViewFromPath(window.location.pathname));
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -132,10 +159,15 @@ export default function App() {
   return (
     <ThemeProvider defaultThemeId="tet_zodiac">
       <SoundProvider>
-        {view === "gallery" ? (
+        {view === "play" ? (
+          <GameBoardPage onBack={() => navigate("home")} />
+        ) : view === "gallery" ? (
           <ThemeGalleryPage onBack={() => navigate("home")} />
         ) : (
-          <HomePingView onOpenGallery={() => navigate("gallery")} />
+          <HomePingView
+            onOpenPlay={() => navigate("play")}
+            onOpenGallery={() => navigate("gallery")}
+          />
         )}
       </SoundProvider>
     </ThemeProvider>
