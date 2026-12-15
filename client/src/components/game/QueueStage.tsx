@@ -109,76 +109,75 @@ function QueueSlotCard({
     onInspect(card.roleId);
   };
 
-  // Trạng thái chuyển động đặc trưng cho từng loại event
+  // Trạng thái chuyển động đặc trưng cho từng loại event & chọn mục tiêu
   const motionAnimate = isEnteringGate
     ? { x: 34, y: -32, scale: 1.15, opacity: 0.15, rotate: 0 }
     : isBanishing
       ? { x: -12, y: 42, scale: 0.72, opacity: 0.15, rotate: -22 }
       : isJumping
         ? { x: 0, y: [0, -34, 0], scale: 1.08, opacity: 1, rotate: 0 }
-        : { x: 0, y: 0, scale: 1, opacity: 1, rotate: 0 };
+        : isValidTarget
+          ? { x: 0, y: -6, scale: 1.05, opacity: 1, rotate: 0 }
+          : isSelectedTarget
+            ? { x: 0, y: -6, scale: 1, opacity: 1, rotate: 0 }
+            : { x: 0, y: 0, scale: 1, opacity: 1, rotate: 0 };
 
-  const duration = 0.42 / speed;
+  const fxDuration = 0.34 / speed;
+  const layoutDuration = 0.24 / speed;
 
   return (
     <motion.div
-      layout
+      layout="position"
       layoutId={`queue-card-${card.id}`}
-      initial={{ opacity: 0, y: 24, scale: 0.85 }}
-      animate={motionAnimate}
-      transition={{
-        layout: { duration: 0.36 / speed, ease: "easeInOut" },
-        duration,
-        ease: "easeOut",
-      }}
-      role="button"
-      tabIndex={isDisabledInTargetMode ? -1 : 0}
-      aria-disabled={isDisabledInTargetMode}
-      onClick={handleClick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          handleClick();
-        }
-      }}
-      onPointerDown={() => {
-        if (isAnimating) return;
-        longPressedRef.current = false;
-        clearHold();
-        holdTimerRef.current = window.setTimeout(() => {
-          longPressedRef.current = true;
-          onInspect(card.roleId);
-        }, LONG_PRESS_MS);
-      }}
-      onPointerUp={clearHold}
-      onPointerLeave={() => {
-        clearHold();
-        onHoverRole(null);
-      }}
-      onPointerCancel={clearHold}
-      onMouseEnter={() => onHoverRole(card.roleId)}
-      onContextMenu={(e) => e.preventDefault()}
-      className={`relative flex flex-col items-center select-none ${
-        targetSelectionActive && !isValidTarget
-          ? "cursor-not-allowed opacity-35 grayscale"
-          : isAnimating
-            ? "cursor-default"
-            : "cursor-pointer"
-      } ${
-        isValidTarget
-          ? "-translate-y-1.5 scale-105"
-          : isSelectedTarget
-            ? "-translate-y-1.5"
-            : ""
-      }`}
-      title={
-        targetSelectionActive
-          ? isValidTarget
-            ? `Bấm để chọn ${meta.name}`
-            : `${meta.name} không phải mục tiêu hợp lệ`
-          : `${meta.name} (Sức mạnh ${spec.rank}) — Bấm để xem chiêu`
-      }
+      transition={{ layout: { duration: layoutDuration, ease: "easeOut" } }}
+      className="relative flex flex-col items-center select-none"
     >
+      <motion.div
+        initial={false}
+        animate={motionAnimate}
+        transition={{ duration: fxDuration, ease: "easeOut" }}
+        role="button"
+        tabIndex={isDisabledInTargetMode ? -1 : 0}
+        aria-disabled={isDisabledInTargetMode}
+        onClick={handleClick}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleClick();
+          }
+        }}
+        onPointerDown={() => {
+          if (isAnimating) return;
+          longPressedRef.current = false;
+          clearHold();
+          holdTimerRef.current = window.setTimeout(() => {
+            longPressedRef.current = true;
+            onInspect(card.roleId);
+          }, LONG_PRESS_MS);
+        }}
+        onPointerUp={clearHold}
+        onPointerLeave={() => {
+          clearHold();
+          onHoverRole(null);
+        }}
+        onPointerCancel={clearHold}
+        onMouseEnter={() => onHoverRole(card.roleId)}
+        onContextMenu={(e) => e.preventDefault()}
+        className={`relative flex flex-col items-center select-none ${
+          targetSelectionActive && !isValidTarget
+            ? "cursor-not-allowed opacity-35 grayscale"
+            : isAnimating
+              ? "cursor-default"
+              : "cursor-pointer"
+        }`}
+        title={
+          targetSelectionActive
+            ? isValidTarget
+              ? `Bấm để chọn ${meta.name}`
+              : `${meta.name} không phải mục tiêu hợp lệ`
+            : `${meta.name} (Sức mạnh ${spec.rank}) — Bấm để xem chiêu`
+        }
+      >
       {/* Nhãn nổi cố định vị trí (absolute) để không đẩy khung hàng chờ */}
       {isValidTarget && (
         <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 animate-bounce whitespace-nowrap border border-black bg-cyan-400 px-1 text-[11px] leading-tight font-bold text-black">
@@ -250,6 +249,7 @@ function QueueSlotCard({
       <span className="mt-1 hidden max-w-[76px] truncate bg-black/65 px-1 text-xs leading-tight sm:inline-block lg:max-w-[96px] lg:text-sm">
         {meta.shortLabel}
       </span>
+      </motion.div>
     </motion.div>
   );
 }
@@ -354,9 +354,9 @@ export function QueueStage({
       {/* === SÂN KHẤU CHÍNH (có hiệu ứng rung màn hình khi Sửu húc / Tí nổ pháo / Thiên Lôi) === */}
       <motion.div
         animate={
-          animFx.screenShake ? { x: [0, -7, 7, -5, 5, -2, 0] } : { x: 0 }
+          animFx.screenShake ? { x: [0, -6, 6, -4, 4, 0] } : { x: 0 }
         }
-        transition={{ duration: 0.34 / speed, ease: "easeInOut" }}
+        transition={{ duration: 0.2 / speed, ease: "easeInOut" }}
         style={{
           backgroundColor: `${theme.palette.panelBg}cc`,
           borderColor: targetSelectionActive
@@ -435,7 +435,7 @@ export function QueueStage({
               <div className="pointer-events-none absolute inset-x-0 bottom-0 grid h-[96px] w-full grid-cols-5 gap-1 border-2 border-dashed border-white/25 bg-black/30 p-1.5 sm:h-[114px]" />
             )}
 
-            <LayoutGroup id="queue-stage">
+            <LayoutGroup id={`queue-stage-${state.gameId}`}>
               <div className="relative z-10 grid w-full grid-cols-5 items-end gap-1 px-0.5 pb-2 sm:gap-2 sm:px-2 sm:pb-3">
                 {VISUAL_SLOTS.map(({ queueIndex, label, isDanger, isGate }) => {
                   const card = state.queue[queueIndex];
@@ -446,6 +446,7 @@ export function QueueStage({
                     >
                       {card ? (
                         <QueueSlotCard
+                          key={card.id}
                           card={card}
                           spriteSize={spriteSize}
                           speed={speed}

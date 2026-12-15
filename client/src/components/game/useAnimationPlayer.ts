@@ -211,8 +211,9 @@ export function useAnimationPlayer({
                 const [moved] = working.queue.splice(curIdx, 1);
                 working.queue.splice(event.toIndex, 0, moved);
               }
+              setAnimFx((prev) => ({ ...prev, screenShake: false }));
               setDisplayState(cloneState(working));
-              await wait(480);
+              await wait(440);
               break;
             }
 
@@ -281,8 +282,9 @@ export function useAnimationPlayer({
                 .map((id) => byId.get(id))
                 .filter((c): c is CardInstance => Boolean(c));
 
+              setAnimFx((prev) => ({ ...prev, screenShake: false }));
               setDisplayState(cloneState(working));
-              await wait(580);
+              await wait(520);
               break;
             }
 
@@ -389,7 +391,7 @@ export function useAnimationPlayer({
                 enteringGateCardIds: [],
               }));
               setDisplayState(cloneState(working));
-              await wait(320);
+              await wait(360);
               break;
             }
 
@@ -434,7 +436,7 @@ export function useAnimationPlayer({
                 screenShake: false,
               }));
               setDisplayState(cloneState(working));
-              await wait(300);
+              await wait(360);
               break;
             }
 
