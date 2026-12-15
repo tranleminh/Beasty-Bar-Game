@@ -16,6 +16,9 @@ interface AnimalSpriteProps {
   size?: number;
   showGrid?: boolean;
   flipX?: boolean;
+  frameBg?: string;
+  frameBorderColor?: string;
+  thinBorder?: boolean;
   className?: string;
 }
 
@@ -121,6 +124,9 @@ export function AnimalSprite({
   size = 64,
   showGrid = false,
   flipX = false,
+  frameBg,
+  frameBorderColor,
+  thinBorder = false,
   className = "",
 }: AnimalSpriteProps) {
   const { theme } = useTheme();
@@ -136,13 +142,14 @@ export function AnimalSprite({
 
   const ringColor =
     ownerId === "p1"
-      ? theme?.palette.p1Color
+      ? (theme?.palette.teamColors?.p1 ?? theme?.palette.p1Color)
       : ownerId === "p2"
-        ? theme?.palette.p2Color
+        ? (theme?.palette.teamColors?.p2 ?? theme?.palette.p2Color)
         : undefined;
 
-  // Cộng thêm 4px cho border-2 (2px mỗi cạnh) để khung ảnh bên trong giữ đúng bội số nguyên của 48px
-  const outerSize = size + 4;
+  // Giữ khung ảnh bên trong đúng bội số nguyên (cộng 2px nếu viền mảnh, 4px nếu viền 2px)
+  const borderWidth = thinBorder ? 1 : 2;
+  const outerSize = size + borderWidth * 2;
 
   if (!theme || !meta) {
     return (
@@ -158,19 +165,27 @@ export function AnimalSprite({
       style={{
         width: outerSize,
         height: outerSize,
-        borderColor: ringColor ?? theme.palette.boardBorder,
-        boxShadow: ringColor
-          ? `0 0 0 2px #000, inset 0 0 12px ${ringColor}55`
-          : undefined,
+        borderColor: frameBorderColor ?? ringColor ?? theme.palette.boardBorder,
+        backgroundColor:
+          frameBg ??
+          (theme.palette.isLight
+            ? "rgba(239, 229, 209, 0.72)"
+            : "rgba(0, 0, 0, 0.3)"),
+        boxShadow:
+          ringColor && !frameBorderColor
+            ? `0 2px 0 rgba(43, 24, 16, 0.22), inset 0 0 10px ${ringColor}33`
+            : undefined,
       }}
-      className={`relative inline-flex items-center justify-center border-2 bg-black/30 select-none ${className}`}
+      className={`relative inline-flex items-center justify-center ${
+        thinBorder ? "border" : "border-2"
+      } select-none ${className}`}
       title={`${meta.name} (Sức mạnh ${spec.rank})`}
     >
-      {/* Đế hào quang phân biệt phe P1 (Đỏ Tết) vs P2 (Xanh Ngọc) dưới chân nhân vật */}
+      {/* Đế hào quang phân biệt phe P1 vs P2 dưới chân nhân vật */}
       {ringColor && (
         <div
           style={{
-            backgroundColor: `${ringColor}66`,
+            backgroundColor: `${ringColor}44`,
             borderColor: ringColor,
           }}
           className="pointer-events-none absolute bottom-1 h-[22%] w-[78%] rounded-full border-2"
@@ -211,7 +226,7 @@ export function AnimalSprite({
       {ownerId && (
         <span
           style={{ backgroundColor: ringColor }}
-          className="absolute -bottom-2 -right-2 z-20 border border-black px-1 text-xs leading-tight text-white"
+          className="absolute -right-2 -bottom-2 z-20 border border-[#FFFDF8] px-1 text-xs leading-tight font-bold text-white shadow-[0_1px_0_rgba(43,24,16,0.3)]"
         >
           {ownerId.toUpperCase()}
         </span>

@@ -18,25 +18,28 @@ const STAGE_COPY: Record<
     bgClass: string;
     eyebrowClass: string;
     titleClass: string;
+    subtitleClass: string;
   }
 > = {
   mid: {
     eyebrow: "✦ GIỮA TRẬN · NHỊP ĐẤU TĂNG TỐC ✦",
     title: "Linh thú đang kéo đến ngày một đông!",
     subtitle: "Cổng Nam Thiên Môn bắt đầu nhộn nhịp",
-    borderClass: "border-amber-300",
-    bgClass: "bg-amber-950/92",
-    eyebrowClass: "text-amber-300",
-    titleClass: "text-amber-100",
+    borderClass: "border-[#C48A28]",
+    bgClass: "bg-[#FFFDF8]/95",
+    eyebrowClass: "text-[#B8332A]",
+    titleClass: "text-[#2B1810]",
+    subtitleClass: "text-[#634636]",
   },
   late: {
     eyebrow: "⚡ CHẶNG CUỐI · CAO TRÀO ⚡",
     title: "Khẩn trương! Không còn nhiều chỗ trên Thiên Đình!",
     subtitle: "Từng nước đi cuối sẽ định đoạt thắng thua",
-    borderClass: "border-rose-400",
-    bgClass: "bg-rose-950/94",
-    eyebrowClass: "text-amber-300",
-    titleClass: "text-white",
+    borderClass: "border-[#FDE68A]",
+    bgClass: "bg-[#9E2A22]/95",
+    eyebrowClass: "text-[#FDE68A]",
+    titleClass: "text-[#FFF8EB]",
+    subtitleClass: "text-[#FFF8EB]/90",
   },
 };
 
@@ -63,22 +66,24 @@ export function StageTransitionBanner({
             style={{
               boxShadow:
                 stage === "late"
-                  ? "0 0 24px rgba(244,63,94,0.45), 4px 4px 0 0 #000"
-                  : `0 0 20px ${theme?.palette.accent ?? "#f59e0b"}55, 4px 4px 0 0 #000`,
+                  ? "0 6px 24px rgba(158,42,34,0.35), 0 4px 0 rgba(43,24,16,0.28)"
+                  : `0 6px 20px ${theme?.palette.boardBorder ?? "#C48A28"}44, 0 4px 0 rgba(43,24,16,0.22)`,
             }}
-            className={`w-full max-w-md border-2 px-4 py-2.5 text-center backdrop-blur-[2px] sm:max-w-lg sm:px-6 sm:py-3 ${copy.borderClass} ${copy.bgClass}`}
+            className={`w-full max-w-md border-2 px-4 py-3 text-center backdrop-blur-[2px] sm:max-w-lg sm:px-6 sm:py-3.5 ${copy.borderClass} ${copy.bgClass}`}
           >
             <div
-              className={`text-xs font-bold tracking-[0.16em] uppercase sm:text-sm ${copy.eyebrowClass}`}
+              className={`text-xs font-extrabold tracking-[0.14em] uppercase sm:text-sm ${copy.eyebrowClass}`}
             >
               {copy.eyebrow}
             </div>
             <div
-              className={`mt-0.5 text-xl leading-tight font-bold drop-shadow-[2px_2px_0_#000] sm:text-2xl ${copy.titleClass}`}
+              className={`mt-1 text-lg leading-tight font-extrabold sm:text-xl ${copy.titleClass}`}
             >
               {copy.title}
             </div>
-            <div className="mt-0.5 text-xs text-white/80 sm:text-sm">
+            <div
+              className={`mt-1 text-sm font-medium sm:text-[15px] ${copy.subtitleClass}`}
+            >
               {copy.subtitle}
             </div>
           </motion.div>

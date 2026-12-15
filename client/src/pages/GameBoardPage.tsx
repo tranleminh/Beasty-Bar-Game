@@ -848,6 +848,11 @@ export function GameBoardPage({
     sandboxPreset === "endgame";
 
   const isFinishedAndSettled = !isAnimating && gameState.status === "finished";
+  const isLight = Boolean(theme.palette.isLight);
+  const surfaceMuted = theme.palette.surfaceMuted ?? "rgba(0,0,0,0.25)";
+  const accentText = theme.palette.accentText ?? "#FFFDF8";
+  const p1Color = theme.palette.teamColors?.p1 ?? theme.palette.p1Color;
+  const p2Color = theme.palette.teamColors?.p2 ?? theme.palette.p2Color;
   const myWantsRematch = Boolean(
     online && online.room.players[online.playerId]?.wantsRematch,
   );
@@ -880,16 +885,20 @@ export function GameBoardPage({
       />
 
       {/* Dải Đối thủ cố định chiều cao h-8 sm:h-9 */}
-      <div className="flex h-8 shrink-0 items-center justify-between gap-2 bg-black/25 px-2 text-xs sm:h-9 sm:px-6 sm:text-base">
+      <div
+        style={{
+          backgroundColor: surfaceMuted,
+          borderColor: isLight ? "#D4C3A3" : "rgba(255,255,255,0.12)",
+          color: theme.palette.textPrimary,
+        }}
+        className="flex h-8 shrink-0 items-center justify-between gap-2 border-b px-2 text-[13px] font-semibold sm:h-9 sm:px-6 sm:text-[15px]"
+      >
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <span
             style={{
-              backgroundColor:
-                opponentId === "p1"
-                  ? theme.palette.p1Color
-                  : theme.palette.p2Color,
+              backgroundColor: opponentId === "p1" ? p1Color : p2Color,
             }}
-            className="shrink-0 px-1.5 text-xs text-white"
+            className="shrink-0 px-1.5 py-0.5 text-xs leading-none font-bold text-white"
           >
             {opponent.name}
           </span>
@@ -905,12 +914,12 @@ export function GameBoardPage({
               ) : (
                 <div
                   key={c.id}
-                  className="h-5 w-3.5 border border-amber-300/60 bg-red-900"
+                  className="h-5 w-3.5 border border-[#C48A28] bg-[#B8332A]"
                 />
               ),
             )}
           </div>
-          <span className="truncate opacity-80">
+          <span className="font-num truncate font-semibold opacity-90">
             Tay: <strong>{opponent.hand.length}</strong> · Bộ:{" "}
             <strong>{opponent.deck.length}</strong>
           </span>
@@ -918,22 +927,38 @@ export function GameBoardPage({
 
         {online ? (
           <div className="flex shrink-0 items-center gap-1.5">
-            <span className="border border-amber-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-amber-200 sm:px-2 sm:text-sm">
-              Phòng: <strong>{online.roomCode}</strong>
+            <span
+              className={`px-1.5 py-0.5 text-xs sm:px-2 sm:text-sm ${
+                isLight
+                  ? "border border-[#C48A28] bg-[#FFFDF8] text-[#2B1810]"
+                  : "border border-amber-400/60 bg-black/50 text-amber-200"
+              }`}
+            >
+              Phòng: <strong className="font-num">{online.roomCode}</strong>
             </span>
             {isOpponentDisconnected ? (
-              <span className="animate-pulse border border-amber-400 bg-amber-950/90 px-1.5 py-0.5 text-xs font-bold text-amber-200 sm:px-2 sm:text-sm">
+              <span className="animate-pulse border border-amber-500 bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-950 sm:px-2 sm:text-sm">
                 Đang kết nối lại...
               </span>
             ) : (
-              <span className="hidden border border-emerald-400/60 px-1.5 py-0.5 text-xs text-emerald-300 sm:inline sm:text-sm">
+              <span
+                className={`hidden border px-1.5 py-0.5 text-xs font-semibold sm:inline sm:text-sm ${
+                  isLight
+                    ? "border-emerald-600/40 bg-emerald-50 text-[#157347]"
+                    : "border-emerald-400/60 text-emerald-300"
+                }`}
+              >
                 ● Đối thủ Online
               </span>
             )}
             <button
               type="button"
               onClick={online.onLeaveRoom}
-              className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
+              className={`cursor-pointer border px-1.5 py-0.5 text-xs font-semibold sm:px-2 sm:text-sm ${
+                isLight
+                  ? "border-[#C48A28] bg-[#FFFDF8] text-[#2B1810] hover:bg-[#F6EFE0]"
+                  : "border-white/30 bg-black/50 text-white hover:bg-white/10"
+              }`}
             >
               Rời phòng
             </button>
@@ -943,7 +968,11 @@ export function GameBoardPage({
             <button
               type="button"
               onClick={() => switchMode(mode === "local" ? "sandbox" : "local")}
-              className="cursor-pointer border border-amber-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-amber-200 hover:bg-white/10 sm:px-2 sm:text-sm"
+              className={`cursor-pointer border px-1.5 py-0.5 text-xs font-semibold sm:px-2 sm:text-sm ${
+                isLight
+                  ? "border-[#C48A28] bg-[#FFFDF8] text-[#9E2A22] hover:bg-[#F6EFE0]"
+                  : "border-amber-400/60 bg-black/50 text-amber-200 hover:bg-white/10"
+              }`}
             >
               {mode === "local" ? "Chế độ: Ván Local" : "Chế độ: Sandbox"}
             </button>
@@ -954,7 +983,11 @@ export function GameBoardPage({
                   type="button"
                   onClick={cycleSandboxPreset}
                   title="Đổi kịch bản test (Lượt cuối / Combo 7 bước / Combo Hổ / 4 con / 1 con / Trống)"
-                  className="cursor-pointer border border-emerald-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-emerald-200 hover:bg-white/10 sm:px-2 sm:text-sm"
+                  className={`cursor-pointer border px-1.5 py-0.5 text-xs font-semibold sm:px-2 sm:text-sm ${
+                    isLight
+                      ? "border-emerald-600/50 bg-emerald-50 text-[#157347] hover:bg-emerald-100"
+                      : "border-emerald-400/60 bg-black/50 text-emerald-200 hover:bg-white/10"
+                  }`}
                 >
                   {PRESET_LABEL[sandboxPreset]}
                 </button>
@@ -963,7 +996,11 @@ export function GameBoardPage({
                     type="button"
                     onClick={cycleSandboxHand}
                     title="Đổi 4 lá trên tay để test đủ 12 con giáp"
-                    className="cursor-pointer border border-cyan-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-cyan-200 hover:bg-white/10 sm:px-2 sm:text-sm"
+                    className={`cursor-pointer border px-1.5 py-0.5 text-xs font-semibold sm:px-2 sm:text-sm ${
+                      isLight
+                        ? "border-sky-600/50 bg-sky-50 text-[#1D4ED8] hover:bg-sky-100"
+                        : "border-cyan-400/60 bg-black/50 text-cyan-200 hover:bg-white/10"
+                    }`}
                   >
                     Nhóm {sandboxGroup + 1}/3
                   </button>
@@ -972,7 +1009,11 @@ export function GameBoardPage({
                   type="button"
                   onClick={handlePlayAgain}
                   title="Đặt lại kịch bản hiện tại"
-                  className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
+                  className={`cursor-pointer border px-1.5 py-0.5 text-xs font-bold sm:px-2 sm:text-sm ${
+                    isLight
+                      ? "border-[#C48A28] bg-[#FFFDF8] text-[#2B1810] hover:bg-[#F6EFE0]"
+                      : "border-white/30 bg-black/50 text-white hover:bg-white/10"
+                  }`}
                 >
                   ↺
                 </button>
@@ -981,7 +1022,11 @@ export function GameBoardPage({
               <button
                 type="button"
                 onClick={handlePlayAgain}
-                className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
+                className={`cursor-pointer border px-1.5 py-0.5 text-xs font-semibold sm:px-2 sm:text-sm ${
+                  isLight
+                    ? "border-[#C48A28] bg-[#FFFDF8] text-[#2B1810] hover:bg-[#F6EFE0]"
+                    : "border-white/30 bg-black/50 text-white hover:bg-white/10"
+                }`}
               >
                 Ván mới
               </button>
@@ -992,18 +1037,28 @@ export function GameBoardPage({
 
       {/* Thanh thông báo cố định h-6 */}
       <div
-        className={`flex h-6 shrink-0 items-center justify-center truncate px-3 text-center text-xs transition-colors sm:text-sm ${
+        className={`flex h-6 shrink-0 items-center justify-center truncate border-b px-3 text-center text-[13px] font-semibold transition-colors sm:text-[15px] ${
           errorMsg
-            ? "bg-rose-950/90 text-rose-200"
+            ? isLight
+              ? "border-red-400 bg-red-100 text-red-900"
+              : "border-rose-500/40 bg-rose-950/90 text-rose-200"
             : isSelfDisconnected
-              ? "animate-pulse bg-rose-950/90 font-bold text-rose-200"
+              ? isLight
+                ? "animate-pulse border-red-400 bg-red-100 font-bold text-red-900"
+                : "animate-pulse border-rose-500/40 bg-rose-950/90 font-bold text-rose-200"
               : isOpponentDisconnected
-                ? "animate-pulse bg-amber-900/85 font-bold text-amber-100"
+                ? isLight
+                  ? "animate-pulse border-amber-500 bg-amber-100 font-bold text-amber-950"
+                  : "animate-pulse border-amber-500/40 bg-amber-900/85 font-bold text-amber-100"
                 : animFx.bannerText
-                  ? "bg-amber-500/25 font-bold text-amber-200"
+                  ? isLight
+                    ? "border-[#C48A28] bg-[#FDE68A]/70 font-bold text-[#2B1810]"
+                    : "border-amber-400/40 bg-amber-500/25 font-bold text-amber-200"
                   : lastTurnLog
-                    ? "bg-black/45 text-amber-200/90"
-                    : "bg-transparent text-transparent"
+                    ? isLight
+                      ? "border-[#D4C3A3] bg-[#EFE5D1] text-[#2B1810]"
+                      : "border-white/10 bg-black/45 text-amber-200/90"
+                    : "border-transparent bg-transparent text-transparent"
         }`}
       >
         {errorMsg
@@ -1041,22 +1096,34 @@ export function GameBoardPage({
         style={{
           backgroundColor: theme.palette.panelBg,
           borderColor: theme.palette.boardBorder,
+          color: theme.palette.textPrimary,
         }}
-        className="safe-bottom shrink-0 border-t-2 px-2 pt-1.5 shadow-[0_-3px_0_0_#000] sm:px-4 sm:pt-2 sm:pb-3"
+        className="safe-bottom shrink-0 border-t-2 px-2 pt-1.5 shadow-[0_-3px_0_rgba(43,24,16,0.16)] sm:px-4 sm:pt-2 sm:pb-3"
       >
         <div className="mx-auto max-w-3xl">
           {/* Thanh điều khiển cố định chiều cao h-11 / sm:h-12 */}
           <div className="mb-1.5 flex h-11 items-center sm:mb-2 sm:h-12">
             {isFinishedAndSettled && hideGameOverModal ? (
-              <div className="flex h-full w-full items-center justify-between gap-2 border-2 border-amber-400 bg-black/70 px-2 sm:px-3">
-                <span className="truncate text-sm text-amber-200 sm:text-lg">
+              <div
+                style={{
+                  backgroundColor: surfaceMuted,
+                  borderColor: theme.palette.boardBorder,
+                  color: theme.palette.textPrimary,
+                }}
+                className="flex h-full w-full items-center justify-between gap-2 border-2 px-2 sm:px-3"
+              >
+                <span className="truncate text-[13px] font-semibold sm:text-[15px]">
                   Ván đấu đã kết thúc — Đang xem lại bàn cờ
                 </span>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setHideGameOverModal(false)}
-                    className="cursor-pointer border border-amber-300 bg-black/50 px-2.5 py-0.5 text-sm text-amber-200 hover:bg-amber-400/15 sm:text-base"
+                    className={`cursor-pointer border px-2.5 py-0.5 text-sm font-semibold sm:text-base ${
+                      isLight
+                        ? "border-[#C48A28] bg-[#FFFDF8] text-[#2B1810] hover:bg-[#F6EFE0]"
+                        : "border-amber-300 bg-black/50 text-amber-200 hover:bg-amber-400/15"
+                    }`}
                   >
                     Bảng tổng kết
                   </button>
@@ -1066,31 +1133,57 @@ export function GameBoardPage({
                     onClick={online ? online.onRematch : handlePlayAgain}
                     style={{
                       backgroundColor: theme.palette.accent,
-                      color: "#000",
+                      color: accentText,
                     }}
-                    className="cursor-pointer border border-black px-3 py-0.5 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-55 sm:text-base"
+                    className="cursor-pointer border border-[#2B1810] px-3 py-0.5 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-55 sm:text-base"
                   >
                     {playAgainLabel}
                   </button>
                 </div>
               </div>
             ) : isAnimating ? (
-              <div className="flex h-full w-full items-center justify-center gap-2 border-2 border-amber-400/70 bg-black/60 px-3 text-sm text-amber-200 sm:text-lg">
-                <span className="inline-block h-2.5 w-2.5 animate-ping rounded-full bg-amber-300" />
+              <div
+                style={{
+                  backgroundColor: surfaceMuted,
+                  borderColor: theme.palette.boardBorder,
+                  color: theme.palette.textPrimary,
+                }}
+                className="flex h-full w-full items-center justify-center gap-2 border-2 px-3 text-[13px] font-semibold sm:text-[15px]"
+              >
+                <span
+                  style={{ backgroundColor: theme.palette.accent }}
+                  className="inline-block h-2.5 w-2.5 animate-ping rounded-full"
+                />
                 <span>
                   Đang diễn hoạt ({speed}x) — vui lòng chờ xong lượt...
                 </span>
               </div>
             ) : awaitingServer ? (
-              <div className="flex h-full w-full items-center justify-center gap-2 border-2 border-cyan-400/70 bg-black/60 px-3 text-sm text-cyan-200 sm:text-lg">
+              <div
+                className={`flex h-full w-full items-center justify-center gap-2 border-2 px-3 text-[13px] font-semibold sm:text-[15px] ${
+                  isLight
+                    ? "border-[#1D4ED8] bg-sky-50 text-[#1E3A8A]"
+                    : "border-cyan-400/70 bg-black/60 text-cyan-200"
+                }`}
+              >
                 Đang gửi nước đi lên máy chủ...
               </div>
             ) : isOnline && !isMyTurn && displayState.status === "playing" ? (
-              <div className="flex h-full w-full items-center justify-between gap-2 border border-white/25 bg-black/55 px-3 text-sm sm:text-base">
-                <span className="truncate text-amber-200">
+              <div
+                style={{
+                  backgroundColor: surfaceMuted,
+                  borderColor: isLight ? "#D4C3A3" : "rgba(255,255,255,0.25)",
+                  color: theme.palette.textPrimary,
+                }}
+                className="flex h-full w-full items-center justify-between gap-2 border px-3 text-[13px] font-semibold sm:text-[15px]"
+              >
+                <span
+                  style={{ color: theme.palette.accent }}
+                  className="truncate font-bold"
+                >
                   ⏳ Đang chờ <strong>{opponent.name}</strong> đánh bài...
                 </span>
-                <span className="shrink-0 opacity-80">
+                <span className="font-num shrink-0 opacity-85">
                   Bộ còn: <strong>{myPlayer.deck.length}</strong>
                 </span>
               </div>
@@ -1104,9 +1197,21 @@ export function GameBoardPage({
                 onCancel={cancelSelection}
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-between gap-2 text-sm sm:text-base">
+              <div
+                style={{
+                  backgroundColor: isLight ? "#EFE5D1" : "transparent",
+                  borderColor: isLight ? "#D4C3A3" : "transparent",
+                }}
+                className="flex h-full w-full items-center justify-between gap-2 border px-2 text-[13px] font-semibold sm:px-3 sm:text-[15px]"
+              >
                 <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
-                  <div className="flex items-center gap-1.5 border border-amber-400/50 bg-black/45 px-2 py-0.5">
+                  <div
+                    className={`flex items-center gap-1.5 border px-2 py-0.5 ${
+                      isLight
+                        ? "border-[#C48A28] bg-[#FFFDF8]"
+                        : "border-amber-400/50 bg-black/45"
+                    }`}
+                  >
                     {cardBackUrl ? (
                       <img
                         src={cardBackUrl}
@@ -1114,13 +1219,13 @@ export function GameBoardPage({
                         className="pixelated h-5 w-3.5 object-contain"
                       />
                     ) : (
-                      <span className="inline-block h-4 w-3 border border-amber-300 bg-red-800" />
+                      <span className="inline-block h-4 w-3 border border-[#C48A28] bg-[#B8332A]" />
                     )}
-                    <span>
+                    <span className="font-num">
                       Bộ còn: <strong>{myPlayer.deck.length}</strong>
                     </span>
                   </div>
-                  <span className="opacity-80">
+                  <span className="font-num opacity-90">
                     <span className="sm:hidden">{viewerId.toUpperCase()}:</span>
                     <span className="hidden sm:inline">
                       {myPlayer.name}:
@@ -1129,7 +1234,10 @@ export function GameBoardPage({
                   </span>
                 </div>
 
-                <span className="min-w-0 truncate text-right text-xs opacity-75 sm:text-sm">
+                <span
+                  style={{ color: theme.palette.textMuted }}
+                  className="min-w-0 truncate text-right text-xs font-medium sm:text-sm"
+                >
                   Chạm bài để đánh · Bấm &ldquo;?&rdquo; để xem chiêu
                 </span>
               </div>
@@ -1139,7 +1247,13 @@ export function GameBoardPage({
           {/* Khung 4 lá bài cố định chiều cao để sân khấu đứng yên tuyệt đối */}
           <div className="grid h-[130px] grid-cols-4 gap-1.5 sm:h-[150px] sm:gap-3 xl:h-[168px]">
             {myPlayer.hand.length === 0 ? (
-              <div className="col-span-4 flex h-full items-center justify-center border-2 border-dashed border-white/20 bg-black/25 text-base text-amber-200/70 sm:text-xl">
+              <div
+                className={`col-span-4 flex h-full items-center justify-center border-2 border-dashed text-sm font-semibold sm:text-base ${
+                  isLight
+                    ? "border-[#D4C3A3] bg-[#EFE5D1]/70 text-[#634636]"
+                    : "border-white/20 bg-black/25 text-amber-200/70"
+                }`}
+              >
                 Đã đánh hết bài trên tay
               </div>
             ) : (
@@ -1149,7 +1263,11 @@ export function GameBoardPage({
                   return (
                     <div
                       key={`empty-slot-${slotIdx}`}
-                      className="flex h-full items-center justify-center border-2 border-dashed border-white/15 bg-black/20 text-xs text-white/30 sm:text-sm"
+                      className={`flex h-full items-center justify-center border-2 border-dashed text-xs font-semibold sm:text-sm ${
+                        isLight
+                          ? "border-[#D4C3A3] bg-[#EFE5D1]/55 text-[#634636]/70"
+                          : "border-white/15 bg-black/20 text-white/30"
+                      }`}
                     >
                       Trống
                     </div>

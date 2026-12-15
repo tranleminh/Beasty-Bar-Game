@@ -26,6 +26,16 @@ export function JumpChoiceModal({
     ? theme.animals[step.mimicTarget.roleId]
     : null;
   const canJump2 = step.allowedSteps.includes(2);
+  const isLight = Boolean(theme.palette.isLight);
+  const paperBg = theme.palette.modalPaperBg ?? theme.palette.panelBg;
+  const isPaperLight = Boolean(theme.palette.modalPaperBg || isLight);
+  const inkPrimary = theme.palette.inkDark ?? theme.palette.textPrimary;
+  const inkMuted = theme.palette.inkMuted ?? theme.palette.textMuted;
+  const paperAccent = isPaperLight ? "#9E2A22" : theme.palette.accent;
+  const accentText = theme.palette.accentText ?? "#FFFDF8";
+  const surfaceMuted = isPaperLight
+    ? "#EFE5D1"
+    : (theme.palette.surfaceMuted ?? "rgba(0,0,0,0.45)");
 
   return (
     <div
@@ -33,16 +43,16 @@ export function JumpChoiceModal({
       aria-modal="true"
       aria-label="Chọn số bước nhảy"
       onClick={onCancel}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          backgroundColor: theme.palette.panelBg,
+          backgroundColor: paperBg,
           borderColor: theme.palette.boardBorder,
-          color: theme.palette.textPrimary,
+          color: inkPrimary,
         }}
-        className="w-full max-w-sm border-4 p-4 text-center shadow-[6px_6px_0_0_#000]"
+        className="w-full max-w-sm border-4 p-4 text-center shadow-[0_6px_0_rgba(43,24,16,0.28)]"
       >
         <div className="flex items-center justify-center gap-3">
           <AnimalSprite
@@ -53,16 +63,16 @@ export function JumpChoiceModal({
           />
           <div className="text-left">
             <h2
-              style={{ color: theme.palette.accent }}
-              className="text-2xl leading-tight"
+              style={{ color: paperAccent }}
+              className="text-xl leading-tight font-bold sm:text-2xl"
             >
               {mimicMeta
                 ? `${actorMeta.shortLabel} nhại ${mimicMeta.shortLabel}`
                 : actorMeta.name}
             </h2>
             <p
-              style={{ color: theme.palette.textMuted }}
-              className="text-lg leading-snug"
+              style={{ color: inkMuted }}
+              className="mt-0.5 text-sm leading-snug font-medium sm:text-base"
             >
               Chọn số ô muốn nhảy vượt lên trước
             </p>
@@ -82,19 +92,19 @@ export function JumpChoiceModal({
                 onClick={() => onSelectSteps(steps)}
                 style={{
                   borderColor: selected
-                    ? "#fef08a"
+                    ? theme.palette.accent
                     : allowed
-                      ? theme.palette.accent
-                      : "#57534e",
+                      ? theme.palette.boardBorder
+                      : "#A8A29E",
                   backgroundColor: selected
                     ? theme.palette.accent
-                    : "rgba(0,0,0,0.45)",
-                  color: selected ? "#000" : theme.palette.textPrimary,
+                    : surfaceMuted,
+                  color: selected ? accentText : inkPrimary,
                 }}
-                className="flex cursor-pointer flex-col items-center justify-center border-2 px-3 py-3 text-2xl font-bold shadow-[3px_3px_0_0_#000] transition-transform active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex cursor-pointer flex-col items-center justify-center border-2 px-3 py-3 text-lg font-bold shadow-[0_3px_0_rgba(43,24,16,0.2)] transition-transform active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40 sm:text-xl"
               >
                 <span>Nhảy {steps} ô</span>
-                <span className="mt-0.5 text-sm font-normal opacity-85">
+                <span className="mt-0.5 text-xs font-semibold opacity-90 sm:text-sm">
                   {allowed ? `Vượt ${steps} con trước mặt` : "Cần ≥ 2 con"}
                 </span>
               </button>
@@ -103,7 +113,10 @@ export function JumpChoiceModal({
         </div>
 
         {!canJump2 && (
-          <p className="mt-2 text-sm text-amber-300/80">
+          <p
+            style={{ color: inkMuted }}
+            className="mt-2 text-sm font-medium"
+          >
             Hàng chờ chỉ có 1 con nên chỉ có thể nhảy 1 ô.
           </p>
         )}
@@ -113,7 +126,11 @@ export function JumpChoiceModal({
           <button
             type="button"
             onClick={onCancel}
-            className="cursor-pointer border-2 border-white/40 bg-black/50 px-3 py-1.5 text-lg hover:bg-white/10"
+            className={`cursor-pointer border-2 px-3 py-1.5 text-base font-semibold ${
+              isPaperLight
+                ? "border-[#C48A28] bg-[#EFE5D1] text-[#2B1810] hover:bg-[#F6EFE0]"
+                : "border-white/40 bg-black/50 text-white hover:bg-white/10"
+            }`}
           >
             Hủy
           </button>
@@ -122,7 +139,11 @@ export function JumpChoiceModal({
             <button
               type="button"
               onClick={onBackToMimic}
-              className="cursor-pointer border-2 border-cyan-400/70 bg-black/50 px-3 py-1.5 text-lg text-cyan-200 hover:bg-cyan-500/20"
+              className={`cursor-pointer border-2 px-3 py-1.5 text-base font-semibold ${
+                isPaperLight
+                  ? "border-[#1D4ED8] bg-sky-50 text-[#1E3A8A] hover:bg-sky-100"
+                  : "border-cyan-400/70 bg-black/50 text-cyan-200 hover:bg-cyan-500/20"
+              }`}
             >
               Chọn lại
             </button>
@@ -132,7 +153,7 @@ export function JumpChoiceModal({
             type="button"
             disabled={!step.selectedSteps}
             onClick={onConfirm}
-            className="flex-1 cursor-pointer border-2 border-emerald-300 bg-emerald-600 px-3 py-1.5 text-xl font-bold text-white shadow-[3px_3px_0_0_#000] hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex-1 cursor-pointer border-2 border-[#14532D] bg-[#157347] px-3 py-1.5 text-base font-bold text-white shadow-[0_3px_0_rgba(43,24,16,0.22)] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 sm:text-lg"
           >
             Đánh lá này
           </button>
