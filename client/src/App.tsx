@@ -10,14 +10,17 @@ import { ThemeProvider } from "./theme/ThemeContext";
 import { ThemeGalleryPage } from "./pages/ThemeGalleryPage";
 import { SoundProvider } from "./audio/SoundContext";
 import { GameBoardPage } from "./pages/GameBoardPage";
+import { OnlineLobbyPage } from "./pages/OnlineLobbyPage";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
 
 function HomePingView({
   onOpenPlay,
+  onOpenOnline,
   onOpenGallery,
 }: {
   onOpenPlay: () => void;
+  onOpenOnline: () => void;
   onOpenGallery: () => void;
 }) {
   const socketRef = useRef<Socket | null>(null);
@@ -108,6 +111,13 @@ function HomePingView({
         </button>
 
         <button
+          onClick={onOpenOnline}
+          className="mt-3 w-full cursor-pointer border-4 border-cyan-300 bg-cyan-700 px-4 py-2 text-2xl text-white shadow-[4px_4px_0_0_#000] active:translate-y-0.5"
+        >
+          Chơi Online — Tạo/Vào Phòng (/online)
+        </button>
+
+        <button
           onClick={onOpenGallery}
           className="mt-3 w-full cursor-pointer border-2 border-amber-400/70 bg-black/40 px-4 py-2 text-xl text-amber-200 hover:bg-amber-400/10"
         >
@@ -124,10 +134,11 @@ function HomePingView({
   );
 }
 
-type AppView = "home" | "play" | "gallery";
+type AppView = "home" | "play" | "online" | "gallery";
 
 function getViewFromPath(pathname: string): AppView {
   if (pathname === "/play") return "play";
+  if (pathname === "/online") return "online";
   if (pathname === "/dev/gallery") return "gallery";
   return "home";
 }
@@ -135,6 +146,7 @@ function getViewFromPath(pathname: string): AppView {
 const VIEW_TO_PATH: Record<AppView, string> = {
   home: "/",
   play: "/play",
+  online: "/online",
   gallery: "/dev/gallery",
 };
 
@@ -161,11 +173,14 @@ export default function App() {
       <SoundProvider>
         {view === "play" ? (
           <GameBoardPage onBack={() => navigate("home")} />
+        ) : view === "online" ? (
+          <OnlineLobbyPage onBack={() => navigate("home")} />
         ) : view === "gallery" ? (
           <ThemeGalleryPage onBack={() => navigate("home")} />
         ) : (
           <HomePingView
             onOpenPlay={() => navigate("play")}
+            onOpenOnline={() => navigate("online")}
             onOpenGallery={() => navigate("gallery")}
           />
         )}

@@ -15,3 +15,5 @@ export * from "./types/roles";
 export * from "./types/game";
 export * from "./types/events";
 export * from "./engine";
+
+export * from "./types/room";
