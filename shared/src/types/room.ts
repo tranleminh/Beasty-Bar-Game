@@ -17,7 +17,9 @@ export type RoomErrorCode =
   | "NOT_IN_ROOM"
   | "INVALID_STATE"
   | "NOT_YOUR_TURN"
-  | "INVALID_MOVE";
+  | "INVALID_MOVE"
+  | "INVALID_TOKEN"
+  | "RECONNECT_EXPIRED";
 
 export interface RoomErrorPayload {
   code: RoomErrorCode;
@@ -29,6 +31,7 @@ export interface RoomPlayerSummary {
   name: string;
   connected: boolean;
   wantsRematch: boolean;
+  disconnectedAt: number | null;
 }
 
 /**
@@ -94,10 +97,24 @@ export interface LeaveRoomPayload {
 }
 
 // === Server -> Client payloads ===
+export interface ReconnectRoomPayload {
+  roomCode: string;
+  playerToken: string;
+}
+
 export interface RoomJoinedPayload {
   roomCode: string;
   playerId: PlayerId;
+  playerToken: string;
   room: RoomPublicState;
+}
+
+export interface RoomReconnectedPayload {
+  roomCode: string;
+  playerId: PlayerId;
+  playerToken: string;
+  room: RoomPublicState;
+  sanitizedState: SanitizedGameState | null;
 }
 
 export interface RoomUpdatedPayload {

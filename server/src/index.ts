@@ -14,9 +14,11 @@ import {
   type PlayCardEventPayload,
   type PlayerId,
   type PongPayload,
+  type ReconnectRoomPayload,
   type RematchPayload,
   type RematchUpdatedPayload,
   type RoomJoinedPayload,
+  type RoomReconnectedPayload,
   type RoomUpdatedPayload,
   type TurnResolvedPayload,
 } from "@game/shared";
@@ -91,12 +93,13 @@ io.on("connection", (socket) => {
       return;
     }
 
-    const { room, playerId } = res.data;
+    const { room, playerId, playerToken } = res.data;
     socket.join(room.roomCode);
 
     const joinedPayload: RoomJoinedPayload = {
       roomCode: room.roomCode,
       playerId,
+      playerToken,
       room: roomManager.toPublicState(room),
     };
     socket.emit("room_created", joinedPayload);
@@ -115,13 +118,14 @@ io.on("connection", (socket) => {
       return;
     }
 
-    const { room, playerId, gameStarted, startingPlayer } = res.data;
+    const { room, playerId, playerToken, gameStarted, startingPlayer } = res.data;
     socket.join(room.roomCode);
 
     const publicRoom = roomManager.toPublicState(room);
     const joinedPayload: RoomJoinedPayload = {
       roomCode: room.roomCode,
       playerId,
+      playerToken,
       room: publicRoom,
     };
     socket.emit("room_joined", joinedPayload);
@@ -143,6 +147,51 @@ io.on("connection", (socket) => {
         `[Room ${room.roomCode}] Đủ 2 người (${room.players.p1?.name} vs ${room.players.p2?.name}) -> Bắt đầu ván ${currentGameState.gameId}`,
       );
     }
+  });
+
+  socket.on("reconnect_room", (payload: ReconnectRoomPayload) => {
+    const res = roomManager.reconnectRoom(
+      socket.id,
+      payload?.roomCode ?? "",
+      payload?.playerToken ?? "",
+    );
+
+    if (!res.ok) {
+      socket.emit("reconnect_failed", res.error);
+      return;
+    }
+
+    const { room, playerId, playerToken, oldSocketId } = res.data;
+
+    // Tách socket cũ ra khỏi room nếu chưa kịp disconnect
+    if (oldSocketId && oldSocketId !== socket.id) {
+      io.sockets.sockets.get(oldSocketId)?.leave(room.roomCode);
+    }
+
+    socket.join(room.roomCode);
+
+    const publicRoom = roomManager.toPublicState(room);
+    const reconnectedPayload: RoomReconnectedPayload = {
+      roomCode: room.roomCode,
+      playerId,
+      playerToken,
+      room: publicRoom,
+      sanitizedState: room.gameState
+        ? sanitizeStateForPlayer(room.gameState, playerId)
+        : null,
+    };
+
+    // Chỉ gửi riêng cho người vừa kết nối lại (chứa bài trên tay & token của họ)
+    socket.emit("room_reconnected", reconnectedPayload);
+
+    // Thông báo cho cả phòng để bên kia ẩn biểu ngữ "Đối thủ đang kết nối lại..."
+    io.to(room.roomCode).emit("room_updated", {
+      room: publicRoom,
+    } satisfies RoomUpdatedPayload);
+
+    console.log(
+      `[Room ${room.roomCode}] ${room.players[playerId]?.name} (${playerId}) đã kết nối lại thành công`,
+    );
   });
 
   socket.on("play_card", (payload: PlayCardEventPayload) => {

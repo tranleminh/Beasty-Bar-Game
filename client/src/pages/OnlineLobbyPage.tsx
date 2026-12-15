@@ -8,6 +8,7 @@ import type {
   RoomErrorPayload,
   RoomJoinedPayload,
   RoomPublicState,
+  RoomReconnectedPayload,
   RoomUpdatedPayload,
   SanitizedGameState,
   TurnResolvedPayload,
@@ -24,6 +25,11 @@ import {
   extractRoomCode,
   getRoomCodeFromUrl,
 } from "../utils/invite";
+import {
+  clearOnlineSession,
+  loadOnlineSession,
+  saveOnlineSession,
+} from "../utils/session";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
 const PLAYER_NAME_STORAGE_KEY = "zodiac_player_name";
@@ -64,6 +70,10 @@ export function OnlineLobbyPage({
   });
 
   const [connected, setConnected] = useState(false);
+  const [isReconnecting, setIsReconnecting] = useState<boolean>(() =>
+    Boolean(loadOnlineSession()),
+  );
+  const [syncVersion, setSyncVersion] = useState(0);
   const [myPlayerId, setMyPlayerId] = useState<PlayerId | null>(null);
   const [room, setRoom] = useState<RoomPublicState | null>(null);
   const [sanitizedState, setSanitizedState] =
@@ -102,8 +112,33 @@ export function OnlineLobbyPage({
       (window as unknown as Record<string, unknown>).__BEASTY_SOCKET__ = socket;
     }
 
+    const attemptReconnect = (isResumeFromBackground = false) => {
+      const saved = loadOnlineSession();
+      if (!saved) {
+        setIsReconnecting(false);
+        return;
+      }
+
+      // Nếu người dùng chủ động mở link mời sang phòng KHÁC trong cùng tab thì không ép về phòng cũ
+      const urlCode = getRoomCodeFromUrl();
+      if (!isResumeFromBackground && urlCode && urlCode !== saved.roomCode) {
+        clearOnlineSession();
+        setIsReconnecting(false);
+        return;
+      }
+
+      if (!isResumeFromBackground) {
+        setIsReconnecting(true);
+      }
+      socket.emit("reconnect_room", {
+        roomCode: saved.roomCode,
+        playerToken: saved.playerToken,
+      });
+    };
+
     socket.on("connect", () => {
       setConnected(true);
+      attemptReconnect(false);
     });
 
     socket.on("disconnect", () => {
@@ -112,10 +147,49 @@ export function OnlineLobbyPage({
 
     socket.on("room_joined", (payload: RoomJoinedPayload) => {
       setError(null);
+      setIsReconnecting(false);
       setMyPlayerId(payload.playerId);
       setRoom(payload.room);
       setInviteCode("");
       clearRoomParamFromUrl();
+      saveOnlineSession({
+        roomCode: payload.roomCode,
+        playerToken: payload.playerToken,
+        playerId: payload.playerId,
+      });
+    });
+
+    socket.on("room_reconnected", (payload: RoomReconnectedPayload) => {
+      setError(null);
+      setIsReconnecting(false);
+      setMyPlayerId(payload.playerId);
+      setRoom(payload.room);
+      setInviteCode("");
+      clearRoomParamFromUrl();
+      saveOnlineSession({
+        roomCode: payload.roomCode,
+        playerToken: payload.playerToken,
+        playerId: payload.playerId,
+      });
+
+      if (payload.sanitizedState) {
+        setPracticingWhileWaiting(false);
+        setLastTurn(null);
+        setSanitizedState(payload.sanitizedState);
+        setSyncVersion((v) => v + 1);
+      }
+    });
+
+    socket.on("reconnect_failed", (err: RoomErrorPayload) => {
+      clearOnlineSession();
+      setIsReconnecting(false);
+      setRoom(null);
+      setMyPlayerId(null);
+      setSanitizedState(null);
+      setLastTurn(null);
+      if (err.code === "RECONNECT_EXPIRED") {
+        setError(err);
+      }
     });
 
     socket.on("room_updated", (payload: RoomUpdatedPayload) => {
@@ -150,7 +224,22 @@ export function OnlineLobbyPage({
       setError(err);
     });
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      const saved = loadOnlineSession();
+      if (!saved) return;
+
+      if (!socket.connected) {
+        socket.connect();
+      } else {
+        // Kể cả socket chưa kịp báo disconnect trên điện thoại, vẫn đồng bộ lại trạng thái mới nhất
+        attemptReconnect(true);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       socket.disconnect();
     };
   }, []);
@@ -223,6 +312,7 @@ export function OnlineLobbyPage({
   };
 
   const handleLeaveRoom = () => {
+    clearOnlineSession();
     if (socketRef.current && room) {
       socketRef.current.emit("leave_room", { roomCode: room.roomCode });
     }
@@ -260,6 +350,8 @@ export function OnlineLobbyPage({
           room,
           sanitizedState,
           lastTurn,
+          syncVersion,
+          isSocketConnected: connected,
           serverError: error ? `[${error.code}] ${error.message}` : null,
           onClearError: () => setError(null),
           onPlayCard: handlePlayCard,
@@ -383,6 +475,12 @@ export function OnlineLobbyPage({
            ============================================================ */}
         {!room ? (
           <div className="mt-5 space-y-4">
+            {isReconnecting && (
+              <div className="border-2 border-cyan-300 bg-cyan-950/75 px-3 py-2 text-center text-base text-cyan-100 sm:text-lg">
+                Đang kết nối lại vào phòng cũ...
+              </div>
+            )}
+
             {/* Biểu ngữ khi mở từ Link Mời (?room=XXXX) */}
             {inviteCode && (
               <div className="flex items-center justify-between gap-2 border-2 border-cyan-300 bg-cyan-950/75 px-3 py-2 text-base text-cyan-100 sm:text-lg">

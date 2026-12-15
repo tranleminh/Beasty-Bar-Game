@@ -10,19 +10,22 @@ import {
   type RoomPublicState,
   type RoomStatus,
 } from "@game/shared";
+import { randomUUID } from "node:crypto";
 
 export const ROOM_CODE_LENGTH = 4;
-export const ROOM_TTL_MS = 30 * 60 * 1000; // 30 phút không hoạt động -> tự dọn RAM
-
+export const ROOM_TTL_MS = 30 * 60 * 1000; // 30 phút không hoạt động -> dọn RAM
+export const RECONNECT_GRACE_MS = 60 * 1000; // 60 giây giữ chỗ khi rớt mạng / F5
 // Bỏ các ký tự dễ đọc nhầm: 0/O, 1/I/L
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 export interface RoomPlayer {
   playerId: PlayerId;
   socketId: string;
+  playerToken: string;
   name: string;
   connected: boolean;
   wantsRematch: boolean;
+  disconnectedAt: number | null;
 }
 
 export interface Room {
@@ -82,6 +85,7 @@ export class RoomManager {
           name: p.name,
           connected: p.connected,
           wantsRematch: p.wantsRematch,
+          disconnectedAt: p.disconnectedAt,
         };
       }
     });
@@ -102,7 +106,7 @@ export class RoomManager {
     socketId: string,
     rawPlayerName: string,
     now = Date.now(),
-  ): ManagerResult<{ room: Room; playerId: PlayerId }> {
+  ): ManagerResult<{ room: Room; playerId: PlayerId; playerToken: string }> {
     const name = sanitizePlayerName(rawPlayerName);
     if (!name) {
       return fail(
@@ -115,12 +119,15 @@ export class RoomManager {
     this.leaveRoom(socketId, now);
 
     const roomCode = this.generateUniqueCode();
+    const playerToken = randomUUID();
     const player: RoomPlayer = {
       playerId: "p1",
       socketId,
+      playerToken,
       name,
       connected: true,
       wantsRematch: false,
+      disconnectedAt: null,
     };
 
     const room: Room = {
@@ -136,7 +143,7 @@ export class RoomManager {
     this.rooms.set(roomCode, room);
     this.socketToRoom.set(socketId, { roomCode, playerId: "p1" });
 
-    return { ok: true, data: { room, playerId: "p1" } };
+    return { ok: true, data: { room, playerId: "p1", playerToken } };
   }
 
   public joinRoom(
@@ -147,6 +154,7 @@ export class RoomManager {
   ): ManagerResult<{
     room: Room;
     playerId: PlayerId;
+    playerToken: string;
     gameStarted: boolean;
     startingPlayer: PlayerId | null;
   }> {
@@ -183,6 +191,7 @@ export class RoomManager {
         data: {
           room,
           playerId: existing.playerId,
+          playerToken: room.players[existing.playerId]?.playerToken ?? "",
           gameStarted: false,
           startingPlayer: room.gameState?.currentTurn ?? null,
         },
@@ -192,18 +201,36 @@ export class RoomManager {
       this.leaveRoom(socketId, now);
     }
 
+    // Giải phóng ghế trống nếu người ở phòng chờ đã mất mạng quá 60 giây
+    if (room.status === "waiting") {
+      (["p1", "p2"] as const).forEach((pid) => {
+        const p = room.players[pid];
+        if (
+          p &&
+          !p.connected &&
+          p.disconnectedAt !== null &&
+          now - p.disconnectedAt > RECONNECT_GRACE_MS
+        ) {
+          delete room.players[pid];
+        }
+      });
+    }
+
     // Kiểm tra phòng đã đủ 2 người chưa
     if (room.players.p1 && room.players.p2) {
       return fail("ROOM_FULL", `Phòng "${roomCode}" đã đủ 2 người chơi.`);
     }
 
     const assignedId: PlayerId = room.players.p1 ? "p2" : "p1";
+    const playerToken = randomUUID();
     room.players[assignedId] = {
       playerId: assignedId,
       socketId,
+      playerToken,
       name,
       connected: true,
       wantsRematch: false,
+      disconnectedAt: null,
     };
     room.lastActivityAt = now;
     this.socketToRoom.set(socketId, { roomCode, playerId: assignedId });
@@ -229,7 +256,13 @@ export class RoomManager {
 
     return {
       ok: true,
-      data: { room, playerId: assignedId, gameStarted, startingPlayer },
+      data: {
+        room,
+        playerId: assignedId,
+        playerToken,
+        gameStarted,
+        startingPlayer,
+      },
     };
   }
 
@@ -399,6 +432,99 @@ export class RoomManager {
     };
   }
 
+  public reconnectRoom(
+    socketId: string,
+    rawRoomCode: string,
+    rawPlayerToken: string,
+    now = Date.now(),
+  ): ManagerResult<{
+    room: Room;
+    playerId: PlayerId;
+    playerToken: string;
+    oldSocketId: string;
+  }> {
+    const roomCode = normalizeRoomCode(rawRoomCode);
+    const token = rawPlayerToken.trim();
+
+    if (roomCode.length !== ROOM_CODE_LENGTH || !token) {
+      return fail("INVALID_TOKEN", "Thông tin khôi phục phiên không hợp lệ.");
+    }
+
+    const room = this.rooms.get(roomCode);
+    if (!room) {
+      return fail(
+        "ROOM_NOT_FOUND",
+        `Phòng "${roomCode}" không còn tồn tại hoặc đã hết hạn.`,
+      );
+    }
+
+    const matchedPlayer = (["p1", "p2"] as const)
+      .map((pid) => room.players[pid])
+      .find((p): p is RoomPlayer =>
+        Boolean(p && p.playerToken && p.playerToken === token),
+      );
+
+    if (!matchedPlayer) {
+      return fail(
+        "INVALID_TOKEN",
+        "Phiên đăng nhập không khớp với phòng chơi này.",
+      );
+    }
+
+    // Kiểm tra thời hạn 60 giây giữ chỗ
+    if (
+      !matchedPlayer.connected &&
+      matchedPlayer.disconnectedAt !== null &&
+      now - matchedPlayer.disconnectedAt > RECONNECT_GRACE_MS
+    ) {
+      return fail(
+        "RECONNECT_EXPIRED",
+        "Đã quá 60 giây mất kết nối. Phiên kết nối lại đã hết hạn.",
+      );
+    }
+
+    // Nếu socket mới đang nằm ở phòng khác thì rời phòng cũ trước
+    const existingNew = this.socketToRoom.get(socketId);
+    if (existingNew && existingNew.roomCode !== roomCode) {
+      this.leaveRoom(socketId, now);
+    }
+
+    // Gỡ tham chiếu socket cũ để sự kiện disconnect đến trễ (khi F5) không đánh dấu nhầm offline
+    const oldSocketId = matchedPlayer.socketId;
+    if (oldSocketId && oldSocketId !== socketId) {
+      const oldMem = this.socketToRoom.get(oldSocketId);
+      if (
+        oldMem &&
+        oldMem.roomCode === roomCode &&
+        oldMem.playerId === matchedPlayer.playerId
+      ) {
+        this.socketToRoom.delete(oldSocketId);
+      }
+    }
+
+    matchedPlayer.socketId = socketId;
+    matchedPlayer.connected = true;
+    matchedPlayer.disconnectedAt = null;
+    room.lastActivityAt = now;
+    this.socketToRoom.set(socketId, {
+      roomCode,
+      playerId: matchedPlayer.playerId,
+    });
+
+    return {
+      ok: true,
+      data: {
+        room,
+        playerId: matchedPlayer.playerId,
+        playerToken: matchedPlayer.playerToken,
+        oldSocketId,
+      },
+    };
+  }
+
+  /**
+   * Người chơi chủ động bấm "Rời phòng": hủy quyền reconnect của ghế này.
+   */
   public leaveRoom(
     socketId: string,
     now = Date.now(),
@@ -413,12 +539,12 @@ export class RoomManager {
     const player = room.players[membership.playerId];
     if (player) {
       if (room.status === "waiting") {
-        // Phòng chưa bắt đầu: giải phóng hẳn chỗ để người khác có thể vào (hoặc chờ dọn sau 30 phút nếu trống)
         delete room.players[membership.playerId];
       } else {
-        // Phòng đang/đã chơi: đánh dấu mất kết nối (giữ chỗ cho cơ chế reconnect ở Ticket 4.3)
         player.connected = false;
         player.wantsRematch = false;
+        player.disconnectedAt = now;
+        player.playerToken = ""; // Chủ động rời phòng -> không tự reconnect lại nữa
       }
     }
 
@@ -426,11 +552,29 @@ export class RoomManager {
     return { room, roomCode: membership.roomCode };
   }
 
+  /**
+   * Mất kết nối đột ngột (F5, tắt màn hình điện thoại, mất mạng): giữ nguyên playerToken trong 60 giây.
+   */
   public handleDisconnect(
     socketId: string,
     now = Date.now(),
   ): { room: Room; roomCode: string } | null {
-    return this.leaveRoom(socketId, now);
+    const membership = this.socketToRoom.get(socketId);
+    if (!membership) return null;
+
+    this.socketToRoom.delete(socketId);
+    const room = this.rooms.get(membership.roomCode);
+    if (!room) return null;
+
+    const player = room.players[membership.playerId];
+    if (player) {
+      player.connected = false;
+      player.wantsRematch = false;
+      player.disconnectedAt = now;
+    }
+
+    room.lastActivityAt = now;
+    return { room, roomCode: membership.roomCode };
   }
 
   /**

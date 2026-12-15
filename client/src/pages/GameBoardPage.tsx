@@ -347,6 +347,8 @@ export interface OnlineBoardProps {
   room: RoomPublicState;
   sanitizedState: SanitizedGameState;
   lastTurn: OnlineTurnPacket | null;
+  syncVersion?: number;
+  isSocketConnected?: boolean;
   serverError: string | null;
   onClearError: () => void;
   onPlayCard: (cardId: string, action?: ActionPayload) => void;
@@ -500,6 +502,25 @@ export function GameBoardPage({
     });
   }, [online?.lastTurn, playTurnSequence]);
 
+  // Đồng bộ lại trạng thái khi người chơi F5 hoặc mở lại điện thoại (room_reconnected)
+  const lastSyncVersionRef = useRef<number>(online?.syncVersion ?? 0);
+  useEffect(() => {
+    if (!online || !online.syncVersion) return;
+    if (online.syncVersion <= lastSyncVersionRef.current) return;
+
+    lastSyncVersionRef.current = online.syncVersion;
+    lastOnlineGameIdRef.current = online.sanitizedState.gameId;
+    lastHandledSeqRef.current = online.lastTurn?.seq ?? 0;
+
+    const syncedState = hydrateSanitizedState(online.sanitizedState);
+    cancelAnimation(syncedState);
+    setGameState(syncedState);
+    setAwaitingServer(false);
+    setSelection({ phase: "idle" });
+    setErrorMsg(null);
+    setLastTurnLog("Đã đồng bộ lại trạng thái bàn chơi mới nhất.");
+  }, [online?.syncVersion, online?.sanitizedState, online?.lastTurn, cancelAnimation]);
+
   // Nếu Server từ chối nước đi (VD: sai lượt) -> nhả trạng thái chờ & hiện lỗi
   useEffect(() => {
     if (!online?.serverError) return;
@@ -557,6 +578,12 @@ export function GameBoardPage({
     !awaitingServer &&
     displayState.status === "playing" &&
     (!isOnline || isMyTurn);
+  const isSelfDisconnected = Boolean(online && online.isSocketConnected === false);
+  const isOpponentDisconnected = Boolean(
+    online &&
+      online.room.players[opponentId] &&
+      !online.room.players[opponentId]?.connected,
+  );
 
   const cancelSelection = () => {
     setSelection({ phase: "idle" });
@@ -827,17 +854,15 @@ export function GameBoardPage({
             <span className="border border-amber-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-amber-200 sm:px-2 sm:text-sm">
               Phòng: <strong>{online.roomCode}</strong>
             </span>
-            <span
-              className={`hidden border px-1.5 py-0.5 text-xs sm:inline sm:text-sm ${
-                online.room.players[opponentId]?.connected
-                  ? "border-emerald-400/60 text-emerald-300"
-                  : "border-rose-400/60 text-rose-300"
-              }`}
-            >
-              {online.room.players[opponentId]?.connected
-                ? "● Đối thủ Online"
-                : "○ Đối thủ mất mạng"}
-            </span>
+            {isOpponentDisconnected ? (
+              <span className="animate-pulse border border-amber-400 bg-amber-950/90 px-1.5 py-0.5 text-xs font-bold text-amber-200 sm:px-2 sm:text-sm">
+                Đang kết nối lại...
+              </span>
+            ) : (
+              <span className="hidden border border-emerald-400/60 px-1.5 py-0.5 text-xs text-emerald-300 sm:inline sm:text-sm">
+                ● Đối thủ Online
+              </span>
+            )}
             <button
               type="button"
               onClick={online.onLeaveRoom}
@@ -903,20 +928,28 @@ export function GameBoardPage({
         className={`flex h-6 shrink-0 items-center justify-center truncate px-3 text-center text-xs transition-colors sm:text-sm ${
           errorMsg
             ? "bg-rose-950/90 text-rose-200"
-            : animFx.bannerText
-              ? "bg-amber-500/25 font-bold text-amber-200"
-              : lastTurnLog
-                ? "bg-black/45 text-amber-200/90"
-                : "bg-transparent text-transparent"
+            : isSelfDisconnected
+              ? "animate-pulse bg-rose-950/90 font-bold text-rose-200"
+              : isOpponentDisconnected
+                ? "animate-pulse bg-amber-900/85 font-bold text-amber-100"
+                : animFx.bannerText
+                  ? "bg-amber-500/25 font-bold text-amber-200"
+                  : lastTurnLog
+                    ? "bg-black/45 text-amber-200/90"
+                    : "bg-transparent text-transparent"
         }`}
       >
         {errorMsg
           ? `⚠ ${errorMsg}`
-          : animFx.bannerText
-            ? `▶ ${animFx.bannerText}`
-            : lastTurnLog
-              ? lastTurnLog
-              : "\u00A0"}
+          : isSelfDisconnected
+            ? "⚠ Mất kết nối mạng — Đang tự động kết nối lại..."
+            : isOpponentDisconnected
+              ? "⏳ Đối thủ đang kết nối lại..."
+              : animFx.bannerText
+                ? `▶ ${animFx.bannerText}`
+                : lastTurnLog
+                  ? lastTurnLog
+                  : "\u00A0"}
       </div>
 
       {/* KHU VỰC 2: Sân khấu trung tâm */}
