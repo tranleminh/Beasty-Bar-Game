@@ -13,34 +13,13 @@ export type VfxId = (typeof VFX_IDS)[number];
 
 export interface ThemePalette {
   boardBg: string;
-  stageBg?: string;
-  stageBgMid?: string;
-  stageBgBottom?: string;
-  panelBg: string;
-  cardBg?: string;
-  modalPaperBg?: string;
-  surfaceMuted?: string;
   boardBorder: string;
-  accent: string;
-  accentText?: string;
+  panelBg: string;
   textPrimary: string;
   textMuted: string;
-  inkDark?: string;
-  inkMuted?: string;
-  headerBg?: string;
-  headerText?: string;
-  danger?: string;
-  success?: string;
-  info?: string;
-  isLight?: boolean;
+  accent: string;
   p1Color: string;
   p2Color: string;
-  teamColors?: {
-    p1: string;
-    p2: string;
-    p3?: string;
-    p4?: string;
-  };
 }
 
 export interface ThemeZones {

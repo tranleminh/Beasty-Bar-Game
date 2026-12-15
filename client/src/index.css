@@ -59,40 +59,7 @@ button,
   body {
     font-family: "VT323", monospace;
     letter-spacing: 0.02em;
-    line-height: 1.3;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
   }
-}
-
-/* Chữ số sức mạnh & điểm số thẳng hàng, rõ nét */
-.font-num {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-
-/* Đổ bóng sắc nhẹ cho chữ trên nền sơn mài tối */
-.dark-text-shadow {
-  text-shadow: 0 1px 0 rgba(20, 4, 4, 0.72);
-}
-
-/* Đổ bóng sắc nét cho chữ đặt trực tiếp trên bầu trời sân khấu */
-.sky-text-shadow {
-  text-shadow:
-    0 2px 0 rgba(12, 27, 46, 0.9),
-    0 0 6px rgba(12, 27, 46, 0.45);
-}
-
-/* Thẻ bài sơn mài đỏ ấm (sáng lên khi hover / chọn) */
-.hand-card-lacquer {
-  background: linear-gradient(180deg, #7c221e 0%, #5b1615 100%);
-  border-color: #c8963e;
-}
-
-.hand-card-lacquer:not([aria-disabled="true"]):hover,
-.hand-card-lacquer-selected {
-  background: linear-gradient(180deg, #992b24 0%, #6e1b18 100%);
-  border-color: #fde047;
 }
 
 .pixelated {

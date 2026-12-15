@@ -45,18 +45,6 @@ export function CheatsheetModal({
 
   const gateName = theme.zones.gate;
   const banishedName = theme.zones.banished;
-  const isLight = Boolean(theme.palette.isLight);
-  const paperBg = theme.palette.modalPaperBg ?? theme.palette.panelBg;
-  const isPaperLight = Boolean(theme.palette.modalPaperBg || isLight);
-  const inkPrimary = theme.palette.inkDark ?? theme.palette.textPrimary;
-  const inkMuted = theme.palette.inkMuted ?? theme.palette.textMuted;
-  const paperAccent = isPaperLight ? "#9E2A22" : theme.palette.accent;
-  const headerBg = theme.palette.headerBg ?? theme.palette.boardBg;
-  const headerText = theme.palette.headerText ?? theme.palette.textPrimary;
-  const surfaceMuted = isPaperLight
-    ? "#EFE5D1"
-    : (theme.palette.surfaceMuted ?? "rgba(0,0,0,0.45)");
-  const accentText = theme.palette.accentText ?? "#FFFDF8";
 
   return (
     <div
@@ -64,7 +52,7 @@ export function CheatsheetModal({
       aria-modal="true"
       aria-label="Bí Kíp 12 Con Giáp"
       onClick={onClose}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-2 sm:p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-2 sm:p-4"
     >
       <motion.div
         initial={{ opacity: 0, scale: 0.94, y: 12 }}
@@ -72,26 +60,31 @@ export function CheatsheetModal({
         transition={{ duration: 0.18, ease: "easeOut" }}
         onClick={(e) => e.stopPropagation()}
         style={{
-          backgroundColor: paperBg,
-          borderColor: theme.palette.boardBorder,
-          color: inkPrimary,
+          backgroundColor: theme.palette.panelBg,
+          borderColor: theme.palette.accent,
+          color: theme.palette.textPrimary,
         }}
-        className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden border-4 shadow-[0_8px_0_rgba(43,24,16,0.28)]"
+        className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden border-4 shadow-[8px_8px_0_0_#000]"
       >
         {/* HEADER CỐ ĐỊNH */}
         <div
           style={{
-            backgroundColor: headerBg,
+            backgroundColor: theme.palette.boardBg,
             borderColor: theme.palette.boardBorder,
-            color: headerText,
           }}
           className="flex shrink-0 items-center justify-between gap-3 border-b-2 px-3 py-2.5 sm:px-4"
         >
           <div>
-            <h2 className="text-2xl leading-none font-bold sm:text-3xl">
+            <h2
+              style={{ color: theme.palette.accent }}
+              className="text-2xl leading-none font-bold sm:text-3xl"
+            >
               Bí Kíp 12 Con Giáp
             </h2>
-            <p className="mt-1 text-base font-medium opacity-90 sm:text-lg">
+            <p
+              style={{ color: theme.palette.textMuted }}
+              className="mt-0.5 text-sm opacity-85 sm:text-base"
+            >
               Luật nhanh &amp; thứ tự sức mạnh từ 12 → 1
             </p>
           </div>
@@ -100,7 +93,7 @@ export function CheatsheetModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng Bí Kíp"
-            className="cursor-pointer border-2 border-white/45 bg-black/20 px-2.5 py-0.5 text-lg leading-none font-bold text-[#FFF8EB] hover:bg-white/20"
+            className="cursor-pointer border-2 border-white/40 bg-black/50 px-2.5 py-0.5 text-xl leading-none hover:bg-white/15"
           >
             ✕
           </button>
@@ -109,110 +102,59 @@ export function CheatsheetModal({
         {/* NỘI DUNG CUỘN */}
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3 sm:p-4">
           {/* PHẦN 1: TÓM TẮT LUẬT 5 Ô (2 VÀO, 1 LOẠI) */}
-          <section
-            style={{
-              backgroundColor: surfaceMuted,
-              borderColor: isPaperLight ? "#D4C3A3" : theme.palette.boardBorder,
-            }}
-            className="border-2 p-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <section className="border-2 border-amber-400/55 bg-black/45 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <h3
-                style={{ color: paperAccent }}
+                style={{ color: theme.palette.accent }}
                 className="text-xl leading-none font-bold sm:text-2xl"
               >
                 1. Luật Hàng Chờ 5 Ô (2 Vào — 1 Loại)
               </h3>
-              <span
-                className={`border px-2 py-0.5 text-xs font-bold sm:text-sm ${
-                  isPaperLight
-                    ? "border-[#C48A28] bg-[#FFFDF8] text-[#9E2A22]"
-                    : "border-amber-300/50 bg-amber-500/15 text-amber-200"
-                }`}
-              >
+              <span className="border border-amber-300/50 bg-amber-500/15 px-2 py-0.5 text-xs text-amber-200 sm:text-sm">
                 Mục tiêu: Đưa nhiều con vào {gateName} nhất
               </span>
             </div>
 
             {/* Sơ đồ 5 ô mini khớp chiều Trái -> Phải của bàn chơi */}
             <div className="mt-2.5 grid grid-cols-5 gap-1 text-center text-xs sm:gap-1.5 sm:text-sm">
-              <div
-                className={`border px-1 py-1.5 font-bold ${
-                  isPaperLight
-                    ? "border-red-400 bg-red-100 text-red-900"
-                    : "border-rose-400/80 bg-rose-950/60 text-rose-300"
-                }`}
-              >
+              <div className="border border-rose-400/80 bg-rose-950/60 px-1 py-1.5 font-bold text-rose-300">
                 #5 Loại
-                <div className="mt-0.5 text-xs font-medium opacity-90">
+                <div className="text-[11px] font-normal opacity-85">
                   → {banishedName}
                 </div>
               </div>
-              <div
-                className={`border px-1 py-1.5 font-semibold ${
-                  isPaperLight
-                    ? "border-[#D4C3A3] bg-[#FFFDF8] text-[#2B1810]"
-                    : "border-white/25 bg-black/45"
-                }`}
-              >
+              <div className="border border-white/25 bg-black/45 px-1 py-1.5 opacity-85">
                 #4
-                <div className="mt-0.5 text-xs opacity-75">Ở lại</div>
+                <div className="text-[11px] opacity-70">Ở lại</div>
               </div>
-              <div
-                className={`border px-1 py-1.5 font-semibold ${
-                  isPaperLight
-                    ? "border-[#D4C3A3] bg-[#FFFDF8] text-[#2B1810]"
-                    : "border-white/25 bg-black/45"
-                }`}
-              >
+              <div className="border border-white/25 bg-black/45 px-1 py-1.5 opacity-85">
                 #3
-                <div className="mt-0.5 text-xs opacity-75">Ở lại</div>
+                <div className="text-[11px] opacity-70">Ở lại</div>
               </div>
-              <div
-                className={`border px-1 py-1.5 font-bold ${
-                  isPaperLight
-                    ? "border-emerald-600/50 bg-emerald-50 text-[#157347]"
-                    : "border-emerald-400/80 bg-emerald-950/55 text-emerald-300"
-                }`}
-              >
+              <div className="border border-emerald-400/80 bg-emerald-950/55 px-1 py-1.5 font-bold text-emerald-300">
                 #2 Vào
-                <div className="mt-0.5 text-xs font-medium opacity-90">
+                <div className="text-[11px] font-normal opacity-85">
                   Ghi điểm
                 </div>
               </div>
-              <div
-                className={`border px-1 py-1.5 font-bold ${
-                  isPaperLight
-                    ? "border-[#C48A28] bg-amber-50 text-[#9E2A22]"
-                    : "border-amber-300 bg-amber-950/60 text-amber-300"
-                }`}
-              >
+              <div className="border border-amber-300 bg-amber-950/60 px-1 py-1.5 font-bold text-amber-300">
                 #1 Vào
-                <div className="mt-0.5 text-xs font-medium opacity-90">
+                <div className="text-[11px] font-normal opacity-85">
                   Sát {gateName}
                 </div>
               </div>
             </div>
 
             {/* 3 bước gọn trong mỗi lượt */}
-            <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-base leading-relaxed font-medium sm:text-lg">
+            <ol className="mt-2.5 list-decimal space-y-1 pl-5 text-base leading-snug sm:text-lg">
               <li>
                 <strong>Đặt bài:</strong> Chọn 1 lá trên tay đặt vào cuối hàng
                 chờ và kích hoạt chiêu của nó (nếu có).
               </li>
               <li>
                 <strong>Chiêu lặp (↻):</strong> Từ đầu hàng (#1) về cuối, các
-                con có nhãn{" "}
-                <span
-                  className={`rounded-sm px-1.5 py-0.5 text-xs font-bold ${
-                    isPaperLight
-                      ? "bg-amber-100 text-amber-900"
-                      : "text-amber-300"
-                  }`}
-                >
-                  ↻ Lặp
-                </span>{" "}
-                lần lượt ra chiêu.
+                con có nhãn <span className="text-amber-300">↻ Lặp</span> lần
+                lượt ra chiêu.
               </li>
               <li>
                 <strong>Đủ 5 ô:</strong> <strong>2 con đầu (#1, #2)</strong>{" "}
@@ -223,20 +165,11 @@ export function CheatsheetModal({
               </li>
             </ol>
 
-            <p
-              style={{
-                borderColor: isPaperLight ? "#D4C3A3" : "rgba(255,255,255,0.15)",
-                color: inkMuted,
-              }}
-              className="mt-2.5 border-t pt-2 text-base leading-relaxed font-medium sm:text-lg"
-            >
-              <strong style={{ color: inkPrimary }}>
-                Tính thắng thua:
-              </strong>{" "}
-              Hết 12 lá mỗi bên, ai có nhiều con vào {gateName} hơn sẽ thắng. Nếu
-              bằng số con, cộng tổng điểm phụ{" "}
-              <strong style={{ color: paperAccent }}>★</strong> của các
-              con đã vào cổng để phân định.
+            <p className="mt-2 border-t border-white/15 pt-1.5 text-sm text-amber-200/85 sm:text-base">
+              <strong>Tính thắng thua:</strong> Hết 12 lá mỗi bên, ai có nhiều
+              con vào {gateName} hơn sẽ thắng. Nếu bằng số con, cộng tổng điểm
+              phụ <strong className="text-amber-300">★</strong> của các con đã
+              vào cổng để phân định.
             </p>
           </section>
 
@@ -244,51 +177,35 @@ export function CheatsheetModal({
           <section>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3
-                style={{ color: paperAccent }}
+                style={{ color: theme.palette.accent }}
                 className="text-xl leading-none font-bold sm:text-2xl"
               >
                 2. Bảng Sức Mạnh 12 → 1
               </h3>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold sm:text-sm">
-                <span
-                  className={`rounded-sm px-1.5 py-0.5 ${
-                    isPaperLight
-                      ? "bg-amber-100 text-amber-900"
-                      : "text-amber-300"
-                  }`}
-                >
-                  ↻ Lặp mỗi lượt
-                </span>
-                <span
-                  className={`rounded-sm px-1.5 py-0.5 ${
-                    isPaperLight ? "bg-sky-100 text-sky-900" : "text-cyan-300"
-                  }`}
-                >
-                  ◎ Chọn mục tiêu
-                </span>
-                <span style={{ color: inkMuted }}>
-                  ★ Điểm phụ
-                </span>
+              <div className="flex flex-wrap items-center gap-2 text-xs opacity-85 sm:text-sm">
+                <span className="text-amber-300">↻ Lặp mỗi lượt</span>
+                <span className="text-cyan-300">◎ Chọn mục tiêu</span>
+                <span>★ Điểm phụ</span>
               </div>
             </div>
 
-            <div
-              style={{
-                backgroundColor: isPaperLight ? "#FFFDF8" : "rgba(0,0,0,0.35)",
-                borderColor: isPaperLight ? "#D4C3A3" : "rgba(255,255,255,0.2)",
-              }}
-              className="divide-y divide-[#D4C3A3]/60 border-2"
-            >
+            <div className="divide-y divide-white/10 border-2 border-white/20 bg-black/35">
               {sortedRoles.map((roleId) => {
                 const spec = ANIMAL_ROLE_SPECS[roleId];
                 const meta = theme.animals[roleId];
                 return (
                   <div
                     key={roleId}
-                    className="flex items-center gap-2.5 px-2.5 py-2 sm:gap-3 sm:px-3"
+                    className="flex items-center gap-2 px-2 py-1.5 sm:gap-3 sm:px-3"
                   >
-                    {/* Huy hiệu sức mạnh 12 -> 1 thống nhất màu mực nâu */}
-                    <span className="font-num inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[#FFFDF8] bg-[#2B1810] text-xl leading-none font-bold text-[#FDE68A] shadow-[0_1px_0_rgba(43,24,16,0.22)] sm:h-9 sm:w-9 sm:text-2xl">
+                    {/* Huy hiệu sức mạnh 12 -> 1 */}
+                    <span
+                      style={{
+                        backgroundColor: meta.color,
+                        boxShadow: "1px 1px 0 #000",
+                      }}
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center border border-black text-lg leading-none font-bold text-white sm:h-8 sm:w-8 sm:text-xl"
+                    >
                       {spec.rank}
                     </span>
 
@@ -297,44 +214,29 @@ export function CheatsheetModal({
                       <AnimalSprite roleId={roleId} size={32} />
                     </div>
 
-                    {/* Tên + Nhãn + Mô tả chiêu rõ nét */}
+                    {/* Tên + Nhãn + 1 dòng mô tả chiêu */}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-tight">
-                        <strong className="text-lg font-bold sm:text-xl">
+                        <strong className="text-base sm:text-lg">
                           {meta.name}
                         </strong>
-                        <span
-                          style={{ color: paperAccent }}
-                          className="font-num text-sm font-bold sm:text-base"
-                        >
+                        <span className="text-xs text-amber-300 sm:text-sm">
                           ★{spec.points}
                         </span>
                         {spec.isRecurring && (
-                          <span
-                            className={`rounded-sm px-1.5 py-0.5 text-sm leading-tight font-semibold ${
-                              isPaperLight
-                                ? "bg-amber-100 text-amber-900"
-                                : "border border-amber-400/60 bg-amber-500/15 text-amber-200"
-                            }`}
-                          >
+                          <span className="border border-amber-400/60 bg-amber-500/15 px-1 text-[11px] leading-tight text-amber-200">
                             ↻ Lặp
                           </span>
                         )}
                         {spec.requiresTarget && (
-                          <span
-                            className={`rounded-sm px-1.5 py-0.5 text-sm leading-tight font-semibold ${
-                              isPaperLight
-                                ? "bg-sky-100 text-sky-900"
-                                : "border border-cyan-400/60 bg-cyan-500/15 text-cyan-200"
-                            }`}
-                          >
+                          <span className="border border-cyan-400/60 bg-cyan-500/15 px-1 text-[11px] leading-tight text-cyan-200">
                             ◎ Chọn
                           </span>
                         )}
                       </div>
                       <p
-                        style={{ color: inkMuted }}
-                        className="mt-1 text-base leading-relaxed font-medium sm:text-lg"
+                        style={{ color: theme.palette.textMuted }}
+                        className="mt-0.5 text-sm leading-snug opacity-90 sm:text-base"
                       >
                         {meta.abilitySummary}
                       </p>
@@ -348,16 +250,10 @@ export function CheatsheetModal({
 
         {/* FOOTER CỐ ĐỊNH */}
         <div
-          style={{
-            backgroundColor: surfaceMuted,
-            borderColor: theme.palette.boardBorder,
-          }}
-          className="flex shrink-0 items-center justify-between gap-2 border-t-2 px-3 py-2 sm:px-4"
+          style={{ borderColor: theme.palette.boardBorder }}
+          className="flex shrink-0 items-center justify-between gap-2 border-t-2 bg-black/55 px-3 py-2 sm:px-4"
         >
-          <span
-            style={{ color: inkMuted }}
-            className="text-xs font-medium sm:text-sm"
-          >
+          <span className="text-xs opacity-75 sm:text-sm">
             Mẹo: Chạm giữ bất kỳ lá bài nào để xem nhanh chiêu của riêng lá đó.
           </span>
           <button
@@ -365,9 +261,9 @@ export function CheatsheetModal({
             onClick={onClose}
             style={{
               backgroundColor: theme.palette.accent,
-              color: accentText,
+              color: "#000",
             }}
-            className="shrink-0 cursor-pointer border-2 border-[#2B1810] px-4 py-1 text-base font-bold shadow-[0_2px_0_rgba(43,24,16,0.25)] hover:brightness-110 active:translate-y-0.5 sm:text-lg"
+            className="shrink-0 cursor-pointer border-2 border-black px-4 py-1 text-lg font-bold shadow-[3px_3px_0_0_#000] hover:brightness-110 active:translate-y-0.5 sm:text-xl"
           >
             {inMatch ? "Tiếp tục trận" : "Đóng"}
           </button>

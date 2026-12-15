@@ -28,19 +28,14 @@ export function TopBar({
 
   const isMyTurn = state.currentTurn === viewerId;
   const activePlayerName = state.players[state.currentTurn].name;
-  const headerBg = theme.palette.headerBg ?? theme.palette.panelBg;
-  const headerText = theme.palette.headerText ?? theme.palette.textPrimary;
-  const p1Color = theme.palette.teamColors?.p1 ?? theme.palette.p1Color;
-  const p2Color = theme.palette.teamColors?.p2 ?? theme.palette.p2Color;
 
   return (
     <header
       style={{
-        backgroundColor: headerBg,
+        backgroundColor: theme.palette.panelBg,
         borderColor: theme.palette.boardBorder,
-        color: headerText,
       }}
-      className="flex shrink-0 items-center justify-between gap-1.5 border-b-2 px-2 py-1.5 shadow-[0_2px_0_rgba(43,24,16,0.22)] sm:px-4 sm:py-2"
+      className="flex shrink-0 items-center justify-between gap-1.5 border-b-2 px-2 py-1.5 shadow-[0_3px_0_0_#000] sm:px-4 sm:py-2"
     >
       {/* Trái: Nút quay lại + Điểm số 2 bên */}
       <div className="flex items-center gap-1.5 sm:gap-3">
@@ -49,7 +44,7 @@ export function TopBar({
             type="button"
             onClick={onBack}
             title="Quay về màn hình chính"
-            className="cursor-pointer border border-white/40 bg-black/25 px-2 py-0.5 text-base leading-none font-bold text-[#FFF8EB] hover:bg-white/15 sm:text-lg"
+            className="cursor-pointer border border-white/35 bg-black/40 px-2 py-0.5 text-base leading-none hover:bg-white/10 sm:text-lg"
           >
             ←
           </button>
@@ -58,50 +53,48 @@ export function TopBar({
         <div className="flex items-center gap-1 sm:gap-2">
           {/* Điểm P1 */}
           <div
-            style={{ borderColor: p1Color }}
-            className={`flex items-center gap-1.5 border-2 bg-black/25 px-1.5 py-0.5 sm:px-2.5 ${
+            style={{ borderColor: theme.palette.p1Color }}
+            className={`flex items-center gap-1 border-2 bg-black/50 px-1.5 py-0.5 sm:px-2.5 ${
               state.currentTurn === "p1"
-                ? "ring-2 ring-[#FDE68A]"
+                ? "ring-1 ring-amber-300"
                 : "opacity-85"
             }`}
           >
             <span
-              style={{ backgroundColor: p1Color }}
-              className="px-1.5 py-0.5 text-xs leading-none font-bold text-white sm:text-sm"
+              style={{ backgroundColor: theme.palette.p1Color }}
+              className="px-1 text-xs leading-tight text-white sm:text-sm"
             >
               P1
             </span>
-            <span className="font-num text-base leading-none sm:text-xl">
+            <span className="text-lg leading-none font-bold sm:text-2xl">
               {state.scores.p1.animalCount}
             </span>
-            <span className="font-num hidden text-sm text-[#FDE68A] sm:inline">
+            <span className="hidden text-sm text-amber-300 sm:inline">
               (★{state.scores.p1.totalPoints})
             </span>
           </div>
 
-          <span className="text-xs font-semibold opacity-75 sm:text-sm">
-            vs
-          </span>
+          <span className="text-sm opacity-60 sm:text-lg">vs</span>
 
           {/* Điểm P2 */}
           <div
-            style={{ borderColor: p2Color }}
-            className={`flex items-center gap-1.5 border-2 bg-black/25 px-1.5 py-0.5 sm:px-2.5 ${
+            style={{ borderColor: theme.palette.p2Color }}
+            className={`flex items-center gap-1 border-2 bg-black/50 px-1.5 py-0.5 sm:px-2.5 ${
               state.currentTurn === "p2"
-                ? "ring-2 ring-[#FDE68A]"
+                ? "ring-1 ring-amber-300"
                 : "opacity-85"
             }`}
           >
             <span
-              style={{ backgroundColor: p2Color }}
-              className="px-1.5 py-0.5 text-xs leading-none font-bold text-white sm:text-sm"
+              style={{ backgroundColor: theme.palette.p2Color }}
+              className="px-1 text-xs leading-tight text-white sm:text-sm"
             >
               P2
             </span>
-            <span className="font-num text-base leading-none sm:text-xl">
+            <span className="text-lg leading-none font-bold sm:text-2xl">
               {state.scores.p2.animalCount}
             </span>
-            <span className="font-num hidden text-sm text-[#FDE68A] sm:inline">
+            <span className="hidden text-sm text-amber-300 sm:inline">
               (★{state.scores.p2.totalPoints})
             </span>
           </div>
@@ -111,25 +104,28 @@ export function TopBar({
       {/* Giữa: Thông báo lượt hiện tại */}
       <div
         style={{
-          borderColor: isMyTurn ? "#FDE68A" : "rgba(255, 248, 235, 0.35)",
+          borderColor: isMyTurn
+            ? theme.palette.accent
+            : theme.palette.boardBorder,
         }}
-        className="truncate border-2 bg-black/25 px-2.5 py-0.5 text-center text-sm leading-tight font-bold sm:px-3.5 sm:text-base"
+        className="truncate border bg-black/50 px-2 py-0.5 text-center text-sm leading-tight sm:px-3 sm:text-xl"
       >
-        <span className="font-num hidden font-semibold opacity-85 md:inline">
+        <span className="hidden opacity-75 md:inline">
           Lượt {state.turnNumber} ·{" "}
         </span>
-        <strong style={{ color: isMyTurn ? "#FDE68A" : headerText }}>
+        <strong style={{ color: isMyTurn ? theme.palette.accent : undefined }}>
           {isMyTurn ? "Lượt bạn" : `Lượt ${activePlayerName}`}
         </strong>
       </div>
 
-      {/* Phải: Tốc độ 1x/1.5x, Mute, đổi Theme nhanh, ? Bí Kíp */}
+      {/* Phải: Tốc độ 1x/1.5x, Mute, đổi Theme nhanh */}
       <div className="flex items-center gap-1 sm:gap-2">
         <button
           type="button"
           onClick={onToggleSpeed}
           title="Đổi tốc độ diễn hoạt (1x / 1.5x)"
-          className="font-num cursor-pointer border border-white/40 bg-black/25 px-2 py-0.5 text-sm leading-tight text-[#FFF8EB] hover:bg-white/15 sm:px-2.5 sm:text-base"
+          style={{ borderColor: theme.palette.boardBorder }}
+          className="cursor-pointer border bg-black/50 px-1.5 py-0.5 text-sm leading-tight hover:bg-white/10 sm:px-2.5 sm:text-lg"
         >
           {speed}x
         </button>
@@ -139,9 +135,9 @@ export function TopBar({
           onClick={toggleMute}
           title={muted ? "Bật âm thanh" : "Tắt âm thanh"}
           style={{
-            borderColor: muted ? "#FCA5A5" : "#FDE68A",
+            borderColor: muted ? "#f43f5e" : theme.palette.accent,
           }}
-          className="cursor-pointer border bg-black/25 px-1.5 py-0.5 text-sm leading-tight text-[#FFF8EB] hover:bg-white/15 sm:px-2.5 sm:text-base"
+          className="cursor-pointer border bg-black/50 px-1.5 py-0.5 text-sm leading-tight hover:bg-white/10 sm:px-2.5 sm:text-lg"
         >
           {muted ? "🔇" : "🔊"}
         </button>
@@ -151,10 +147,9 @@ export function TopBar({
           onClick={toggleBgmMute}
           title={bgmMuted ? "Bật nhạc nền" : "Tắt nhạc nền"}
           style={{
-            borderColor:
-              bgmMuted || muted ? "rgba(255, 248, 235, 0.35)" : "#FDE68A",
+            borderColor: bgmMuted || muted ? "#78716c" : theme.palette.accent,
           }}
-          className={`cursor-pointer border bg-black/25 px-1.5 py-0.5 text-sm leading-tight font-bold text-[#FFF8EB] hover:bg-white/15 sm:px-2 sm:text-base ${
+          className={`cursor-pointer border bg-black/50 px-1.5 py-0.5 text-sm leading-tight hover:bg-white/10 sm:px-2 sm:text-lg ${
             bgmMuted || muted ? "opacity-50 line-through" : ""
           }`}
         >
@@ -167,7 +162,7 @@ export function TopBar({
             setThemeId(themeId === "tet_zodiac" ? "placeholder" : "tet_zodiac")
           }
           title="Chuyển nhanh Theme (tet_zodiac / placeholder)"
-          className="hidden cursor-pointer border border-white/40 bg-black/25 px-2 py-0.5 text-sm leading-tight font-semibold text-[#FFF8EB] hover:bg-white/15 sm:inline-block"
+          className="hidden cursor-pointer border border-white/30 bg-black/40 px-2 py-0.5 text-sm leading-tight hover:bg-white/10 sm:inline-block sm:text-base"
         >
           {themeId === "tet_zodiac" ? "Tết" : "Temp"}
         </button>
@@ -178,7 +173,11 @@ export function TopBar({
             onClick={onOpenCheatsheet}
             title="Mở Bí Kíp 12 Con Giáp (Luật chơi nhanh)"
             aria-label="Mở Bí Kíp 12 Con Giáp"
-            className="cursor-pointer border-2 border-[#FDE68A] bg-[#FFFDF8] px-2 py-0.5 text-sm leading-tight font-extrabold text-[#9E2A22] hover:bg-[#FDE68A] sm:px-2.5 sm:text-base"
+            style={{
+              borderColor: theme.palette.accent,
+              color: theme.palette.accent,
+            }}
+            className="cursor-pointer border-2 bg-black/60 px-2 py-0.5 text-sm leading-tight font-bold hover:bg-amber-400 hover:text-black sm:px-2.5 sm:text-lg"
           >
             ?
           </button>

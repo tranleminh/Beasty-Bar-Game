@@ -26,19 +26,15 @@ export function ServerWakeupBanner({
     Math.max(8, Math.round((elapsedSec / 30) * 100)),
   );
 
-  const isLight = Boolean(theme.palette.isLight);
-  const surfaceMuted = theme.palette.surfaceMuted ?? "rgba(0, 0, 0, 0.72)";
-
   return (
     <div
       role="status"
       aria-live="polite"
       style={{
-        backgroundColor: surfaceMuted,
-        borderColor: theme.palette.boardBorder,
-        color: theme.palette.textPrimary,
+        backgroundColor: "rgba(0, 0, 0, 0.72)",
+        borderColor: theme.palette.accent,
       }}
-      className="mt-4 border-2 p-3.5 text-center shadow-[0_3px_0_rgba(43,24,16,0.2)] sm:p-4"
+      className="mt-4 border-2 p-3.5 text-center shadow-[4px_4px_0_0_#000] sm:p-4"
     >
       {/* Hoạt ảnh nhỏ Nam Tào - Cổng - Bắc Đẩu đang mở cổng */}
       <div className="mb-2 flex items-end justify-center gap-2">
@@ -55,7 +51,7 @@ export function ServerWakeupBanner({
 
       <div
         style={{ color: theme.palette.accent }}
-        className="text-lg leading-snug font-extrabold sm:text-xl"
+        className="text-xl leading-snug font-bold sm:text-2xl"
       >
         {isColdStart
           ? "Đang đánh thức Cổng Thiên Đình, vui lòng chờ 20-30s..."
@@ -64,23 +60,17 @@ export function ServerWakeupBanner({
 
       <p
         style={{ color: theme.palette.textMuted }}
-        className="mt-1 text-sm font-medium sm:text-[15px]"
+        className="mt-1 text-sm opacity-90 sm:text-base"
       >
         Máy chủ miễn phí tự nghỉ khi ít người chơi. Đã chờ{" "}
-        <strong className="font-num">{elapsedSec}s</strong>
+        <strong>{elapsedSec}s</strong>
         {elapsedSec >= 35
           ? " — sắp xong rồi, bạn có thể bấm Thử lại nếu chờ lâu."
           : "..."}
       </p>
 
       {/* Thanh tiến trình kiểu pixel */}
-      <div
-        className={`mt-2.5 h-3 w-full overflow-hidden border p-0.5 ${
-          isLight
-            ? "border-[#C48A28] bg-[#FFFDF8]"
-            : "border-amber-300/60 bg-black/70"
-        }`}
-      >
+      <div className="mt-2.5 h-3 w-full overflow-hidden border border-amber-300/60 bg-black/70 p-0.5">
         <div
           style={{
             width: `${progressPct}%`,
@@ -94,18 +84,14 @@ export function ServerWakeupBanner({
         <button
           type="button"
           onClick={onRetry}
-          className={`cursor-pointer border px-3 py-1 text-sm font-semibold sm:text-base ${
-            isLight
-              ? "border-[#C48A28] bg-[#FFFDF8] text-[#2B1810] hover:bg-[#F6EFE0]"
-              : "border-amber-300/75 bg-black/55 text-amber-200 hover:bg-white/10"
-          }`}
+          className="cursor-pointer border border-amber-300/75 bg-black/55 px-3 py-1 text-base text-amber-200 hover:bg-white/10"
         >
           ↻ Thử kết nối lại
         </button>
         <button
           type="button"
           onClick={onPlayLocal}
-          className="cursor-pointer border border-[#0F5249] bg-[#16786B] px-3 py-1 text-sm font-bold text-white hover:brightness-110 sm:text-base"
+          className="cursor-pointer border border-cyan-300/75 bg-cyan-900/70 px-3 py-1 text-base text-cyan-100 hover:bg-cyan-800"
         >
           Chơi Local trong lúc chờ
         </button>

@@ -414,17 +414,12 @@ export function OnlineLobbyPage({
     return <GameBoardPage onBack={() => setPracticingWhileWaiting(false)} />;
   }
 
-  const isLight = theme?.palette.isLight ?? true;
-  const bg = theme?.palette.boardBg ?? "#F6EFE0";
-  const panelBg = theme?.palette.panelBg ?? "#FFFDF8";
-  const surfaceMuted = theme?.palette.surfaceMuted ?? "#EFE5D1";
-  const border = theme?.palette.boardBorder ?? "#C48A28";
-  const accent = theme?.palette.accent ?? "#B8332A";
-  const accentText = theme?.palette.accentText ?? "#FFFDF8";
-  const headerBg = theme?.palette.headerBg ?? "#9E2A22";
-  const headerText = theme?.palette.headerText ?? "#FFF8EB";
-  const textPrimary = theme?.palette.textPrimary ?? "#2B1810";
-  const textMuted = theme?.palette.textMuted ?? "#634636";
+  const bg = theme?.palette.boardBg ?? "#450a0a";
+  const panelBg = theme?.palette.panelBg ?? "#290707";
+  const border = theme?.palette.boardBorder ?? "#fbbf24";
+  const accent = theme?.palette.accent ?? "#f59e0b";
+  const textPrimary = theme?.palette.textPrimary ?? "#fef3c7";
+  const textMuted = theme?.palette.textMuted ?? "#fde68a";
 
   const inviteUrl = room ? buildInviteUrl(room.roomCode) : "";
 
@@ -435,25 +430,18 @@ export function OnlineLobbyPage({
     >
       <div
         style={{ backgroundColor: panelBg, borderColor: border }}
-        className="w-full max-w-lg overflow-hidden border-4 shadow-[0_8px_0_rgba(43,24,16,0.24)]"
+        className="w-full max-w-lg border-4 p-4 shadow-[8px_8px_0_0_#000] sm:p-6"
       >
-        {/* Thanh trạng thái Server + Mute + Theme + ? Luật (đỏ son chữ kem sáng) */}
-        <div
-          style={{
-            backgroundColor: headerBg,
-            borderColor: border,
-            color: headerText,
-          }}
-          className="flex flex-wrap items-center justify-between gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold sm:px-5 sm:text-base"
-        >
+        {/* Thanh trạng thái Server + Mute + Theme */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-3 text-sm sm:text-base">
           <div className="flex items-center gap-1.5">
             <span
               className={`inline-block h-2.5 w-2.5 rounded-full ${
-                connected ? "bg-emerald-400" : "animate-pulse bg-amber-300"
+                connected ? "bg-emerald-400" : "animate-pulse bg-orange-400"
               }`}
             />
             <span
-              className={connected ? "text-emerald-200" : "text-[#FDE68A]"}
+              className={connected ? "text-emerald-300" : "text-orange-300"}
             >
               {connected ? "Máy chủ sẵn sàng" : "Đang kết nối máy chủ..."}
             </span>
@@ -464,7 +452,7 @@ export function OnlineLobbyPage({
               type="button"
               onClick={toggleMute}
               title={muted ? "Bật âm thanh" : "Tắt âm thanh"}
-              className="cursor-pointer border border-white/40 bg-black/25 px-2 py-0.5 text-[#FFF8EB] hover:bg-white/15"
+              className="cursor-pointer border border-white/30 bg-black/45 px-2 py-0.5 hover:bg-white/10"
             >
               {muted ? "🔇" : "🔊"}
             </button>
@@ -475,14 +463,14 @@ export function OnlineLobbyPage({
                   themeId === "tet_zodiac" ? "placeholder" : "tet_zodiac",
                 )
               }
-              className="cursor-pointer border border-white/40 bg-black/25 px-2 py-0.5 text-[#FFF8EB] hover:bg-white/15"
+              className="cursor-pointer border border-white/30 bg-black/45 px-2 py-0.5 hover:bg-white/10"
             >
               {themeId === "tet_zodiac" ? "Tết" : "Temp"}
             </button>
             <button
               type="button"
               onClick={onOpenGallery}
-              className="cursor-pointer border border-white/35 bg-black/25 px-2 py-0.5 text-[#FFF8EB] hover:bg-white/15"
+              className="cursor-pointer border border-white/25 bg-black/45 px-2 py-0.5 opacity-80 hover:bg-white/10 hover:opacity-100"
             >
               Gallery
             </button>
@@ -490,421 +478,314 @@ export function OnlineLobbyPage({
               type="button"
               onClick={() => setShowCheatsheet(true)}
               title="Bí Kíp 12 Con Giáp"
-              className="cursor-pointer border-2 border-[#FDE68A] bg-[#FFFDF8] px-2.5 py-0.5 font-extrabold text-[#9E2A22] hover:bg-[#FDE68A]"
+              style={{ borderColor: accent, color: accent }}
+              className="cursor-pointer border bg-black/55 px-2 py-0.5 font-bold hover:bg-amber-400 hover:text-black"
             >
               ? Luật
             </button>
           </div>
         </div>
 
-        <div className="p-4 sm:p-6">
-          {/* Logo Cổng Nam Thiên Môn + Nam Tào / Bắc Đẩu */}
-          <div className="flex flex-col items-center text-center">
-            <div className="flex items-end justify-center gap-2">
-              <NpcSprite roleId="npc_gate_left" size={48} />
-              {gateUrl ? (
-                <img
-                  src={gateUrl}
-                  alt={theme?.zones.gate ?? "Cổng Nam Thiên Môn"}
-                  className="pixelated h-[72px] w-[108px] object-contain drop-shadow-[0_2px_6px_rgba(43,24,16,0.22)]"
-                />
-              ) : (
-                <div
-                  style={{ borderColor: border, color: accent }}
-                  className="flex h-[56px] items-center border-2 border-dashed px-3 text-base font-bold"
-                >
-                  {theme?.zones.gate ?? "Cổng Thiên Đình"}
-                </div>
-              )}
-              <NpcSprite roleId="npc_gate_right" size={48} />
-            </div>
-
-            <h1
-              style={{ color: accent }}
-              className="mt-2 text-2xl leading-tight font-extrabold sm:text-3xl"
-            >
-              {theme?.name ?? "12 Con Giáp — Đường Lên Thiên Đình"}
-            </h1>
-            <p
-              style={{ color: textMuted }}
-              className="mt-1 text-sm font-medium sm:text-base"
-            >
-              Đấu trí 2 người chơi · 12 linh thú tranh suất vào{" "}
-              {theme?.zones.gate ?? "Cổng Nam Thiên Môn"}
-            </p>
+        {/* Logo Cổng Nam Thiên Môn + Nam Tào / Bắc Đẩu */}
+        <div className="mt-4 flex flex-col items-center text-center">
+          <div className="flex items-end justify-center gap-2">
+            <NpcSprite roleId="npc_gate_left" size={48} />
+            {gateUrl ? (
+              <img
+                src={gateUrl}
+                alt={theme?.zones.gate ?? "Cổng Nam Thiên Môn"}
+                className="pixelated h-[72px] w-[108px] object-contain drop-shadow-[0_0_12px_rgba(251,191,36,0.45)]"
+              />
+            ) : (
+              <div className="flex h-[56px] items-center border-2 border-dashed border-amber-300/60 px-3 text-base text-amber-200">
+                {theme?.zones.gate ?? "Cổng Thiên Đình"}
+              </div>
+            )}
+            <NpcSprite roleId="npc_gate_right" size={48} />
           </div>
 
-          {/* Thông báo lỗi rõ ràng */}
-          {error && (
-            <div
-              className={`mt-4 border-2 px-3 py-2 text-sm font-semibold sm:text-base ${
-                isLight
-                  ? "border-red-400 bg-red-100 text-red-900"
-                  : "border-rose-400 bg-rose-950/85 text-rose-200"
-              }`}
-            >
-              <strong>[{error.code}]</strong> {error.message}
-            </div>
-          )}
+          <h1
+            style={{ color: accent }}
+            className="mt-2 text-3xl leading-none font-bold drop-shadow-[2px_2px_0_#000] sm:text-4xl"
+          >
+            {theme?.name ?? "12 Con Giáp — Đường Lên Thiên Đình"}
+          </h1>
+          <p
+            style={{ color: textMuted }}
+            className="mt-1 text-base opacity-85 sm:text-lg"
+          >
+            Đấu trí 2 người chơi · 12 linh thú tranh suất vào{" "}
+            {theme?.zones.gate ?? "Cổng Nam Thiên Môn"}
+          </p>
+        </div>
 
-          {!room && (forceTestWake || (!connected && connectWaitSec >= 2)) && (
-            <ServerWakeupBanner
-              elapsedSec={connectWaitSec}
-              isColdStart={forceTestWake || connectWaitSec >= 3}
-              onRetry={handleRetryConnect}
-              onPlayLocal={onOpenLocal}
-            />
-          )}
+        {/* Thông báo lỗi rõ ràng */}
+        {error && (
+          <div className="mt-4 border-2 border-rose-400 bg-rose-950/85 px-3 py-2 text-base text-rose-200 sm:text-lg">
+            <strong>[{error.code}]</strong> {error.message}
+          </div>
+        )}
 
-          {/* ============================================================
-              TRẠNG THÁI A: MÀN HÌNH CHÍNH (SẢNH CHỜ)
-             ============================================================ */}
-          {!room ? (
-            <div className="mt-5 space-y-4">
-              {isReconnecting && (
-                <div
-                  className={`border-2 px-3 py-2 text-center text-sm font-semibold sm:text-base ${
-                    isLight
-                      ? "border-[#1D4ED8] bg-sky-50 text-[#1E3A8A]"
-                      : "border-cyan-300 bg-cyan-950/75 text-cyan-100"
-                  }`}
-                >
-                  Đang kết nối lại vào phòng cũ...
-                </div>
-              )}
+        {!room && (forceTestWake || (!connected && connectWaitSec >= 2)) && (
+          <ServerWakeupBanner
+            elapsedSec={connectWaitSec}
+            isColdStart={forceTestWake || connectWaitSec >= 3}
+            onRetry={handleRetryConnect}
+            onPlayLocal={onOpenLocal}
+          />
+        )}
 
-              {/* Biểu ngữ khi mở từ Link Mời (?room=XXXX) */}
-              {inviteCode && (
-                <div
-                  className={`flex items-center justify-between gap-2 border-2 px-3 py-2 text-sm font-semibold sm:text-base ${
-                    isLight
-                      ? "border-[#1D4ED8] bg-sky-50 text-[#1E3A8A]"
-                      : "border-cyan-300 bg-cyan-950/75 text-cyan-100"
-                  }`}
-                >
-                  <div>
-                    Bạn được mời vào phòng{" "}
-                    <strong
-                      style={{ color: accent }}
-                      className="font-num tracking-widest"
-                    >
-                      {inviteCode}
-                    </strong>
-                    <div className="mt-0.5 text-xs font-medium opacity-90 sm:text-sm">
-                      Chỉ cần nhập biệt danh bên dưới và bấm Vào Phòng!
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleDismissInvite}
-                    title="Bỏ lời mời này"
-                    className={`shrink-0 cursor-pointer border px-2 py-0.5 text-sm font-bold ${
-                      isLight
-                        ? "border-[#1D4ED8]/40 bg-white text-[#1E3A8A] hover:bg-sky-100"
-                        : "border-cyan-300/60 bg-black/40 hover:bg-white/10"
-                    }`}
-                  >
-                    ✕
-                  </button>
-                </div>
-              )}
-
-              {/* Ô nhập biệt danh */}
-              <div>
-                <label
-                  htmlFor="lobby-nickname"
-                  style={{ color: textPrimary }}
-                  className="block text-base font-bold"
-                >
-                  Biệt danh của bạn
-                </label>
-                <input
-                  id="lobby-nickname"
-                  ref={nameInputRef}
-                  type="text"
-                  maxLength={20}
-                  value={playerName}
-                  onChange={(e) => {
-                    setPlayerName(e.target.value);
-                    if (error?.code === "INVALID_NAME") setError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      if (
-                        showJoinInput &&
-                        extractRoomCode(joinCode).length === 4
-                      ) {
-                        handleJoinRoom();
-                      } else if (!showJoinInput) {
-                        handleCreateRoom();
-                      }
-                    }
-                  }}
-                  placeholder="Nhập biệt danh (VD: Minh, Lan...)"
-                  className={`mt-1.5 w-full border-2 px-3 py-2 text-lg font-bold outline-none ${
-                    isLight
-                      ? "border-[#C48A28] bg-white text-[#2B1810] placeholder:font-medium placeholder:text-[#634636]/55 focus:border-[#B8332A]"
-                      : "border-amber-400/75 bg-black/55 text-white focus:border-amber-300"
-                  }`}
-                />
+        {/* ============================================================
+            TRẠNG THÁI A: MÀN HÌNH CHÍNH (SẢNH CHỜ)
+           ============================================================ */}
+        {!room ? (
+          <div className="mt-5 space-y-4">
+            {isReconnecting && (
+              <div className="border-2 border-cyan-300 bg-cyan-950/75 px-3 py-2 text-center text-base text-cyan-100 sm:text-lg">
+                Đang kết nối lại vào phòng cũ...
               </div>
+            )}
 
-              {/* 2 nút chính: [Tạo Phòng Mới] và [Nhập Mã Phòng] */}
-              {!inviteCode && (
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {/* Biểu ngữ khi mở từ Link Mời (?room=XXXX) */}
+            {inviteCode && (
+              <div className="flex items-center justify-between gap-2 border-2 border-cyan-300 bg-cyan-950/75 px-3 py-2 text-base text-cyan-100 sm:text-lg">
+                <div>
+                  Bạn được mời vào phòng{" "}
+                  <strong className="tracking-widest text-amber-300">
+                    {inviteCode}
+                  </strong>
+                  <div className="text-sm opacity-85">
+                    Chỉ cần nhập biệt danh bên dưới và bấm Vào Phòng!
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDismissInvite}
+                  title="Bỏ lời mời này"
+                  className="shrink-0 cursor-pointer border border-cyan-300/60 bg-black/40 px-2 py-0.5 text-sm hover:bg-white/10"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            {/* Ô nhập biệt danh */}
+            <div>
+              <label
+                htmlFor="lobby-nickname"
+                className="block text-lg text-amber-200"
+              >
+                Biệt danh của bạn
+              </label>
+              <input
+                id="lobby-nickname"
+                ref={nameInputRef}
+                type="text"
+                maxLength={20}
+                value={playerName}
+                onChange={(e) => {
+                  setPlayerName(e.target.value);
+                  if (error?.code === "INVALID_NAME") setError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    if (
+                      showJoinInput &&
+                      extractRoomCode(joinCode).length === 4
+                    ) {
+                      handleJoinRoom();
+                    } else if (!showJoinInput) {
+                      handleCreateRoom();
+                    }
+                  }
+                }}
+                placeholder="Nhập biệt danh (VD: Minh, Lan...)"
+                className="mt-1 w-full border-2 border-amber-400/75 bg-black/55 px-3 py-2 text-xl text-white outline-none focus:border-amber-300"
+              />
+            </div>
+
+            {/* 2 nút chính: [Tạo Phòng Mới] và [Nhập Mã Phòng] */}
+            {!inviteCode && (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={!connected}
+                  onClick={handleCreateRoom}
+                  style={{ backgroundColor: accent, color: "#000" }}
+                  className="cursor-pointer border-2 border-black py-2.5 text-2xl font-bold shadow-[4px_4px_0_0_#000] transition-transform hover:brightness-110 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  + Tạo Phòng Mới
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowJoinInput((prev) => !prev);
+                    setError(null);
+                    window.setTimeout(() => codeInputRef.current?.focus(), 0);
+                  }}
+                  className={`cursor-pointer border-2 py-2.5 text-2xl font-bold shadow-[4px_4px_0_0_#000] transition-colors active:translate-y-0.5 ${
+                    showJoinInput
+                      ? "border-cyan-200 bg-cyan-600 text-white"
+                      : "border-cyan-300 bg-cyan-800/85 text-white hover:bg-cyan-700"
+                  }`}
+                >
+                  Nhập Mã Phòng
+                </button>
+              </div>
+            )}
+
+            {/* Khung nhập mã phòng (tự mở khi bấm [Nhập Mã Phòng] hoặc khi có ?room=XXXX trên URL) */}
+            {showJoinInput && (
+              <div className="border-2 border-cyan-400/70 bg-black/45 p-3">
+                <label
+                  htmlFor="lobby-room-code"
+                  className="block text-base text-cyan-200"
+                >
+                  Mã phòng (4 ký tự)
+                </label>
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    id="lobby-room-code"
+                    ref={codeInputRef}
+                    type="text"
+                    value={joinCode}
+                    onChange={(e) => {
+                      setJoinCode(extractRoomCode(e.target.value));
+                      if (
+                        error?.code === "INVALID_CODE" ||
+                        error?.code === "ROOM_NOT_FOUND"
+                      ) {
+                        setError(null);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleJoinRoom();
+                    }}
+                    placeholder="TET8"
+                    className="w-32 border-2 border-cyan-300/80 bg-black/60 px-2 py-2 text-center text-2xl font-bold tracking-[0.22em] uppercase text-white outline-none focus:border-amber-300"
+                  />
                   <button
                     type="button"
                     disabled={!connected}
-                    onClick={handleCreateRoom}
-                    style={{
-                      backgroundColor: accent,
-                      color: accentText,
-                    }}
-                    className="cursor-pointer border-2 border-[#7F1D1D] py-2.5 text-lg font-extrabold shadow-[0_3px_0_rgba(43,24,16,0.25)] transition-transform hover:brightness-110 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xl"
+                    onClick={handleJoinRoom}
+                    className="flex-1 cursor-pointer border-2 border-emerald-300 bg-emerald-600 py-2 text-2xl font-bold text-white shadow-[3px_3px_0_0_#000] hover:bg-emerald-500 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    + Tạo Phòng Mới
+                    Vào Phòng
                   </button>
+                </div>
+              </div>
+            )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowJoinInput((prev) => !prev);
-                      setError(null);
-                      window.setTimeout(() => codeInputRef.current?.focus(), 0);
-                    }}
-                    className={`cursor-pointer border-2 py-2.5 text-lg font-extrabold shadow-[0_3px_0_rgba(43,24,16,0.25)] transition-colors active:translate-y-0.5 sm:text-xl ${
-                      showJoinInput
-                        ? "border-[#0F5249] bg-[#157347] text-white"
-                        : "border-[#0F5249] bg-[#16786B] text-white hover:brightness-110"
+            {/* Nút phụ: Chơi thử 1 mình / Local */}
+            <div className="border-t border-white/15 pt-3">
+              <button
+                type="button"
+                onClick={onOpenLocal}
+                className="w-full cursor-pointer border-2 border-white/35 bg-black/45 py-2 text-xl text-amber-100 shadow-[3px_3px_0_0_#000] hover:bg-white/10 active:translate-y-0.5"
+              >
+                Chơi thử 1 mình / Local (2 người chung máy)
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* ============================================================
+             TRẠNG THÁI B: PHÒNG CHỜ (ĐỢI ĐỐI THỦ VÀO)
+             ============================================================ */
+          <div className="mt-5 space-y-4">
+            {/* Mã phòng cỡ lớn + Nút Copy Link Mời */}
+            <div className="border-2 border-amber-400 bg-black/55 p-4 text-center">
+              <div className="text-sm tracking-widest text-amber-200/80 uppercase">
+                Mã Phòng Của Bạn
+              </div>
+              <div
+                style={{ color: accent }}
+                className="mt-1 text-5xl leading-none font-bold tracking-[0.28em] drop-shadow-[3px_3px_0_#000] sm:text-6xl"
+              >
+                {room.roomCode}
+              </div>
+
+              {/* Link mời nhanh */}
+              <div className="mt-3 truncate border border-white/15 bg-black/50 px-2.5 py-1 text-sm text-cyan-200 select-all">
+                {inviteUrl}
+              </div>
+
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => void handleCopy("link")}
+                  style={{ backgroundColor: accent, color: "#000" }}
+                  className="flex-1 cursor-pointer border-2 border-black py-2 text-xl font-bold shadow-[3px_3px_0_0_#000] hover:brightness-110 active:translate-y-0.5"
+                >
+                  {copiedType === "link"
+                    ? "✓ Đã Copy Link Mời!"
+                    : "Copy Link Mời"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopy("code")}
+                  className="cursor-pointer border-2 border-amber-300/70 bg-black/50 px-4 py-2 text-lg text-amber-200 hover:bg-white/10"
+                >
+                  {copiedType === "code" ? "✓ Đã Copy Mã" : "Copy Mã"}
+                </button>
+              </div>
+            </div>
+
+            {/* Trạng thái 2 ghế P1 / P2 */}
+            <div className="grid grid-cols-2 gap-3">
+              {(["p1", "p2"] as const).map((pid) => {
+                const p = room.players[pid];
+                const isMe = myPlayerId === pid;
+                return (
+                  <div
+                    key={pid}
+                    className={`border-2 p-3 ${
+                      p
+                        ? isMe
+                          ? "border-amber-300 bg-black/55"
+                          : "border-emerald-400 bg-black/50"
+                        : "border-dashed border-white/25 bg-black/25"
                     }`}
                   >
-                    Nhập Mã Phòng
-                  </button>
-                </div>
-              )}
-
-              {/* Khung nhập mã phòng (tự mở khi bấm [Nhập Mã Phòng] hoặc khi có ?room=XXXX trên URL) */}
-              {showJoinInput && (
-                <div
-                  style={{
-                    backgroundColor: surfaceMuted,
-                    borderColor: border,
-                  }}
-                  className="border-2 p-3"
-                >
-                  <label
-                    htmlFor="lobby-room-code"
-                    style={{ color: textPrimary }}
-                    className="block text-sm font-bold sm:text-base"
-                  >
-                    Mã phòng (4 ký tự)
-                  </label>
-                  <div className="mt-1.5 flex gap-2">
-                    <input
-                      id="lobby-room-code"
-                      ref={codeInputRef}
-                      type="text"
-                      value={joinCode}
-                      onChange={(e) => {
-                        setJoinCode(extractRoomCode(e.target.value));
-                        if (
-                          error?.code === "INVALID_CODE" ||
-                          error?.code === "ROOM_NOT_FOUND"
-                        ) {
-                          setError(null);
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleJoinRoom();
-                      }}
-                      placeholder="TET8"
-                      className={`font-num w-32 border-2 px-2 py-2 text-center text-xl font-extrabold tracking-[0.22em] uppercase outline-none ${
-                        isLight
-                          ? "border-[#C48A28] bg-white text-[#2B1810] placeholder:text-[#634636]/45 focus:border-[#16786B]"
-                          : "border-cyan-300/80 bg-black/60 text-white focus:border-amber-300"
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      disabled={!connected}
-                      onClick={handleJoinRoom}
-                      className="flex-1 cursor-pointer border-2 border-[#0F5249] bg-[#16786B] py-2 text-lg font-extrabold text-white shadow-[0_3px_0_rgba(43,24,16,0.22)] hover:brightness-110 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xl"
-                    >
-                      Vào Phòng
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Nút phụ: Chơi thử 1 mình / Local */}
-              <div
-                style={{
-                  borderColor: isLight ? "#D4C3A3" : "rgba(255,255,255,0.15)",
-                }}
-                className="border-t pt-3"
-              >
-                <button
-                  type="button"
-                  onClick={onOpenLocal}
-                  style={{
-                    backgroundColor: surfaceMuted,
-                    borderColor: isLight
-                      ? "#C48A28"
-                      : "rgba(255,255,255,0.35)",
-                    color: textPrimary,
-                  }}
-                  className="w-full cursor-pointer border-2 py-2 text-base font-bold shadow-[0_2px_0_rgba(43,24,16,0.18)] hover:brightness-95 active:translate-y-0.5 sm:text-lg"
-                >
-                  Chơi thử 1 mình / Local (2 người chung máy)
-                </button>
-              </div>
-            </div>
-          ) : (
-            /* ============================================================
-               TRẠNG THÁI B: PHÒNG CHỜ (ĐỢI ĐỐI THỦ VÀO)
-               ============================================================ */
-            <div className="mt-5 space-y-4">
-              {/* Mã phòng cỡ lớn + Nút Copy Link Mời */}
-              <div
-                style={{
-                  backgroundColor: surfaceMuted,
-                  borderColor: border,
-                }}
-                className="border-2 p-4 text-center"
-              >
-                <div
-                  style={{ color: textMuted }}
-                  className="text-xs font-bold tracking-widest uppercase sm:text-sm"
-                >
-                  Mã Phòng Của Bạn
-                </div>
-                <div
-                  style={{ color: accent }}
-                  className="font-num mt-1 text-4xl leading-none font-extrabold tracking-[0.26em] sm:text-5xl"
-                >
-                  {room.roomCode}
-                </div>
-
-                {/* Link mời nhanh */}
-                <div
-                  className={`mt-3 truncate border px-2.5 py-1.5 text-sm font-semibold select-all ${
-                    isLight
-                      ? "border-[#D4C3A3] bg-white text-[#1D4ED8]"
-                      : "border-white/15 bg-black/50 text-cyan-200"
-                  }`}
-                >
-                  {inviteUrl}
-                </div>
-
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <button
-                    type="button"
-                    onClick={() => void handleCopy("link")}
-                    style={{
-                      backgroundColor: accent,
-                      color: accentText,
-                    }}
-                    className="flex-1 cursor-pointer border-2 border-[#7F1D1D] py-2 text-base font-extrabold shadow-[0_3px_0_rgba(43,24,16,0.22)] hover:brightness-110 active:translate-y-0.5 sm:text-lg"
-                  >
-                    {copiedType === "link"
-                      ? "✓ Đã Copy Link Mời!"
-                      : "Copy Link Mời"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopy("code")}
-                    style={{
-                      backgroundColor: panelBg,
-                      borderColor: border,
-                      color: textPrimary,
-                    }}
-                    className="cursor-pointer border-2 px-4 py-2 text-base font-bold hover:brightness-95"
-                  >
-                    {copiedType === "code" ? "✓ Đã Copy Mã" : "Copy Mã"}
-                  </button>
-                </div>
-              </div>
-
-              {/* Trạng thái 2 ghế P1 / P2 */}
-              <div className="grid grid-cols-2 gap-3">
-                {(["p1", "p2"] as const).map((pid) => {
-                  const p = room.players[pid];
-                  const isMe = myPlayerId === pid;
-                  return (
-                    <div
-                      key={pid}
-                      style={{
-                        backgroundColor: p ? panelBg : surfaceMuted,
-                        borderColor: p
-                          ? isMe
-                            ? accent
-                            : "#157347"
-                          : isLight
-                            ? "#D4C3A3"
-                            : "rgba(255,255,255,0.25)",
-                      }}
-                      className={`border-2 p-3 ${p ? "" : "border-dashed opacity-85"}`}
-                    >
-                      <div className="flex items-center justify-between text-xs font-bold sm:text-sm">
-                        <span className="uppercase">
-                          {pid} {isMe ? "(Bạn)" : ""}
+                    <div className="flex items-center justify-between text-xs sm:text-sm">
+                      <span className="font-bold uppercase">
+                        {pid} {isMe ? "(Bạn)" : ""}
+                      </span>
+                      {p ? (
+                        <span className="text-emerald-400">● Sẵn sàng</span>
+                      ) : (
+                        <span className="animate-pulse text-amber-300">
+                          ○ Đang chờ...
                         </span>
-                        {p ? (
-                          <span
-                            className={
-                              isLight ? "text-[#157347]" : "text-emerald-400"
-                            }
-                          >
-                            ● Sẵn sàng
-                          </span>
-                        ) : (
-                          <span
-                            className={`animate-pulse ${
-                              isLight ? "text-[#9E2A22]" : "text-amber-300"
-                            }`}
-                          >
-                            ○ Đang chờ...
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 truncate text-lg font-extrabold sm:text-xl">
-                        {p ? p.name : "Chờ bạn bè vào..."}
-                      </div>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
-
-              {/* Nút tập trước (Chơi thử 1 mình / Local) & Rời phòng */}
-              <div
-                style={{
-                  borderColor: isLight ? "#D4C3A3" : "rgba(255,255,255,0.15)",
-                }}
-                className="flex flex-col gap-2 border-t pt-3 sm:flex-row"
-              >
-                <button
-                  type="button"
-                  onClick={handleLeaveRoom}
-                  style={{
-                    backgroundColor: surfaceMuted,
-                    borderColor: border,
-                    color: textPrimary,
-                  }}
-                  className="cursor-pointer border-2 px-4 py-2 text-base font-bold hover:brightness-95"
-                >
-                  Rời phòng
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPracticingWhileWaiting(true)}
-                  className="flex-1 cursor-pointer border-2 border-[#0F5249] bg-[#16786B] px-4 py-2 text-base font-extrabold text-white shadow-[0_3px_0_rgba(43,24,16,0.22)] hover:brightness-110"
-                >
-                  Chơi thử 1 mình / Local (trong lúc chờ)
-                </button>
-              </div>
+                    <div className="mt-1 truncate text-xl font-bold sm:text-2xl">
+                      {p ? p.name : "Chờ bạn bè vào..."}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          )}
-        </div>
+
+            {/* Nút tập trước (Chơi thử 1 mình / Local) & Rời phòng */}
+            <div className="flex flex-col gap-2 border-t border-white/15 pt-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={handleLeaveRoom}
+                className="cursor-pointer border-2 border-white/35 bg-black/50 px-4 py-2 text-lg hover:bg-white/10"
+              >
+                Rời phòng
+              </button>
+              <button
+                type="button"
+                onClick={() => setPracticingWhileWaiting(true)}
+                className="flex-1 cursor-pointer border-2 border-cyan-300/80 bg-cyan-900/70 px-4 py-2 text-lg font-bold text-cyan-100 shadow-[3px_3px_0_0_#000] hover:bg-cyan-800"
+              >
+                Chơi thử 1 mình / Local (trong lúc chờ)
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <CheatsheetModal

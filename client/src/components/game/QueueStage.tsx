@@ -194,40 +194,46 @@ function QueueSlotCard({
       >
       {/* Nhãn nổi cố định vị trí (absolute) để không đẩy khung hàng chờ */}
       {isValidTarget && (
-        <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 animate-bounce whitespace-nowrap border border-[#1E3A8A] bg-sky-200 px-1.5 text-xs leading-tight font-extrabold text-[#1E3A8A] shadow-[0_1px_0_rgba(43,24,16,0.2)]">
+        <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 animate-bounce whitespace-nowrap border border-black bg-cyan-400 px-1 text-[11px] leading-tight font-bold text-black">
           CHỌN
         </span>
       )}
       {!isValidTarget && isSelectedTarget && (
-        <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap border border-[#2B1810] bg-amber-200 px-1.5 text-xs leading-tight font-extrabold text-[#2B1810] shadow-[0_1px_0_rgba(43,24,16,0.2)]">
+        <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap border border-black bg-amber-300 px-1 text-[11px] leading-tight font-bold text-black">
           ĐÃ CHỌN
         </span>
       )}
       {!isValidTarget && !isSelectedTarget && isMimicSource && (
-        <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap border border-[#1E3A8A] bg-sky-100 px-1.5 text-xs leading-tight font-extrabold text-[#1E3A8A] shadow-[0_1px_0_rgba(43,24,16,0.2)]">
+        <span className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap border border-black bg-sky-400 px-1 text-[11px] leading-tight font-bold text-black">
           MƯỢN
         </span>
       )}
 
       {/* Huy hiệu số sức mạnh 1-12 */}
-      <span className="font-num z-20 -mb-1.5 border border-[#FFFDF8] bg-[#2B1810] px-1.5 py-0.5 text-xl leading-none font-bold text-[#FDE68A] shadow-[0_1px_0_rgba(43,24,16,0.25)] sm:text-2xl">
+      <span
+        style={{
+          backgroundColor: meta.color,
+          boxShadow: "1px 1px 0 #000",
+        }}
+        className="z-20 -mb-1.5 border border-black px-1.5 text-sm leading-none font-bold text-white sm:text-base"
+      >
         {spec.rank}
       </span>
 
       <div
         className={`relative ${
           isEnteringGate
-            ? "ring-2 ring-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.7)]"
+            ? "ring-2 ring-yellow-200 shadow-[0_0_22px_rgba(254,240,138,0.95)]"
             : isBanishing
-              ? "ring-2 ring-red-600 shadow-[0_0_14px_rgba(220,38,38,0.7)]"
+              ? "ring-2 ring-rose-500 shadow-[0_0_16px_rgba(244,63,94,0.9)]"
               : isActing
-                ? "ring-2 ring-amber-500 shadow-[0_0_14px_rgba(217,119,6,0.65)]"
+                ? "ring-2 ring-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.85)]"
                 : isValidTarget
-                  ? "ring-2 ring-blue-600 shadow-[0_0_14px_rgba(37,99,235,0.6)]"
+                  ? "ring-2 ring-cyan-300 shadow-[0_0_14px_rgba(34,211,238,0.85)]"
                   : isSelectedTarget
-                    ? "ring-2 ring-[#B8332A] shadow-[0_0_14px_rgba(184,51,42,0.65)]"
+                    ? "ring-2 ring-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.9)]"
                     : isMimicSource
-                      ? "ring-2 ring-sky-600"
+                      ? "ring-2 ring-sky-400"
                       : ""
         }`}
       >
@@ -254,13 +260,7 @@ function QueueSlotCard({
       </div>
 
       {/* Tên ngắn dưới chân trên màn hình vừa/lớn */}
-      <span
-        className={`mt-1 hidden max-w-[84px] truncate border px-1.5 py-0.5 text-base leading-none font-bold sm:inline-block lg:max-w-[104px] lg:text-lg ${
-          theme.palette.isLight
-            ? "border-[#C48A28]/60 bg-[#FFFDF8]/90 text-[#2B1810] shadow-[0_1px_0_rgba(43,24,16,0.18)]"
-            : "dark-text-shadow border-[#E0AC44]/55 bg-[#3B0D0D]/85 text-[#FFF5DC] shadow-[0_1px_0_rgba(12,27,46,0.45)]"
-        }`}
-      >
+      <span className="mt-1 hidden max-w-[76px] truncate bg-black/65 px-1 text-xs leading-tight sm:inline-block lg:max-w-[96px] lg:text-sm">
         {meta.shortLabel}
       </span>
       </motion.div>
@@ -306,29 +306,17 @@ export function QueueStage({
 
   const gateGlowing = animFx.enteringGateCardIds.length > 0;
   const enforcerActive = activeNpcSet.has("npc_enforcer");
-  const isLight = Boolean(theme.palette.isLight);
-  const stageBackground =
-    theme.palette.stageBg && theme.palette.stageBgBottom
-      ? theme.palette.stageBgMid
-        ? `linear-gradient(180deg, ${theme.palette.stageBg} 0%, ${theme.palette.stageBgMid} 52%, ${theme.palette.stageBgBottom} 100%)`
-        : `linear-gradient(180deg, ${theme.palette.stageBg} 0%, ${theme.palette.stageBgBottom} 100%)`
-      : `${theme.palette.panelBg}cc`;
 
   return (
     <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-2 py-1 sm:px-4 md:gap-3">
       {/* === Dải Cổng & Vực gọn phía trên dành riêng cho MOBILE (< 768px) === */}
       <div className="flex w-full max-w-md items-center justify-between gap-2 md:hidden">
         <div
-          style={{
-            backgroundColor: theme.palette.panelBg,
-            color: theme.palette.textPrimary,
-          }}
-          className={`relative flex items-center gap-1.5 border-2 px-2 py-1 shadow-[0_2px_0_rgba(43,24,16,0.18)] transition-shadow ${
+          style={{ backgroundColor: theme.palette.panelBg }}
+          className={`relative flex items-center gap-1.5 border-2 px-2 py-1 transition-shadow ${
             enforcerActive
-              ? "border-red-600 shadow-[0_0_12px_rgba(220,38,38,0.6)]"
-              : isLight
-                ? "border-[#B91C1C]/75"
-                : "border-rose-500/70"
+              ? "border-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.85)]"
+              : "border-rose-500/70"
           }`}
         >
           <NpcSprite
@@ -337,28 +325,14 @@ export function QueueStage({
             size={36}
           />
           <div className="text-left leading-tight">
-            <div
-              style={!isLight ? { color: theme.palette.danger ?? "#FDA4AF" } : undefined}
-              className={`text-base font-bold ${
-                isLight ? "text-[#991B1B]" : "dark-text-shadow"
-              }`}
-            >
-              {theme.zones.banished}
-            </div>
-            <div className="text-sm font-semibold opacity-90">
-              Đã loại:{" "}
-              <strong className="font-num">{state.banishedZone.length}</strong>
+            <div className="text-sm text-rose-300">{theme.zones.banished}</div>
+            <div className="text-xs opacity-80">
+              Đã loại: <strong>{state.banishedZone.length}</strong>
             </div>
           </div>
         </div>
 
-        <div
-          className={`px-2 py-0.5 text-center text-sm font-bold tracking-wide ${
-            isLight
-              ? "border border-[#C48A28] bg-[#FFFDF8]/90 text-[#9E2A22]"
-              : "sky-text-shadow text-[#F5C451]"
-          }`}
-        >
+        <div className="text-center text-xs tracking-wider text-amber-300/90">
           {isAnimating
             ? "ĐANG DIỄN HOẠT"
             : targetSelectionActive
@@ -367,30 +341,17 @@ export function QueueStage({
         </div>
 
         <div
-          style={{
-            backgroundColor: theme.palette.panelBg,
-            color: theme.palette.textPrimary,
-          }}
-          className={`flex items-center gap-1.5 border-2 px-2 py-1 shadow-[0_2px_0_rgba(43,24,16,0.18)] transition-shadow ${
+          style={{ backgroundColor: theme.palette.panelBg }}
+          className={`flex items-center gap-1.5 border-2 px-2 py-1 transition-shadow ${
             gateGlowing
-              ? "border-amber-500 shadow-[0_0_14px_rgba(245,158,11,0.7)]"
-              : isLight
-                ? "border-[#C48A28]"
-                : "border-[#E0AC44]/80"
+              ? "border-yellow-200 shadow-[0_0_16px_rgba(254,240,138,0.9)]"
+              : "border-amber-400/80"
           }`}
         >
           <div className="text-right leading-tight">
-            <div
-              style={!isLight ? { color: theme.palette.accent } : undefined}
-              className={`text-base font-bold ${
-                isLight ? "text-[#157347]" : "dark-text-shadow"
-              }`}
-            >
-              {theme.zones.gate}
-            </div>
-            <div className="text-sm font-semibold opacity-90">
-              Đã vào:{" "}
-              <strong className="font-num">{state.gateZone.length}</strong>
+            <div className="text-sm text-amber-300">{theme.zones.gate}</div>
+            <div className="text-xs opacity-80">
+              Đã vào: <strong>{state.gateZone.length}</strong>
             </div>
           </div>
           <div className="flex -space-x-2">
@@ -408,33 +369,24 @@ export function QueueStage({
         </div>
       </div>
 
-      {/* === SÂN KHẤU CHÍNH (nền gradient trời xuân dịu mắt, giảm rung nhẹ) === */}
+      {/* === SÂN KHẤU CHÍNH (có hiệu ứng rung màn hình khi Sửu húc / Tí nổ pháo / Thiên Lôi) === */}
       <motion.div
         animate={
-          animFx.screenShake ? { x: [0, -3, 3, -2, 2, 0] } : { x: 0 }
+          animFx.screenShake ? { x: [0, -6, 6, -4, 4, 0] } : { x: 0 }
         }
         transition={{ duration: 0.2 / speed, ease: "easeInOut" }}
         style={{
-          background: stageBackground,
+          backgroundColor: `${theme.palette.panelBg}cc`,
           borderColor: targetSelectionActive
-            ? (theme.palette.info ?? "#1D4ED8")
+            ? "#22d3ee"
             : theme.palette.boardBorder,
-          boxShadow: "0 4px 0 rgba(43, 24, 16, 0.22)",
         }}
-        className="flex w-full max-w-6xl items-end justify-between gap-2 border-2 p-2 transition-colors sm:p-3 md:gap-4 md:border-4 md:p-4"
+        className="flex w-full max-w-6xl items-end justify-between gap-2 border-2 p-2 shadow-[4px_4px_0_0_#000] transition-colors sm:p-3 md:gap-4 md:border-4 md:p-4"
       >
         {/* Cột Trái (Desktop): Vực Hạ Giới + Thiên Lôi */}
         <div className="hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px]">
-          <div
-            style={!isLight ? { color: theme.palette.danger ?? "#FDA4AF" } : undefined}
-            className={`mb-1 px-2 py-0.5 text-center text-base leading-none font-bold lg:text-lg ${
-              isLight
-                ? "border border-[#C48A28]/60 bg-[#FFFDF8]/85 text-[#991B1B]"
-                : "sky-text-shadow"
-            }`}
-          >
-            {theme.zones.banished}{" "}
-            <span className="font-num">({state.banishedZone.length})</span>
+          <div className="mb-1 text-center text-lg leading-none text-rose-300">
+            {theme.zones.banished} ({state.banishedZone.length})
           </div>
           <div className="relative flex h-[96px] w-full items-end justify-center lg:h-[112px]">
             {banishedUrl ? (
@@ -443,18 +395,12 @@ export function QueueStage({
                 alt={theme.zones.banished}
                 className={`pixelated h-full w-full object-contain transition-all ${
                   enforcerActive
-                    ? "brightness-115 drop-shadow-[0_0_12px_rgba(220,38,38,0.75)]"
+                    ? "brightness-125 drop-shadow-[0_0_12px_rgba(244,63,94,0.9)]"
                     : ""
                 }`}
               />
             ) : (
-              <div
-                className={`flex h-[84px] w-[124px] items-center justify-center border-2 border-dashed text-sm font-semibold ${
-                  isLight
-                    ? "border-red-500 bg-[#EFE5D1]/80 text-[#991B1B]"
-                    : "border-rose-400/70 bg-black/40 text-rose-200"
-                }`}
-              >
+              <div className="flex h-[84px] w-[124px] items-center justify-center border-2 border-dashed border-rose-400/70 bg-black/40 text-sm">
                 {theme.zones.banished}
               </div>
             )}
@@ -480,43 +426,18 @@ export function QueueStage({
 
         {/* Cột Giữa: Con Đường Mây & 5 Ô Hàng Chờ (Framer Motion LayoutGroup) */}
         <div className="flex min-w-0 flex-1 flex-col items-center">
-          <div className="mb-1 hidden w-full items-center justify-between gap-2 text-base font-bold md:flex lg:text-lg">
-            <span
-              style={!isLight ? { color: theme.palette.danger ?? "#FDA4AF" } : undefined}
-              className={`px-2 py-0.5 ${
-                isLight
-                  ? "border border-[#C48A28]/50 bg-[#FFFDF8]/85 text-[#991B1B]"
-                  : "sky-text-shadow"
-              }`}
-            >
-              ← #5 Bị loại
-            </span>
+          <div className="mb-1 hidden w-full items-center justify-between text-base opacity-85 md:flex">
+            <span className="text-rose-300">← #5 Bị loại</span>
             <span
               style={{
-                color: targetSelectionActive
-                  ? (theme.palette.info ?? "#7DD3FC")
-                  : theme.palette.textPrimary,
+                color: targetSelectionActive ? "#22d3ee" : theme.palette.accent,
               }}
-              className={`px-2.5 py-0.5 ${
-                isLight
-                  ? "border border-[#C48A28]/60 bg-[#FFFDF8]/90 shadow-[0_1px_0_rgba(43,24,16,0.16)]"
-                  : "sky-text-shadow"
-              }`}
             >
               {targetSelectionActive
                 ? "Bấm vào 1 linh thú đang phát sáng để chọn mục tiêu"
                 : `${theme.zones.queue} (${visibleQueueCount}/5)`}
             </span>
-            <span
-              style={!isLight ? { color: theme.palette.success ?? "#6EE7B7" } : undefined}
-              className={`px-2 py-0.5 ${
-                isLight
-                  ? "border border-[#C48A28]/50 bg-[#FFFDF8]/85 text-[#157347]"
-                  : "sky-text-shadow"
-              }`}
-            >
-              #1–#2 Vào Cổng →
-            </span>
+            <span className="text-emerald-300">#1–#2 Vào Cổng →</span>
           </div>
 
           <div className="relative flex h-[132px] w-full items-end justify-center sm:h-[154px] lg:h-[190px]">
@@ -527,13 +448,7 @@ export function QueueStage({
                 className="pixelated pointer-events-none absolute inset-x-0 bottom-0 h-[108px] w-full object-fill sm:h-[126px] lg:h-[154px]"
               />
             ) : (
-              <div
-                className={`pointer-events-none absolute inset-x-0 bottom-0 grid h-[96px] w-full grid-cols-5 gap-1 border-2 border-dashed p-1.5 sm:h-[114px] ${
-                  isLight
-                    ? "border-[#C48A28]/60 bg-[#EFE5D1]/60"
-                    : "border-white/25 bg-black/30"
-                }`}
-              />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 grid h-[96px] w-full grid-cols-5 gap-1 border-2 border-dashed border-white/25 bg-black/30 p-1.5 sm:h-[114px]" />
             )}
 
             <LayoutGroup id={`queue-stage-${state.gameId}`}>
@@ -575,18 +490,12 @@ export function QueueStage({
                             width: spriteSize + 4,
                             height: spriteSize + 4,
                           }}
-                          className={`flex items-center justify-center border-2 border-dashed text-xs font-semibold sm:text-sm ${
-                            isLight
-                              ? isDanger
-                                ? "border-red-400 bg-red-100/75 text-[#991B1B]"
-                                : isGate
-                                  ? "border-[#C48A28] bg-[#FFFDF8]/80 text-[#9E2A22]"
-                                  : "border-[#C48A28]/55 bg-[#FFFDF8]/65 text-[#634636]"
-                              : isDanger
-                                ? "border-rose-400/60 bg-rose-950/35 text-rose-200/80"
-                                : isGate
-                                  ? "border-amber-300/60 bg-amber-950/30 text-amber-200/80"
-                                  : "border-white/30 bg-black/30 text-white/55"
+                          className={`flex items-center justify-center border-2 border-dashed text-xs sm:text-sm ${
+                            isDanger
+                              ? "border-rose-400/60 bg-rose-950/35 text-rose-200/80"
+                              : isGate
+                                ? "border-amber-300/60 bg-amber-950/30 text-amber-200/80"
+                                : "border-white/30 bg-black/30 text-white/55"
                           }`}
                         >
                           Trống
@@ -594,18 +503,12 @@ export function QueueStage({
                       )}
 
                       <span
-                        className={`mt-1 px-1.5 py-0.5 text-center text-base leading-none font-bold sm:text-lg ${
-                          queuePathUrl || isLight
-                            ? isDanger
-                              ? "text-[#991B1B]"
-                              : isGate
-                                ? "text-[#0F6A47]"
-                                : "text-[#2B1810]"
-                            : isDanger
-                              ? "sky-text-shadow text-[#FDA4AF]"
-                              : isGate
-                                ? "sky-text-shadow text-[#6EE7B7]"
-                                : "sky-text-shadow text-[#FFF5DC]"
+                        className={`mt-1 text-center text-xs leading-none sm:text-sm ${
+                          isDanger
+                            ? "font-bold text-rose-400"
+                            : isGate
+                              ? "font-bold text-amber-300"
+                              : "opacity-80"
                         }`}
                       >
                         {label}
@@ -620,16 +523,8 @@ export function QueueStage({
 
         {/* Cột Phải (Desktop): Cổng Nam Thiên Môn + Nam Tào & Bắc Đẩu */}
         <div className="hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px]">
-          <div
-            style={!isLight ? { color: theme.palette.accent } : undefined}
-            className={`mb-1 px-2 py-0.5 text-center text-base leading-none font-bold lg:text-lg ${
-              isLight
-                ? "border border-[#C48A28]/60 bg-[#FFFDF8]/85 text-[#157347]"
-                : "sky-text-shadow"
-            }`}
-          >
-            {theme.zones.gate}{" "}
-            <span className="font-num">({state.gateZone.length})</span>
+          <div className="mb-1 text-center text-lg leading-none text-amber-300">
+            {theme.zones.gate} ({state.gateZone.length})
           </div>
           <div className="relative flex h-[96px] w-full items-end justify-center lg:h-[112px]">
             {gateUrl ? (
@@ -638,18 +533,14 @@ export function QueueStage({
                 alt={theme.zones.gate}
                 className={`pixelated h-full w-full object-contain transition-all ${
                   gateGlowing
-                    ? "scale-105 brightness-115 drop-shadow-[0_0_16px_rgba(245,158,11,0.8)]"
+                    ? "scale-105 brightness-125 drop-shadow-[0_0_16px_rgba(254,240,138,0.95)]"
                     : ""
                 }`}
               />
             ) : (
               <div
-                style={{ borderColor: theme.palette.boardBorder }}
-                className={`flex h-[84px] w-[124px] items-center justify-center border-2 border-dashed text-sm font-semibold ${
-                  isLight
-                    ? "bg-[#EFE5D1]/80 text-[#9E2A22]"
-                    : "bg-black/40 text-amber-200"
-                }`}
+                style={{ borderColor: theme.palette.accent }}
+                className="flex h-[84px] w-[124px] items-center justify-center border-2 border-dashed bg-black/40 text-sm"
               >
                 {theme.zones.gate}
               </div>
@@ -670,44 +561,27 @@ export function QueueStage({
         </div>
       </motion.div>
 
-      {/* Thanh xem nhanh mô tả chiêu */}
+      {/* Thanh xem nhanh mô tả chiêu khi di chuột trên PC */}
       <div
-        style={
-          isLight
-            ? {
-                backgroundColor: theme.palette.panelBg,
-                borderColor: hoveredMeta ? theme.palette.accent : "#D4C3A3",
-                color: theme.palette.textPrimary,
-              }
-            : {
-                borderColor: hoveredMeta
-                  ? theme.palette.accent
-                  : `${theme.palette.boardBorder}8C`,
-              }
-        }
-        className={`flex min-h-8 w-full max-w-2xl items-center justify-center border px-4 py-1.5 text-center text-base leading-snug sm:text-lg ${
-          isLight
-            ? "shadow-[0_2px_0_rgba(43,24,16,0.16)]"
-            : "dark-text-shadow bg-[#3B0D0D]/80 text-[#F3D9A4] shadow-[0_2px_0_rgba(0,0,0,0.28)]"
-        }`}
+        style={{
+          backgroundColor: theme.palette.panelBg,
+          borderColor: hoveredMeta
+            ? theme.palette.accent
+            : `${theme.palette.boardBorder}66`,
+        }}
+        className="hidden h-9 w-full max-w-3xl items-center justify-center border px-3 text-center text-lg md:flex"
       >
         {hoveredMeta && hoveredSpec ? (
-          <span className="line-clamp-2">
+          <span className="truncate">
             <strong style={{ color: theme.palette.accent }}>
               [{hoveredSpec.rank}] {hoveredMeta.name}:
             </strong>{" "}
-            <span style={!isLight ? { color: theme.palette.textPrimary } : undefined}>
-              {hoveredMeta.abilitySummary}
-            </span>
+            {hoveredMeta.abilitySummary}
           </span>
         ) : (
-          <span
-            style={{
-              color: isLight ? theme.palette.textMuted : "#F3D9A4",
-            }}
-          >
-            Di chuột lên bài để xem nhanh chiêu · Bấm &ldquo;?&rdquo; hoặc
-            chạm thú để xem chi tiết
+          <span className="opacity-70">
+            Di chuột lên thẻ bài để xem nhanh chiêu · Bấm nút &ldquo;?&rdquo;
+            hoặc chạm vào linh thú để mở bảng chi tiết
           </span>
         )}
       </div>
