@@ -237,28 +237,23 @@ export function NpcSprite({
       : null;
 
   const hasSheet = useImageReady(spriteUrl);
-  const outerSize = size + 4;
 
   if (!theme || !meta) {
     return (
       <div
-        style={{ width: outerSize, height: outerSize }}
-        className={`border-2 border-dashed border-stone-500 bg-stone-900 ${className}`}
+        style={{ width: size, height: size }}
+        className={`inline-flex shrink-0 border border-dashed border-stone-500 bg-stone-900 ${className}`}
       />
     );
   }
 
-  return (
-    <div
-      style={{
-        width: outerSize,
-        height: outerSize,
-        borderColor: meta.color,
-      }}
-      className={`relative inline-flex items-center justify-center border-2 bg-black/40 select-none ${className}`}
-      title={meta.name}
-    >
-      {hasSheet && spriteUrl ? (
+  if (hasSheet && spriteUrl) {
+    return (
+      <div
+        style={{ width: size, height: size }}
+        className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden select-none ${className}`}
+        title={meta.name}
+      >
         <SpriteSheetViewport
           src={spriteUrl}
           alt={meta.name}
@@ -267,27 +262,25 @@ export function NpcSprite({
           showGrid={showGrid}
           flipX={flipX}
         />
-      ) : (
-        <div
-          style={{
-            width: Math.max(32, size - 8),
-            height: Math.max(32, size - 8),
-            backgroundColor: meta.color,
-            boxShadow:
-              "inset -3px -3px 0 rgba(0,0,0,0.35), inset 3px 3px 0 rgba(255,255,255,0.25)",
-          }}
-          className={`pixelated flex flex-col items-center justify-center border-2 border-black text-white ${
-            state === "action" ? "animate-sprite-action" : "animate-sprite-idle"
-          }`}
-        >
-          <span className="text-xs leading-none uppercase opacity-90 drop-shadow-[1px_1px_0_#000]">
-            NPC
-          </span>
-          <span className="mt-1 text-sm leading-none font-bold drop-shadow-[1px_1px_0_#000]">
-            {meta.shortLabel}
-          </span>
-        </div>
-      )}
+      </div>
+    );
+  }
+
+  // Fallback chỉ dùng khi ở theme placeholder (không có ảnh spritesheet)
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: `${meta.color}33`,
+        borderColor: meta.color,
+      }}
+      className={`inline-flex shrink-0 items-center justify-center border border-dashed text-xs font-bold text-white select-none ${
+        state === "action" ? "animate-sprite-action" : "animate-sprite-idle"
+      } ${className}`}
+      title={meta.name}
+    >
+      {meta.shortLabel}
     </div>
   );
 }

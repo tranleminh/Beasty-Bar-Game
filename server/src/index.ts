@@ -26,8 +26,65 @@ import { ROOM_TTL_MS, RoomManager, type Room } from "./roomManager";
 
 const PORT = Number(process.env.PORT) || 3001;
 
+function normalizeOrigin(url: string): string {
+  return url.trim().replace(/\/+$/, "");
+}
+
+function getAllowedOrigins(): string[] {
+  const raw = process.env.CORS_ORIGIN || process.env.CLIENT_URL || "";
+  const parsed = raw
+    .split(",")
+    .map(normalizeOrigin)
+    .filter(Boolean);
+
+  if (parsed.length > 0) {
+    return parsed;
+  }
+
+  // Ở môi trường dev local mới mặc định cho phép Vite dev server
+  if (process.env.NODE_ENV !== "production") {
+    return ["http://localhost:5173", "http://127.0.0.1:5173"];
+  }
+
+  return [];
+}
+
+const allowedOrigins = getAllowedOrigins();
+
+if (process.env.NODE_ENV === "production" && allowedOrigins.length === 0) {
+  console.warn(
+    "[CORS] CẢNH BÁO: Chưa cấu hình CORS_ORIGIN trên môi trường production — mọi trình duyệt sẽ bị chặn.",
+  );
+}
+
+const corsOriginValidator = (
+  origin: string | undefined,
+  callback: (err: Error | null, allow?: boolean) => void,
+) => {
+  // Cho phép request server-to-server / Render health check không gửi header Origin
+  if (!origin) {
+    callback(null, true);
+    return;
+  }
+
+  const normalized = normalizeOrigin(origin);
+  if (allowedOrigins.includes(normalized)) {
+    callback(null, true);
+    return;
+  }
+
+  console.warn(`[CORS] Đã chặn truy cập từ origin không hợp lệ: ${origin}`);
+  callback(new Error(`Origin ${origin} không được phép truy cập.`));
+};
+
+const corsOptions: cors.CorsOptions = {
+  origin: corsOriginValidator,
+  methods: ["GET", "POST"],
+  credentials: true,
+};
+
 const app = express();
-app.use(cors());
+app.use(cors(corsOptions));
 
 const roomManager = new RoomManager();
 
@@ -68,10 +125,7 @@ app.get("/health", (_req, res) => {
 
 const httpServer = http.createServer(app);
 const io = new Server(httpServer, {
-  cors: {
-    origin: "*",
-    methods: ["GET", "POST"],
-  },
+  cors: corsOptions,
 });
 
 io.on("connection", (socket) => {
@@ -282,6 +336,6 @@ io.on("connection", (socket) => {
 
 httpServer.listen(PORT, () => {
   console.log(
-    `[SERVER] ${GAME_TITLE} v${GAME_VERSION} listening on port ${PORT}`,
+    `[Server] Đang chạy tại cổng ${PORT} | NODE_ENV=${process.env.NODE_ENV ?? "development"} | CORS_ORIGIN=${allowedOrigins.join(", ") || "(chưa đặt)"}`,
   );
 });
