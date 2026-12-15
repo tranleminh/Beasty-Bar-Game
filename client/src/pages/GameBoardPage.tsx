@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   ANIMAL_ROLE_IDS,
+  calculateScores,
   createGame,
   playTurn,
   type ActionPayload,
@@ -19,6 +20,7 @@ import { HandCard } from "../components/game/HandCard";
 import { CardDetailModal } from "../components/game/CardDetailModal";
 import { ActionBar } from "../components/game/ActionBar";
 import { JumpChoiceModal } from "../components/game/JumpChoiceModal";
+import { GameOverModal } from "../components/game/GameOverModal";
 import {
   buildJumpAction,
   isActionAllowed,
@@ -29,7 +31,13 @@ import {
 import { useAnimationPlayer } from "../components/game/useAnimationPlayer";
 
 type BoardMode = "local" | "sandbox";
-type SandboxPreset = "combo_7" | "combo_tiger" | "four" | "one" | "empty";
+type SandboxPreset =
+  | "combo_7"
+  | "combo_tiger"
+  | "endgame"
+  | "four"
+  | "one"
+  | "empty";
 
 function useResponsiveSpriteSizes() {
   const [width, setWidth] = useState(() =>
@@ -53,7 +61,7 @@ function useResponsiveSpriteSizes() {
 
 function createLocalMatch(): GameState {
   return createGame({
-    gameId: `local-${Date.now()}`,
+    gameId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     player1Name: "Người chơi 1",
     player2Name: "Người chơi 2",
   });
@@ -74,7 +82,55 @@ function createSandboxState(
     playedOnTurn,
   });
 
-  // Kịch bản Combo 1 lượt (7 events): Đánh Hợi (06_reverser) -> Đảo hàng -> Sửu húc -> Mùi nhảy -> 2 con vào Cổng -> Thiên Lôi đá Dậu
+  // Kịch bản Lượt cuối (1 lượt nữa là hết ván -> test nhanh bảng tổng kết & tính điểm phụ)
+  if (preset === "endgame") {
+    const gateZone: CardInstance[] = [
+      makeCard("p1", "12_apex", 1),
+      makeCard("p1", "01_disruptor", 3),
+      makeCard("p1", "04_swarm", 5),
+      makeCard("p2", "11_charger", 2),
+      makeCard("p2", "10_predator", 4),
+      makeCard("p2", "09_sorter", 6),
+    ];
+    const banishedZone: CardInstance[] = [
+      makeCard("p1", "09_sorter", 7),
+      makeCard("p2", "01_disruptor", 8),
+      makeCard("p1", "02_banisher", 9),
+      makeCard("p2", "02_banisher", 10),
+    ];
+
+    return {
+      gameId: "sandbox-endgame",
+      status: "playing",
+      turnNumber: 24,
+      currentTurn: "p1",
+      players: {
+        p1: {
+          id: "p1",
+          name: "Người chơi 1",
+          hand: [makeCard("p1", "07_blocker")], // Đánh lá cuối để mở Bảng Tổng Kết ngay!
+          deck: [],
+        },
+        p2: {
+          id: "p2",
+          name: "Người chơi 2",
+          hand: [],
+          deck: [],
+        },
+      },
+      queue: [
+        makeCard("p1", "06_reverser", 18), // #1 -> vào cổng ở lượt cuối
+        makeCard("p2", "04_swarm", 19), // #2 -> vào cổng ở lượt cuối
+        makeCard("p1", "03_jumper", 20),
+        makeCard("p2", "06_reverser", 21),
+      ],
+      gateZone,
+      banishedZone,
+      winner: null,
+      scores: calculateScores(gateZone),
+    };
+  }
+
   if (preset === "combo_7") {
     return {
       gameId: "sandbox-combo-7",
@@ -86,7 +142,7 @@ function createSandboxState(
           id: "p1",
           name: "Test P1",
           hand: [
-            makeCard("p1", "06_reverser"), // Đánh lá này để xem trọn chuỗi 7 bước!
+            makeCard("p1", "06_reverser"),
             makeCard("p1", "01_disruptor"),
             makeCard("p1", "03_jumper"),
             makeCard("p1", "05_mimic"),
@@ -106,10 +162,10 @@ function createSandboxState(
         },
       },
       queue: [
-        makeCard("p2", "02_banisher", 1), // #1 Dậu -> sau khi đảo sẽ rơi xuống #5 và bị Thiên Lôi bế
-        makeCard("p1", "08_stepper", 1), // #2 Mùi -> nhảy vượt Ngọ ở Pha 2
-        makeCard("p2", "07_blocker", 2), // #3 Ngọ
-        makeCard("p2", "11_charger", 2), // #4 Sửu -> húc vượt Hợi lên #1 ở Pha 2
+        makeCard("p2", "02_banisher", 1),
+        makeCard("p1", "08_stepper", 1),
+        makeCard("p2", "07_blocker", 2),
+        makeCard("p2", "11_charger", 2),
       ],
       gateZone: [],
       banishedZone: [],
@@ -121,7 +177,6 @@ function createSandboxState(
     };
   }
 
-  // Kịch bản Combo Hổ + VFX: Đánh Dần (10_predator) ăn 2 con rồi bị Ngọ chặn (dấu X đỏ); có sẵn Tí/Mão/Tuất
   if (preset === "combo_tiger") {
     return {
       gameId: "sandbox-combo-tiger",
@@ -133,7 +188,7 @@ function createSandboxState(
           id: "p1",
           name: "Test P1",
           hand: [
-            makeCard("p1", "10_predator"), // Đánh Hổ -> ăn Khỉ & Dậu rồi bị Ngọ chặn!
+            makeCard("p1", "10_predator"),
             makeCard("p1", "01_disruptor"),
             makeCard("p1", "05_mimic"),
             makeCard("p1", "03_jumper"),
@@ -153,9 +208,9 @@ function createSandboxState(
         },
       },
       queue: [
-        makeCard("p2", "07_blocker", 1), // #1 Ngọ đứng chặn Hổ
-        makeCard("p2", "04_swarm", 1), // #2 Khỉ (bị Hổ đuổi)
-        makeCard("p2", "02_banisher", 2), // #3 Dậu (bị Hổ đuổi)
+        makeCard("p2", "07_blocker", 1),
+        makeCard("p2", "04_swarm", 1),
+        makeCard("p2", "02_banisher", 2),
       ],
       gateZone: [],
       banishedZone: [],
@@ -248,6 +303,7 @@ function summarizeEvents(events: readonly GameEvent[]): string {
 }
 
 const PRESET_ORDER: SandboxPreset[] = [
+  "endgame",
   "combo_7",
   "combo_tiger",
   "four",
@@ -256,6 +312,7 @@ const PRESET_ORDER: SandboxPreset[] = [
 ];
 
 const PRESET_LABEL: Record<SandboxPreset, string> = {
+  endgame: "Lượt cuối",
   combo_7: "Combo 7 bước",
   combo_tiger: "Combo Hổ & VFX",
   four: "Hàng: 4 con",
@@ -263,25 +320,40 @@ const PRESET_LABEL: Record<SandboxPreset, string> = {
   empty: "Hàng: Trống",
 };
 
+function getSandboxHint(preset: SandboxPreset): string | null {
+  if (preset === "endgame") {
+    return "Mẹo test 3.4: Đánh lá Ngọ (7) cuối cùng để mở Bảng Tổng Kết Tết!";
+  }
+  if (preset === "combo_7") {
+    return "Mẹo test 3.3: Đánh lá Hợi (6) để xem trọn chuỗi 7 bước liên hoàn!";
+  }
+  if (preset === "combo_tiger") {
+    return "Mẹo test 3.3: Đánh lá Dần (10) để xem Hổ ăn 2 con rồi bị Ngọ chặn!";
+  }
+  return null;
+}
+
 export function GameBoardPage({ onBack }: { onBack?: () => void }) {
   const { theme } = useTheme();
   const { playSfx } = useSound();
   const cardBackUrl = useThemeAsset(theme?.boardAssets?.cardBack);
   const { queueSprite, handSprite } = useResponsiveSpriteSizes();
 
-  const [mode, setMode] = useState<BoardMode>("sandbox");
+  // Mặc định mở thẳng Ván Local để chơi trọn vẹn 12 lá/bên
+  const [mode, setMode] = useState<BoardMode>("local");
   const [sandboxGroup, setSandboxGroup] = useState<0 | 1 | 2>(2);
-  const [sandboxPreset, setSandboxPreset] = useState<SandboxPreset>("combo_7");
+  const [sandboxPreset, setSandboxPreset] = useState<SandboxPreset>("endgame");
 
   const [gameState, setGameState] = useState<GameState>(() =>
-    createSandboxState(2, "combo_7"),
+    createLocalMatch(),
   );
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
   const [selection, setSelection] = useState<SelectionStep>({ phase: "idle" });
   const [lastTurnLog, setLastTurnLog] = useState<string | null>(
-    "Mẹo test 3.3: Đánh lá Hợi (6) để xem trọn chuỗi 7 bước liên hoàn!",
+    "Ván đấu Local 2 người chơi (12 lá mỗi bên) — Chúc khai xuân may mắn!",
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [hideGameOverModal, setHideGameOverModal] = useState(false);
   const [inspectedRole, setInspectedRole] = useState<{
     roleId: AnimalRoleId;
     ownerId?: PlayerId;
@@ -309,7 +381,6 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
     );
   }
 
-  // Luôn render theo displayState để tay bài & điểm số cập nhật đúng nhịp animation
   const viewerId: PlayerId = displayState.currentTurn;
   const opponentId: PlayerId = viewerId === "p1" ? "p2" : "p1";
   const myPlayer = displayState.players[viewerId];
@@ -323,29 +394,50 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
   const applyFreshState = (next: GameState, hintLog: string | null = null) => {
     cancelAnimation(next);
     setGameState(next);
-    cancelSelection();
+    setSelection({ phase: "idle" });
+    setErrorMsg(null);
+    setHideGameOverModal(false);
+    setInspectedRole(null);
+    setHoveredRoleId(null);
     setLastTurnLog(hintLog);
   };
 
   const switchMode = (nextMode: BoardMode) => {
     setMode(nextMode);
     if (nextMode === "local") {
-      applyFreshState(createLocalMatch(), null);
+      applyFreshState(
+        createLocalMatch(),
+        "Ván mới đã sẵn sàng — Mỗi bên 12 lá (4 trên tay, 8 trong bộ)!",
+      );
     } else {
-      const hint =
-        sandboxPreset === "combo_7"
-          ? "Mẹo test 3.3: Đánh lá Hợi (6) để xem trọn chuỗi 7 bước liên hoàn!"
-          : sandboxPreset === "combo_tiger"
-            ? "Mẹo test 3.3: Đánh lá Dần (10) để xem Hổ ăn 2 con rồi bị Ngọ chặn!"
-            : null;
-      applyFreshState(createSandboxState(sandboxGroup, sandboxPreset), hint);
+      applyFreshState(
+        createSandboxState(sandboxGroup, sandboxPreset),
+        getSandboxHint(sandboxPreset),
+      );
+    }
+  };
+
+  const handlePlayAgain = () => {
+    playSfx("card_play");
+    if (mode === "local") {
+      applyFreshState(
+        createLocalMatch(),
+        "Ván mới đã sẵn sàng — Xáo lại đủ 12 lá cho cả hai bên!",
+      );
+    } else {
+      applyFreshState(
+        createSandboxState(sandboxGroup, sandboxPreset),
+        getSandboxHint(sandboxPreset),
+      );
     }
   };
 
   const cycleSandboxHand = () => {
     const nextGroup = ((sandboxGroup + 1) % 3) as 0 | 1 | 2;
     const nextPreset: SandboxPreset =
-      sandboxPreset === "combo_7" || sandboxPreset === "combo_tiger"
+      sandboxPreset === "combo_7" ||
+      sandboxPreset === "combo_tiger" ||
+      sandboxPreset === "endgame"
         ? "four"
         : sandboxPreset;
     setSandboxGroup(nextGroup);
@@ -359,13 +451,10 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
         (PRESET_ORDER.indexOf(sandboxPreset) + 1) % PRESET_ORDER.length
       ];
     setSandboxPreset(nextPreset);
-    const hint =
-      nextPreset === "combo_7"
-        ? "Mẹo test 3.3: Đánh lá Hợi (6) để xem trọn chuỗi 7 bước liên hoàn!"
-        : nextPreset === "combo_tiger"
-          ? "Mẹo test 3.3: Đánh lá Dần (10) để xem Hổ ăn 2 con rồi bị Ngọ chặn!"
-          : null;
-    applyFreshState(createSandboxState(sandboxGroup, nextPreset), hint);
+    applyFreshState(
+      createSandboxState(sandboxGroup, nextPreset),
+      getSandboxHint(nextPreset),
+    );
   };
 
   const handleCardSelect = (card: CardInstance) => {
@@ -430,9 +519,9 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
 
       setSelection({ phase: "idle" });
       setErrorMsg(null);
+      setHideGameOverModal(false);
       setGameState(nextState);
 
-      // Phát lần lượt từng event với Framer Motion + VFX + SFX; khóa input tới khi xong
       void playTurnSequence(prevState, nextState, events, () => {
         setLastTurnLog(summarizeEvents(events));
       });
@@ -479,8 +568,12 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
       ? selection.mimicTarget.id
       : null;
 
-  const isCustomCombo =
-    sandboxPreset === "combo_7" || sandboxPreset === "combo_tiger";
+  const isCustomPreset =
+    sandboxPreset === "combo_7" ||
+    sandboxPreset === "combo_tiger" ||
+    sandboxPreset === "endgame";
+
+  const isFinishedAndSettled = !isAnimating && gameState.status === "finished";
 
   return (
     <div
@@ -490,7 +583,7 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
       }}
       className="flex h-dvh w-full flex-col overflow-hidden select-none"
     >
-      {/* KHU VỰC 1: Thanh trên (nút 1x/1.5x đổi tốc độ được ngay cả lúc đang chạy animation) */}
+      {/* KHU VỰC 1: Thanh trên */}
       <TopBar
         state={displayState}
         viewerId={viewerId}
@@ -499,7 +592,7 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
         onBack={onBack}
       />
 
-      {/* Dải Đối thủ + Công cụ chuyển Ván Local / Test Combo */}
+      {/* Dải Đối thủ cố định chiều cao h-8 sm:h-9 */}
       <div className="flex h-8 shrink-0 items-center justify-between gap-2 bg-black/25 px-2 text-xs sm:h-9 sm:px-6 sm:text-base">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <span
@@ -550,12 +643,12 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
               <button
                 type="button"
                 onClick={cycleSandboxPreset}
-                title="Đổi kịch bản test (Combo 7 bước / Combo Hổ / 4 con / 1 con / Trống)"
+                title="Đổi kịch bản test (Lượt cuối / Combo 7 bước / Combo Hổ / 4 con / 1 con / Trống)"
                 className="cursor-pointer border border-emerald-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-emerald-200 hover:bg-white/10 sm:px-2 sm:text-sm"
               >
                 {PRESET_LABEL[sandboxPreset]}
               </button>
-              {!isCustomCombo && (
+              {!isCustomPreset && (
                 <button
                   type="button"
                   onClick={cycleSandboxHand}
@@ -567,8 +660,8 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
               )}
               <button
                 type="button"
-                onClick={() => switchMode("sandbox")}
-                title="Đặt lại kịch bản hiện tại để chạy lại"
+                onClick={handlePlayAgain}
+                title="Đặt lại kịch bản hiện tại"
                 className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
               >
                 ↺
@@ -577,7 +670,7 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
           ) : (
             <button
               type="button"
-              onClick={() => switchMode("local")}
+              onClick={handlePlayAgain}
               className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
             >
               Ván mới
@@ -586,7 +679,7 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
         </div>
       </div>
 
-      {/* Thanh thông báo cố định h-6 (hiển thị diễn biến từng bước khi đang chạy animation, không làm giật sân khấu) */}
+      {/* Thanh thông báo cố định h-6 */}
       <div
         className={`flex h-6 shrink-0 items-center justify-center truncate px-3 text-center text-xs transition-colors sm:text-sm ${
           errorMsg
@@ -624,7 +717,7 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
         onHoverRole={setHoveredRoleId}
       />
 
-      {/* KHU VỰC 3: Tay bài người chơi (khóa thao tác trong lúc đang diễn hoạt) */}
+      {/* KHU VỰC 3: Tay bài người chơi (khóa cứng chiều cao) */}
       <footer
         style={{
           backgroundColor: theme.palette.panelBg,
@@ -633,9 +726,35 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
         className="shrink-0 border-t-2 px-2 pt-1.5 pb-2 shadow-[0_-3px_0_0_#000] sm:px-4 sm:pt-2 sm:pb-3"
       >
         <div className="mx-auto max-w-3xl">
-          {/* Khóa cứng chiều cao h-11 / sm:h-12 để sân khấu luôn đứng yên tuyệt đối */}
+          {/* Thanh điều khiển cố định chiều cao h-11 / sm:h-12 */}
           <div className="mb-1.5 flex h-11 items-center sm:mb-2 sm:h-12">
-            {isAnimating ? (
+            {isFinishedAndSettled && hideGameOverModal ? (
+              <div className="flex h-full w-full items-center justify-between gap-2 border-2 border-amber-400 bg-black/70 px-2 sm:px-3">
+                <span className="truncate text-sm text-amber-200 sm:text-lg">
+                  Ván đấu đã kết thúc — Đang xem lại bàn cờ
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setHideGameOverModal(false)}
+                    className="cursor-pointer border border-amber-300 bg-black/50 px-2.5 py-0.5 text-sm text-amber-200 hover:bg-amber-400/15 sm:text-base"
+                  >
+                    Bảng tổng kết
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePlayAgain}
+                    style={{
+                      backgroundColor: theme.palette.accent,
+                      color: "#000",
+                    }}
+                    className="cursor-pointer border border-black px-3 py-0.5 text-sm font-bold sm:text-base"
+                  >
+                    Chơi lại
+                  </button>
+                </div>
+              </div>
+            ) : isAnimating ? (
               <div className="flex h-full w-full items-center justify-center gap-2 border-2 border-amber-400/70 bg-black/60 px-3 text-sm text-amber-200 sm:text-lg">
                 <span className="inline-block h-2.5 w-2.5 animate-ping rounded-full bg-amber-300" />
                 <span>
@@ -684,7 +803,7 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
             )}
           </div>
 
-          {/* Khóa cứng chiều cao theo 3 mốc kích thước sprite để khung không bao giờ co khi hết bài */}
+          {/* Khung 4 lá bài cố định chiều cao để sân khấu đứng yên tuyệt đối */}
           <div className="grid h-[130px] grid-cols-4 gap-1.5 sm:h-[150px] sm:gap-3 xl:h-[168px]">
             {myPlayer.hand.length === 0 ? (
               <div className="col-span-4 flex h-full items-center justify-center border-2 border-dashed border-white/20 bg-black/25 text-base text-amber-200/70 sm:text-xl">
@@ -748,60 +867,14 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
         onClose={() => setInspectedRole(null)}
       />
 
-      {/* Popup Kết Thúc Trận Đấu (chỉ hiện sau khi diễn hoạt lượt cuối xong hẳn) */}
-      {!isAnimating && gameState.status === "finished" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div
-            style={{
-              backgroundColor: theme.palette.panelBg,
-              borderColor: theme.palette.accent,
-            }}
-            className="w-full max-w-sm border-4 p-5 text-center shadow-[6px_6px_0_0_#000]"
-          >
-            <h2
-              style={{ color: theme.palette.accent }}
-              className="text-4xl leading-none"
-            >
-              {gameState.winner === "draw"
-                ? "Hòa Nhau!"
-                : `${gameState.players[gameState.winner!].name} Thắng!`}
-            </h2>
-            <div className="mt-4 grid grid-cols-2 gap-2 text-lg">
-              {(["p1", "p2"] as const).map((pid) => (
-                <div
-                  key={pid}
-                  style={{
-                    borderColor:
-                      pid === "p1"
-                        ? theme.palette.p1Color
-                        : theme.palette.p2Color,
-                  }}
-                  className="border-2 bg-black/50 p-2"
-                >
-                  <div className="font-bold">{gameState.players[pid].name}</div>
-                  <div className="text-2xl">
-                    {gameState.scores[pid].animalCount} con
-                  </div>
-                  <div className="text-sm text-amber-300">
-                    Điểm phụ: ★{gameState.scores[pid].totalPoints}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => switchMode("local")}
-              style={{
-                backgroundColor: theme.palette.accent,
-                color: "#000",
-              }}
-              className="mt-5 w-full cursor-pointer border-2 border-black py-2 text-2xl font-bold shadow-[3px_3px_0_0_#000]"
-            >
-              Chơi Ván Mới
-            </button>
-          </div>
-        </div>
+      {/* Bảng Tổng Kết Phong Cách Tết (Ticket 3.4) */}
+      {isFinishedAndSettled && !hideGameOverModal && (
+        <GameOverModal
+          state={gameState}
+          onPlayAgain={handlePlayAgain}
+          onInspectBoard={() => setHideGameOverModal(true)}
+          onBackHome={onBack}
+        />
       )}
     </div>
   );
