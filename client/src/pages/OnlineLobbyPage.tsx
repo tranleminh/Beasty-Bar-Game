@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import type {
+  ActionPayload,
   GameStartedPayload,
   PlayerId,
   RematchUpdatedPayload,
@@ -8,8 +9,11 @@ import type {
   RoomJoinedPayload,
   RoomPublicState,
   RoomUpdatedPayload,
+  SanitizedGameState,
+  TurnResolvedPayload,
 } from "@game/shared";
 import { useTheme } from "../theme/ThemeContext";
+import { GameBoardPage, type OnlineTurnPacket } from "./GameBoardPage";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
 
@@ -28,12 +32,20 @@ export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
   const [error, setError] = useState<RoomErrorPayload | null>(null);
   const [statusLog, setStatusLog] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [sanitizedState, setSanitizedState] =
+    useState<SanitizedGameState | null>(null);
+  const [lastTurn, setLastTurn] = useState<OnlineTurnPacket | null>(null);
+  const turnSeqRef = useRef(0);
 
   useEffect(() => {
     const socket = io(SERVER_URL, {
       transports: ["websocket", "polling"],
     });
     socketRef.current = socket;
+
+    if (import.meta.env.DEV) {
+      (window as unknown as Record<string, unknown>).__BEASTY_SOCKET__ = socket;
+    }
 
     socket.on("connect", () => {
       setConnected(true);
@@ -59,11 +71,20 @@ export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
     socket.on("game_started", (payload: GameStartedPayload) => {
       setError(null);
       setRoom(payload.room);
-      setStatusLog(
-        payload.isRematch
-          ? `Cả 2 đồng ý đấu lại! Ván mới ${payload.gameId} (${payload.startingPlayer.toUpperCase()} đi trước).`
-          : `Đủ 2 người! Tự động bắt đầu ván ${payload.gameId} (${payload.startingPlayer.toUpperCase()} đi trước).`,
-      );
+      turnSeqRef.current = 0;
+      setLastTurn(null);
+      setSanitizedState(payload.sanitizedState);
+    });
+
+    socket.on("turn_resolved", (payload: TurnResolvedPayload) => {
+      setError(null);
+      const nextSeq = ++turnSeqRef.current;
+      setSanitizedState(payload.sanitizedState);
+      setLastTurn({
+        seq: nextSeq,
+        events: payload.events,
+        sanitizedState: payload.sanitizedState,
+      });
     });
 
     socket.on("rematch_updated", (payload: RematchUpdatedPayload) => {
@@ -108,8 +129,19 @@ export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
     socketRef.current.emit("leave_room", { roomCode: room.roomCode });
     setRoom(null);
     setMyPlayerId(null);
+    setSanitizedState(null);
+    setLastTurn(null);
     setError(null);
     setStatusLog("Đã rời phòng.");
+  };
+
+  const handlePlayCard = (cardId: string, action?: ActionPayload) => {
+    if (!socketRef.current || !connected || !room) return;
+    socketRef.current.emit("play_card", {
+      roomCode: room.roomCode,
+      cardId,
+      action,
+    });
   };
 
   const handleCopyCode = async () => {
@@ -133,6 +165,27 @@ export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
   const rematchVotes =
     Number(Boolean(room?.players.p1?.wantsRematch)) +
     Number(Boolean(room?.players.p2?.wantsRematch));
+
+  if (room && myPlayerId && sanitizedState) {
+    return (
+      <GameBoardPage
+        key={sanitizedState.gameId}
+        onBack={handleLeaveRoom}
+        online={{
+          roomCode: room.roomCode,
+          playerId: myPlayerId,
+          room,
+          sanitizedState,
+          lastTurn,
+          serverError: error ? `[${error.code}] ${error.message}` : null,
+          onClearError: () => setError(null),
+          onPlayCard: handlePlayCard,
+          onRematch: handleRematch,
+          onLeaveRoom: handleLeaveRoom,
+        }}
+      />
+    );
+  }
 
   return (
     <main

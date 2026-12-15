@@ -1,4 +1,11 @@
-import type { PlayerId } from "./game";
+import type { GameEvent } from "./events";
+import type {
+  ActionPayload,
+  CardInstance,
+  GameState,
+  PlayerId,
+  PlayerScore,
+} from "./game";
 
 export type RoomStatus = "waiting" | "playing" | "finished";
 
@@ -8,7 +15,9 @@ export type RoomErrorCode =
   | "ROOM_NOT_FOUND"
   | "ROOM_FULL"
   | "NOT_IN_ROOM"
-  | "INVALID_STATE";
+  | "INVALID_STATE"
+  | "NOT_YOUR_TURN"
+  | "INVALID_MOVE";
 
 export interface RoomErrorPayload {
   code: RoomErrorCode;
@@ -23,8 +32,32 @@ export interface RoomPlayerSummary {
 }
 
 /**
- * Trạng thái công khai của phòng gửi xuống client (KHÔNG chứa bài trên tay đối thủ).
+ * Trạng thái người chơi đã lọc bảo mật gửi qua WebSocket:
+ * - Chính mình (`id === viewerId`): có `hand`, `handCount`, `deckCount` (KHÔNG gửi mảng `deck`).
+ * - Đối thủ (`id !== viewerId`): CHỈ có `handCount` và `deckCount` (KHÔNG có `hand` và `deck`).
  */
+export interface SanitizedPlayerState {
+  id: PlayerId;
+  name: string;
+  hand?: CardInstance[];
+  handCount: number;
+  deckCount: number;
+}
+
+export interface SanitizedGameState {
+  gameId: string;
+  status: GameState["status"];
+  turnNumber: number;
+  currentTurn: PlayerId;
+  viewerId: PlayerId;
+  players: Record<PlayerId, SanitizedPlayerState>;
+  queue: CardInstance[];
+  gateZone: CardInstance[];
+  banishedZone: CardInstance[];
+  winner: PlayerId | "draw" | null;
+  scores: Record<PlayerId, PlayerScore>;
+}
+
 export interface RoomPublicState {
   roomCode: string;
   status: RoomStatus;
@@ -44,6 +77,12 @@ export interface CreateRoomPayload {
 export interface JoinRoomPayload {
   roomCode: string;
   playerName: string;
+}
+
+export interface PlayCardEventPayload {
+  roomCode: string;
+  cardId: string;
+  action?: ActionPayload;
 }
 
 export interface RematchPayload {
@@ -70,7 +109,14 @@ export interface GameStartedPayload {
   gameId: string;
   startingPlayer: PlayerId;
   room: RoomPublicState;
+  sanitizedState: SanitizedGameState;
   isRematch: boolean;
+}
+
+export interface TurnResolvedPayload {
+  roomCode: string;
+  events: GameEvent[];
+  sanitizedState: SanitizedGameState;
 }
 
 export interface RematchUpdatedPayload {

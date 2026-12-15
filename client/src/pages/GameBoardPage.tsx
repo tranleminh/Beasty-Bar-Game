@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ANIMAL_ROLE_IDS,
   calculateScores,
@@ -10,6 +10,8 @@ import {
   type GameEvent,
   type GameState,
   type PlayerId,
+  type RoomPublicState,
+  type SanitizedGameState,
 } from "@game/shared";
 import { useTheme } from "../theme/ThemeContext";
 import { useThemeAsset } from "../theme/useThemeAsset";
@@ -333,7 +335,79 @@ function getSandboxHint(preset: SandboxPreset): string | null {
   return null;
 }
 
-export function GameBoardPage({ onBack }: { onBack?: () => void }) {
+export interface OnlineTurnPacket {
+  seq: number;
+  events: GameEvent[];
+  sanitizedState: SanitizedGameState;
+}
+
+export interface OnlineBoardProps {
+  roomCode: string;
+  playerId: PlayerId;
+  room: RoomPublicState;
+  sanitizedState: SanitizedGameState;
+  lastTurn: OnlineTurnPacket | null;
+  serverError: string | null;
+  onClearError: () => void;
+  onPlayCard: (cardId: string, action?: ActionPayload) => void;
+  onRematch: () => void;
+  onLeaveRoom: () => void;
+}
+
+function makeHiddenCards(
+  ownerId: PlayerId,
+  zone: "hand" | "deck",
+  count: number,
+): CardInstance[] {
+  return Array.from({ length: count }, (_, idx) => ({
+    id: `__hidden_${zone}_${ownerId}_${idx}`,
+    ownerId,
+    roleId: "07_blocker",
+    playedOnTurn: null,
+  }));
+}
+
+function hydrateSanitizedState(sanitized: SanitizedGameState): GameState {
+  const buildPlayer = (pid: PlayerId) => {
+    const p = sanitized.players[pid];
+    return {
+      id: p.id,
+      name: p.name,
+      hand:
+        pid === sanitized.viewerId && p.hand
+          ? p.hand.map((c) => ({ ...c }))
+          : makeHiddenCards(pid, "hand", p.handCount),
+      deck: makeHiddenCards(pid, "deck", p.deckCount),
+    };
+  };
+
+  return {
+    gameId: sanitized.gameId,
+    status: sanitized.status,
+    turnNumber: sanitized.turnNumber,
+    currentTurn: sanitized.currentTurn,
+    players: {
+      p1: buildPlayer("p1"),
+      p2: buildPlayer("p2"),
+    },
+    queue: sanitized.queue.map((c) => ({ ...c })),
+    gateZone: sanitized.gateZone.map((c) => ({ ...c })),
+    banishedZone: sanitized.banishedZone.map((c) => ({ ...c })),
+    winner: sanitized.winner,
+    scores: {
+      p1: { ...sanitized.scores.p1 },
+      p2: { ...sanitized.scores.p2 },
+    },
+  };
+}
+
+export function GameBoardPage({
+  onBack,
+  online,
+}: {
+  onBack?: () => void;
+  online?: OnlineBoardProps;
+}) {
   const { theme } = useTheme();
   const { playSfx, setBgmPhase } = useSound();
   const cardBackUrl = useThemeAsset(theme?.boardAssets?.cardBack);
@@ -345,12 +419,22 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
   const [sandboxPreset, setSandboxPreset] = useState<SandboxPreset>("endgame");
 
   const [gameState, setGameState] = useState<GameState>(() =>
-    createLocalMatch(),
+    online ? hydrateSanitizedState(online.sanitizedState) : createLocalMatch(),
   );
+  const [awaitingServer, setAwaitingServer] = useState(false);
+  const gameStateRef = useRef(gameState);
+  gameStateRef.current = gameState;
+  const lastHandledSeqRef = useRef<number>(online?.lastTurn?.seq ?? 0);
+  const lastOnlineGameIdRef = useRef<string | null>(
+    online ? online.sanitizedState.gameId : null,
+  );
+
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
   const [selection, setSelection] = useState<SelectionStep>({ phase: "idle" });
-  const [lastTurnLog, setLastTurnLog] = useState<string | null>(
-    "Ván đấu Local 2 người chơi (12 lá mỗi bên) — Chúc khai xuân may mắn!",
+  const [lastTurnLog, setLastTurnLog] = useState<string | null>(() =>
+    online
+      ? `Phòng ${online.roomCode} — Trận đấu Online đã bắt đầu!`
+      : "Ván đấu Local 2 người chơi (12 lá mỗi bên) — Chúc khai xuân may mắn!",
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hideGameOverModal, setHideGameOverModal] = useState(false);
@@ -372,6 +456,56 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
     theme,
     playSfx,
   });
+
+  // Khi đấu lại (Rematch) sinh gameId mới ở chế độ online -> reset bàn chơi sạch sẽ
+  useEffect(() => {
+    if (!online) return;
+    if (lastOnlineGameIdRef.current === online.sanitizedState.gameId) return;
+
+    lastOnlineGameIdRef.current = online.sanitizedState.gameId;
+    lastHandledSeqRef.current = online.lastTurn?.seq ?? 0;
+
+    const fresh = hydrateSanitizedState(online.sanitizedState);
+    cancelAnimation(fresh);
+    setGameState(fresh);
+    setAwaitingServer(false);
+    setSelection({ phase: "idle" });
+    setErrorMsg(null);
+    setHideGameOverModal(false);
+    setInspectedRole(null);
+    setHoveredRoleId(null);
+    setLastTurnLog(
+      `Ván mới (${online.sanitizedState.gameId}) đã bắt đầu — Chúc khai xuân may mắn!`,
+    );
+  }, [online, cancelAnimation]);
+
+  // Nhận gói turn_resolved từ Server -> chạy tuần tự Animation Queue trên cả 2 máy
+  useEffect(() => {
+    if (!online?.lastTurn) return;
+    if (online.lastTurn.seq <= lastHandledSeqRef.current) return;
+
+    lastHandledSeqRef.current = online.lastTurn.seq;
+    const prevState = gameStateRef.current;
+    const nextState = hydrateSanitizedState(online.lastTurn.sanitizedState);
+    const { events } = online.lastTurn;
+
+    setAwaitingServer(false);
+    setSelection({ phase: "idle" });
+    setErrorMsg(null);
+    setHideGameOverModal(false);
+    setGameState(nextState);
+
+    void playTurnSequence(prevState, nextState, events, () => {
+      setLastTurnLog(summarizeEvents(events));
+    });
+  }, [online?.lastTurn, playTurnSequence]);
+
+  // Nếu Server từ chối nước đi (VD: sai lượt) -> nhả trạng thái chờ & hiện lỗi
+  useEffect(() => {
+    if (!online?.serverError) return;
+    setAwaitingServer(false);
+    setErrorMsg(online.serverError);
+  }, [online?.serverError]);
 
   // Tự động đổi 3 giai đoạn nhạc nền theo tổng số bài còn lại (24 -> 16 -> 8 -> 0)
   useEffect(() => {
@@ -412,10 +546,17 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
     );
   }
 
-  const viewerId: PlayerId = displayState.currentTurn;
+  const isOnline = Boolean(online);
+  const viewerId: PlayerId = online ? online.playerId : displayState.currentTurn;
   const opponentId: PlayerId = viewerId === "p1" ? "p2" : "p1";
   const myPlayer = displayState.players[viewerId];
   const opponent = displayState.players[opponentId];
+  const isMyTurn = displayState.currentTurn === viewerId;
+  const canPlayNow =
+    !isAnimating &&
+    !awaitingServer &&
+    displayState.status === "playing" &&
+    (!isOnline || isMyTurn);
 
   const cancelSelection = () => {
     setSelection({ phase: "idle" });
@@ -489,7 +630,7 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
   };
 
   const handleCardSelect = (card: CardInstance) => {
-    if (isAnimating || gameState.status !== "playing") return;
+    if (!canPlayNow) return;
     setErrorMsg(null);
 
     if (selection.phase !== "idle" && selection.card.id === card.id) {
@@ -501,12 +642,12 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
   };
 
   const handleQueueTargetClick = (targetCard: CardInstance) => {
-    if (isAnimating) return;
+    if (!canPlayNow) return;
     setSelection((prev) => selectQueueTarget(gameState, prev, targetCard));
   };
 
   const handleBackStep = () => {
-    if (isAnimating || selection.phase === "idle") return;
+    if (!canPlayNow || selection.phase === "idle") return;
 
     if (selection.phase === "confirm_action") {
       if (selection.mode === "mimic_banish" && selection.mimicTarget) {
@@ -533,10 +674,19 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
   };
 
   const executePlay = (card: CardInstance, action?: ActionPayload) => {
-    if (isAnimating) return;
+    if (!canPlayNow) return;
 
     if (!isActionAllowed(gameState, card, action)) {
       setErrorMsg("Nước đi không hợp lệ — vui lòng chọn lại.");
+      return;
+    }
+
+    if (online) {
+      setAwaitingServer(true);
+      setSelection({ phase: "idle" });
+      setErrorMsg(null);
+      online.onClearError();
+      online.onPlayCard(card.id, action);
       return;
     }
 
@@ -562,7 +712,7 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
   };
 
   const handleConfirm = () => {
-    if (isAnimating) return;
+    if (!canPlayNow) return;
     if (selection.phase === "confirm_direct") {
       executePlay(selection.card, undefined);
       return;
@@ -605,6 +755,18 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
     sandboxPreset === "endgame";
 
   const isFinishedAndSettled = !isAnimating && gameState.status === "finished";
+  const myWantsRematch = Boolean(
+    online && online.room.players[online.playerId]?.wantsRematch,
+  );
+  const rematchVotes = online
+    ? Number(Boolean(online.room.players.p1?.wantsRematch)) +
+      Number(Boolean(online.room.players.p2?.wantsRematch))
+    : 0;
+  const playAgainLabel = online
+    ? myWantsRematch
+      ? `Chờ đối thủ (${rematchVotes}/2)...`
+      : `Đấu lại (${rematchVotes}/2)`
+    : "Chơi lại";
 
   return (
     <div
@@ -660,54 +822,80 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
           </span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => switchMode(mode === "local" ? "sandbox" : "local")}
-            className="cursor-pointer border border-amber-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-amber-200 hover:bg-white/10 sm:px-2 sm:text-sm"
-          >
-            {mode === "local" ? "Chế độ: Ván Local" : "Chế độ: Sandbox"}
-          </button>
+        {online ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="border border-amber-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-amber-200 sm:px-2 sm:text-sm">
+              Phòng: <strong>{online.roomCode}</strong>
+            </span>
+            <span
+              className={`hidden border px-1.5 py-0.5 text-xs sm:inline sm:text-sm ${
+                online.room.players[opponentId]?.connected
+                  ? "border-emerald-400/60 text-emerald-300"
+                  : "border-rose-400/60 text-rose-300"
+              }`}
+            >
+              {online.room.players[opponentId]?.connected
+                ? "● Đối thủ Online"
+                : "○ Đối thủ mất mạng"}
+            </span>
+            <button
+              type="button"
+              onClick={online.onLeaveRoom}
+              className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
+            >
+              Rời phòng
+            </button>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => switchMode(mode === "local" ? "sandbox" : "local")}
+              className="cursor-pointer border border-amber-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-amber-200 hover:bg-white/10 sm:px-2 sm:text-sm"
+            >
+              {mode === "local" ? "Chế độ: Ván Local" : "Chế độ: Sandbox"}
+            </button>
 
-          {mode === "sandbox" ? (
-            <>
-              <button
-                type="button"
-                onClick={cycleSandboxPreset}
-                title="Đổi kịch bản test (Lượt cuối / Combo 7 bước / Combo Hổ / 4 con / 1 con / Trống)"
-                className="cursor-pointer border border-emerald-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-emerald-200 hover:bg-white/10 sm:px-2 sm:text-sm"
-              >
-                {PRESET_LABEL[sandboxPreset]}
-              </button>
-              {!isCustomPreset && (
+            {mode === "sandbox" ? (
+              <>
                 <button
                   type="button"
-                  onClick={cycleSandboxHand}
-                  title="Đổi 4 lá trên tay để test đủ 12 con giáp"
-                  className="cursor-pointer border border-cyan-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-cyan-200 hover:bg-white/10 sm:px-2 sm:text-sm"
+                  onClick={cycleSandboxPreset}
+                  title="Đổi kịch bản test (Lượt cuối / Combo 7 bước / Combo Hổ / 4 con / 1 con / Trống)"
+                  className="cursor-pointer border border-emerald-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-emerald-200 hover:bg-white/10 sm:px-2 sm:text-sm"
                 >
-                  Nhóm {sandboxGroup + 1}/3
+                  {PRESET_LABEL[sandboxPreset]}
                 </button>
-              )}
+                {!isCustomPreset && (
+                  <button
+                    type="button"
+                    onClick={cycleSandboxHand}
+                    title="Đổi 4 lá trên tay để test đủ 12 con giáp"
+                    className="cursor-pointer border border-cyan-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-cyan-200 hover:bg-white/10 sm:px-2 sm:text-sm"
+                  >
+                    Nhóm {sandboxGroup + 1}/3
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handlePlayAgain}
+                  title="Đặt lại kịch bản hiện tại"
+                  className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
+                >
+                  ↺
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
                 onClick={handlePlayAgain}
-                title="Đặt lại kịch bản hiện tại"
                 className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
               >
-                ↺
+                Ván mới
               </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={handlePlayAgain}
-              className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
-            >
-              Ván mới
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Thanh thông báo cố định h-6 */}
@@ -774,14 +962,15 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
                   </button>
                   <button
                     type="button"
-                    onClick={handlePlayAgain}
+                    disabled={myWantsRematch}
+                    onClick={online ? online.onRematch : handlePlayAgain}
                     style={{
                       backgroundColor: theme.palette.accent,
                       color: "#000",
                     }}
-                    className="cursor-pointer border border-black px-3 py-0.5 text-sm font-bold sm:text-base"
+                    className="cursor-pointer border border-black px-3 py-0.5 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-55 sm:text-base"
                   >
-                    Chơi lại
+                    {playAgainLabel}
                   </button>
                 </div>
               </div>
@@ -790,6 +979,19 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
                 <span className="inline-block h-2.5 w-2.5 animate-ping rounded-full bg-amber-300" />
                 <span>
                   Đang diễn hoạt ({speed}x) — vui lòng chờ xong lượt...
+                </span>
+              </div>
+            ) : awaitingServer ? (
+              <div className="flex h-full w-full items-center justify-center gap-2 border-2 border-cyan-400/70 bg-black/60 px-3 text-sm text-cyan-200 sm:text-lg">
+                Đang gửi nước đi lên máy chủ...
+              </div>
+            ) : isOnline && !isMyTurn && displayState.status === "playing" ? (
+              <div className="flex h-full w-full items-center justify-between gap-2 border border-white/25 bg-black/55 px-3 text-sm sm:text-base">
+                <span className="truncate text-amber-200">
+                  ⏳ Đang chờ <strong>{opponent.name}</strong> đánh bài...
+                </span>
+                <span className="shrink-0 opacity-80">
+                  Bộ còn: <strong>{myPlayer.deck.length}</strong>
                 </span>
               </div>
             ) : selection.phase !== "idle" &&
@@ -860,7 +1062,7 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
                     card={card}
                     spriteSize={handSprite}
                     selected={!isAnimating && selectedCardId === card.id}
-                    disabled={isAnimating || displayState.status !== "playing"}
+                    disabled={!canPlayNow}
                     onSelect={handleCardSelect}
                     onInspect={(roleId) =>
                       setInspectedRole({ roleId, ownerId: card.ownerId })
@@ -902,9 +1104,11 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
       {isFinishedAndSettled && !hideGameOverModal && (
         <GameOverModal
           state={gameState}
-          onPlayAgain={handlePlayAgain}
+          onPlayAgain={online ? online.onRematch : handlePlayAgain}
+          playAgainDisabled={myWantsRematch}
+          playAgainLabel={playAgainLabel}
           onInspectBoard={() => setHideGameOverModal(true)}
-          onBackHome={onBack}
+          onBackHome={online ? online.onLeaveRoom : onBack}
         />
       )}
     </div>

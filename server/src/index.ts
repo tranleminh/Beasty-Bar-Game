@@ -5,18 +5,22 @@ import { Server } from "socket.io";
 import {
   GAME_TITLE,
   GAME_VERSION,
+  sanitizeStateForPlayer,
   type CreateRoomPayload,
   type GameStartedPayload,
   type JoinRoomPayload,
   type LeaveRoomPayload,
   type PingPayload,
+  type PlayCardEventPayload,
+  type PlayerId,
   type PongPayload,
   type RematchPayload,
   type RematchUpdatedPayload,
   type RoomJoinedPayload,
   type RoomUpdatedPayload,
+  type TurnResolvedPayload,
 } from "@game/shared";
-import { ROOM_TTL_MS, RoomManager } from "./roomManager";
+import { ROOM_TTL_MS, RoomManager, type Room } from "./roomManager";
 
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -24,6 +28,19 @@ const app = express();
 app.use(cors());
 
 const roomManager = new RoomManager();
+
+function emitPerPlayer<T>(
+  room: Room,
+  eventName: string,
+  buildPayload: (playerId: PlayerId) => T,
+): void {
+  (["p1", "p2"] as const).forEach((pid) => {
+    const player = room.players[pid];
+    if (player && player.connected) {
+      io.to(player.socketId).emit(eventName, buildPayload(pid));
+    }
+  });
+}
 
 // Quét dọn phòng trống / không hoạt động quá 30 phút mỗi 5 phút
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
@@ -113,18 +130,47 @@ io.on("connection", (socket) => {
     io.to(room.roomCode).emit("room_updated", updatedPayload);
 
     if (gameStarted && room.gameState && startingPlayer) {
-      const startedPayload: GameStartedPayload = {
+      const currentGameState = room.gameState;
+      emitPerPlayer<GameStartedPayload>(room, "game_started", (pid) => ({
         roomCode: room.roomCode,
-        gameId: room.gameState.gameId,
+        gameId: currentGameState.gameId,
         startingPlayer,
         room: publicRoom,
+        sanitizedState: sanitizeStateForPlayer(currentGameState, pid),
         isRematch: false,
-      };
-      io.to(room.roomCode).emit("game_started", startedPayload);
+      }));
       console.log(
-        `[Room ${room.roomCode}] Đủ 2 người (${room.players.p1?.name} vs ${room.players.p2?.name}) -> Bắt đầu ván ${room.gameState.gameId}`,
+        `[Room ${room.roomCode}] Đủ 2 người (${room.players.p1?.name} vs ${room.players.p2?.name}) -> Bắt đầu ván ${currentGameState.gameId}`,
       );
     }
+  });
+
+  socket.on("play_card", (payload: PlayCardEventPayload) => {
+    const res = roomManager.playCard(
+      socket.id,
+      payload?.roomCode ?? "",
+      payload?.cardId ?? "",
+      payload?.action,
+    );
+
+    if (!res.ok) {
+      socket.emit("room_error", res.error);
+      return;
+    }
+
+    const { room, events, nextState } = res.data;
+    const publicRoom = roomManager.toPublicState(room);
+
+    io.to(room.roomCode).emit("room_updated", {
+      room: publicRoom,
+    } satisfies RoomUpdatedPayload);
+
+    // Phát đồng thời turn_resolved kèm sanitizedState RIÊNG cho từng người chơi
+    emitPerPlayer<TurnResolvedPayload>(room, "turn_resolved", (pid) => ({
+      roomCode: room.roomCode,
+      events,
+      sanitizedState: sanitizeStateForPlayer(nextState, pid),
+    }));
   });
 
   socket.on("rematch", (payload: RematchPayload) => {
@@ -147,16 +193,17 @@ io.on("connection", (socket) => {
     } satisfies RoomUpdatedPayload);
 
     if (restarted && room.gameState && startingPlayer) {
-      const startedPayload: GameStartedPayload = {
+      const currentGameState = room.gameState;
+      emitPerPlayer<GameStartedPayload>(room, "game_started", (pid) => ({
         roomCode: room.roomCode,
-        gameId: room.gameState.gameId,
+        gameId: currentGameState.gameId,
         startingPlayer,
         room: publicRoom,
+        sanitizedState: sanitizeStateForPlayer(currentGameState, pid),
         isRematch: true,
-      };
-      io.to(room.roomCode).emit("game_started", startedPayload);
+      }));
       console.log(
-        `[Room ${room.roomCode}] 2/2 đồng ý đấu lại -> Ván mới ${room.gameState.gameId}`,
+        `[Room ${room.roomCode}] 2/2 đồng ý đấu lại -> Ván mới ${currentGameState.gameId}`,
       );
     }
   });

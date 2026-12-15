@@ -1,5 +1,8 @@
 import {
   createGame,
+  playTurn,
+  type ActionPayload,
+  type GameEvent,
   type GameState,
   type PlayerId,
   type RoomErrorCode,
@@ -228,6 +231,77 @@ export class RoomManager {
       ok: true,
       data: { room, playerId: assignedId, gameStarted, startingPlayer },
     };
+  }
+
+  public playCard(
+    socketId: string,
+    rawRoomCode: string,
+    cardId: string,
+    action?: ActionPayload,
+    now = Date.now(),
+  ): ManagerResult<{
+    room: Room;
+    events: GameEvent[];
+    nextState: GameState;
+  }> {
+    const membership = this.socketToRoom.get(socketId);
+    if (!membership) {
+      return fail("NOT_IN_ROOM", "Bạn hiện không ở trong phòng chơi nào.");
+    }
+
+    if (rawRoomCode && normalizeRoomCode(rawRoomCode) !== membership.roomCode) {
+      return fail(
+        "NOT_IN_ROOM",
+        "Mã phòng không khớp với phòng hiện tại của bạn.",
+      );
+    }
+
+    const room = this.rooms.get(membership.roomCode);
+    if (!room) {
+      this.socketToRoom.delete(socketId);
+      return fail("ROOM_NOT_FOUND", "Phòng chơi không còn tồn tại.");
+    }
+
+    if (room.status !== "playing" || !room.gameState) {
+      return fail("INVALID_STATE", "Ván đấu chưa bắt đầu hoặc đã kết thúc.");
+    }
+
+    // Chặn tuyệt đối trường hợp gửi nước đi khi không phải lượt mình
+    if (room.gameState.currentTurn !== membership.playerId) {
+      return fail(
+        "NOT_YOUR_TURN",
+        "Chưa tới lượt của bạn — vui lòng chờ đối thủ đánh bài.",
+      );
+    }
+
+    if (!cardId || typeof cardId !== "string") {
+      return fail("INVALID_MOVE", "Thiếu thông tin lá bài muốn đánh.");
+    }
+
+    try {
+      const { nextState, events } = playTurn(room.gameState, {
+        playerId: membership.playerId,
+        cardId,
+        action,
+      });
+
+      room.gameState = nextState;
+      room.lastActivityAt = now;
+      if (nextState.status === "finished") {
+        room.status = "finished";
+      }
+
+      return {
+        ok: true,
+        data: { room, events, nextState },
+      };
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Nước đi không hợp lệ theo luật chơi.";
+      return fail("INVALID_MOVE", message);
+    }
   }
 
   public requestRematch(

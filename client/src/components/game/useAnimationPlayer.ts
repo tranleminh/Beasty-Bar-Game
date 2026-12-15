@@ -147,7 +147,11 @@ export function useAnimationPlayer({
             case "CARD_PLAYED": {
               const hand = working.players[event.playerId].hand;
               const idx = hand.findIndex((c) => c.id === event.card.id);
-              if (idx !== -1) hand.splice(idx, 1);
+              if (idx !== -1) {
+                hand.splice(idx, 1);
+              } else if (hand.length > 0) {
+                hand.pop();
+              }
               working.queue.push({ ...event.card });
 
               sfx("card_play");
@@ -442,8 +446,16 @@ export function useAnimationPlayer({
 
             case "DRAW_CARD": {
               const p = working.players[event.playerId];
-              const drawn = p.deck.shift();
-              if (drawn) p.hand.push(drawn);
+              if (p.deck.length > 0) {
+                p.deck.shift();
+              }
+              const existingIds = new Set(p.hand.map((c) => c.id));
+              const newlyDrawn = nextState.players[event.playerId].hand.find(
+                (c) => !existingIds.has(c.id),
+              );
+              if (newlyDrawn) {
+                p.hand.push({ ...newlyDrawn });
+              }
               setDisplayState(cloneState(working));
               await wait(180);
               break;

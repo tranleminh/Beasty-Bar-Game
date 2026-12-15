@@ -14,6 +14,8 @@ interface GameOverModalProps {
   onPlayAgain: () => void;
   onInspectBoard: () => void;
   onBackHome?: () => void;
+  playAgainLabel?: string;
+  playAgainDisabled?: boolean;
 }
 
 function getWinReasonText(state: GameState, gateZoneName: string): string {
@@ -152,6 +154,8 @@ export function GameOverModal({
   onPlayAgain,
   onInspectBoard,
   onBackHome,
+  playAgainLabel,
+  playAgainDisabled = false,
 }: GameOverModalProps) {
   const { theme } = useTheme();
   const gateUrl = useThemeAsset(theme?.boardAssets?.gate);
@@ -304,14 +308,15 @@ export function GameOverModal({
 
           <button
             type="button"
+            disabled={playAgainDisabled}
             onClick={onPlayAgain}
             style={{
               backgroundColor: theme.palette.accent,
               color: "#000",
             }}
-            className="flex-1 cursor-pointer border-2 border-black px-5 py-1.5 text-xl font-bold shadow-[3px_3px_0_0_#000] transition-transform hover:brightness-110 active:translate-y-0.5 sm:flex-none sm:text-2xl"
+            className="flex-1 cursor-pointer border-2 border-black px-5 py-1.5 text-xl font-bold shadow-[3px_3px_0_0_#000] transition-transform hover:brightness-110 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-55 sm:flex-none sm:text-2xl"
           >
-            Chơi lại
+            {playAgainLabel ?? "Chơi lại"}
           </button>
         </div>
       </motion.div>
