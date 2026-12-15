@@ -232,6 +232,20 @@ const SFX_BUILDERS = {
     ),
 };
 
+// Lọc thông thấp nhẹ (~2600 Hz) làm tròn cạnh sóng vuông & nhiễu trắng cho đỡ chói tai
+function softenLowPass(samples, cutoffHz = 2600) {
+  const out = new Float32Array(samples.length);
+  const rc = 1 / (2 * Math.PI * cutoffHz);
+  const dt = 1 / SAMPLE_RATE;
+  const alpha = dt / (rc + dt);
+  let prev = 0;
+  for (let i = 0; i < samples.length; i++) {
+    prev = prev + alpha * (samples[i] - prev);
+    out[i] = prev;
+  }
+  return out;
+}
+
 // ============================================================================
 // BỘ MÃ HÓA WAV 16-BIT MONO THUẦN NODE.JS
 // ============================================================================
@@ -270,7 +284,7 @@ fs.mkdirSync(outDir, { recursive: true });
 
 let count = 0;
 for (const [id, builder] of Object.entries(SFX_BUILDERS)) {
-  const wav = encodeWav(builder());
+  const wav = encodeWav(softenLowPass(builder(), 2600));
   const outPath = path.join(outDir, `${id}.wav`);
   fs.writeFileSync(outPath, wav);
   console.log(`Đã xuất ${id}.wav (${(wav.length / 1024).toFixed(1)} KB)`);

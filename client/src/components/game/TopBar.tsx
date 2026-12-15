@@ -20,7 +20,7 @@ export function TopBar({
   onBack,
 }: TopBarProps) {
   const { theme, themeId, setThemeId } = useTheme();
-  const { muted, toggleMute } = useSound();
+  const { muted, toggleMute, bgmMuted, toggleBgmMute } = useSound();
 
   if (!theme) return null;
 
@@ -138,6 +138,20 @@ export function TopBar({
           className="cursor-pointer border bg-black/50 px-1.5 py-0.5 text-sm leading-tight hover:bg-white/10 sm:px-2.5 sm:text-lg"
         >
           {muted ? "🔇" : "🔊"}
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleBgmMute}
+          title={bgmMuted ? "Bật nhạc nền" : "Tắt nhạc nền"}
+          style={{
+            borderColor: bgmMuted || muted ? "#78716c" : theme.palette.accent,
+          }}
+          className={`cursor-pointer border bg-black/50 px-1.5 py-0.5 text-sm leading-tight hover:bg-white/10 sm:px-2 sm:text-lg ${
+            bgmMuted || muted ? "opacity-50 line-through" : ""
+          }`}
+        >
+          ♪
         </button>
 
         <button

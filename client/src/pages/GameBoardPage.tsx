@@ -335,7 +335,7 @@ function getSandboxHint(preset: SandboxPreset): string | null {
 
 export function GameBoardPage({ onBack }: { onBack?: () => void }) {
   const { theme } = useTheme();
-  const { playSfx } = useSound();
+  const { playSfx, setBgmPhase } = useSound();
   const cardBackUrl = useThemeAsset(theme?.boardAssets?.cardBack);
   const { queueSprite, handSprite } = useResponsiveSpriteSizes();
 
@@ -372,6 +372,37 @@ export function GameBoardPage({ onBack }: { onBack?: () => void }) {
     theme,
     playSfx,
   });
+
+  // Tự động đổi 3 giai đoạn nhạc nền theo tổng số bài còn lại (24 -> 16 -> 8 -> 0)
+  useEffect(() => {
+    if (displayState.status === "finished") {
+      setBgmPhase("stopped");
+      return;
+    }
+
+    const totalRemainingCards =
+      displayState.players.p1.hand.length +
+      displayState.players.p1.deck.length +
+      displayState.players.p2.hand.length +
+      displayState.players.p2.deck.length;
+
+    if (totalRemainingCards > 16) {
+      setBgmPhase("early");
+    } else if (totalRemainingCards > 8) {
+      setBgmPhase("mid");
+    } else if (totalRemainingCards > 0) {
+      setBgmPhase("late");
+    } else {
+      setBgmPhase("stopped");
+    }
+  }, [displayState, setBgmPhase]);
+
+  // Tắt nhạc nền sạch sẽ khi rời màn hình bàn chơi
+  useEffect(() => {
+    return () => {
+      setBgmPhase("stopped", { immediate: true });
+    };
+  }, [setBgmPhase]);
 
   if (!theme) {
     return (

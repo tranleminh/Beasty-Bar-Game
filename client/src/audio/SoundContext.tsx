@@ -10,14 +10,43 @@ import {
 } from "react";
 import { Howl, Howler } from "howler";
 import { useTheme } from "../theme/ThemeContext";
-import { SFX_IDS, type SfxId } from "../theme/types";
+import { SFX_IDS, type SfxId, type ThemeId } from "../theme/types";
+import { AdaptiveBgmEngine, type BgmPhase } from "./bgmEngine";
+import {
+  TET_ZODIAC_TRACK,
+  type AdaptiveBgmTrack,
+} from "./tracks/tetZodiacTrack";
 
 const MUTE_STORAGE_KEY = "zodiac_sound_muted";
+const BGM_MUTE_STORAGE_KEY = "zodiac_bgm_muted";
+
+const BGM_TRACK_BY_THEME: Partial<Record<ThemeId, AdaptiveBgmTrack>> = {
+  tet_zodiac: TET_ZODIAC_TRACK,
+};
+
+const SFX_VOLUME: Record<SfxId, number> = {
+  card_play: 0.44,
+  impact: 0.38,
+  jump: 0.3,
+  firecracker: 0.3,
+  rooster_banish: 0.26,
+  kick_thunder: 0.34,
+  enter_gate: 0.3,
+  victory: 0.36,
+};
 
 interface SoundContextValue {
   muted: boolean;
   toggleMute: () => void;
   setMuted: (value: boolean) => void;
+  bgmMuted: boolean;
+  toggleBgmMute: () => void;
+  bgmPhase: BgmPhase;
+  bgmBar: number;
+  bgmTempo: number | null;
+  bgmDefaultTempo: number;
+  setBgmPhase: (phase: BgmPhase, options?: { immediate?: boolean }) => void;
+  setBgmTempo: (bpm: number | null) => void;
   playSfx: (id: SfxId) => boolean;
   audioUnlocked: boolean;
   unlockAudio: () => void;
@@ -27,8 +56,10 @@ interface SoundContextValue {
 const SoundContext = createContext<SoundContextValue | null>(null);
 
 export function SoundProvider({ children }: { children: ReactNode }) {
-  const { theme } = useTheme();
+  const { theme, themeId } = useTheme();
   const howlsRef = useRef<Partial<Record<SfxId, Howl>>>({});
+  const bgmEngineRef = useRef<AdaptiveBgmEngine | null>(null);
+  const desiredPhaseRef = useRef<BgmPhase>("stopped");
 
   const [muted, setMutedState] = useState<boolean>(() => {
     try {
@@ -38,29 +69,93 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     }
   });
 
+  const [bgmMuted, setBgmMutedState] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(BGM_MUTE_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const [bgmPhase, setBgmPhaseState] = useState<BgmPhase>("stopped");
+  const [bgmBar, setBgmBar] = useState<number>(0);
+  const [bgmTempo, setBgmTempoState] = useState<number | null>(null);
+
   const [audioUnlocked, setAudioUnlocked] = useState<boolean>(() => {
     return Howler.ctx ? Howler.ctx.state === "running" : false;
   });
 
   const [lastPlayedId, setLastPlayedId] = useState<SfxId | null>(null);
 
-  // Đồng bộ trạng thái Mute với Howler toàn cục & localStorage
+  // Khởi tạo 1 instance AdaptiveBgmEngine duy nhất cho toàn app
+  if (!bgmEngineRef.current) {
+    bgmEngineRef.current = new AdaptiveBgmEngine(({ phase, bar }) => {
+      setBgmPhaseState(phase);
+      setBgmBar(bar);
+    });
+  }
+
+  useEffect(() => {
+    const engine = bgmEngineRef.current;
+    return () => {
+      engine?.dispose();
+    };
+  }, []);
+
+  // Cập nhật bản nhạc theo theme hiện tại (tet_zodiac -> Ngày Xuân Long Phụng Sum Vầy; placeholder -> im lặng)
+  useEffect(() => {
+    const engine = bgmEngineRef.current;
+    if (!engine) return;
+    const track = BGM_TRACK_BY_THEME[themeId] ?? null;
+    engine.setTrack(track);
+
+    if (
+      track &&
+      desiredPhaseRef.current !== "stopped" &&
+      Howler.ctx?.state === "running"
+    ) {
+      engine.setPhase(desiredPhaseRef.current, Howler.ctx, { immediate: true });
+    }
+  }, [themeId]);
+
+  // Đồng bộ Mute tổng & Mute riêng BGM
   useEffect(() => {
     Howler.mute(muted);
+    bgmEngineRef.current?.setMuted(muted || bgmMuted);
     try {
       window.localStorage.setItem(MUTE_STORAGE_KEY, String(muted));
+      window.localStorage.setItem(BGM_MUTE_STORAGE_KEY, String(bgmMuted));
     } catch {
-      // Bỏ qua nếu trình duyệt chặn localStorage (chế độ ẩn danh nghiêm ngặt)
+      // Bỏ qua nếu trình duyệt chặn localStorage
     }
-  }, [muted]);
+  }, [muted, bgmMuted]);
 
-  // Mở khóa Web AudioContext ngay sau cú chạm/bấm đầu tiên của người dùng (iOS/Android)
+  // Tự tạm dừng BGM khi ẩn tab / khóa màn hình điện thoại
+  useEffect(() => {
+    const handleVisibility = () => {
+      bgmEngineRef.current?.setVisibilityPaused(document.hidden);
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, []);
+
+  // Mở khóa Web AudioContext ngay sau cú chạm đầu tiên và khởi động BGM đang chờ
   const unlockAudio = useCallback(() => {
     const ctx = Howler.ctx;
     if (!ctx) return;
 
-    if (ctx.state === "running") {
+    const onRunning = () => {
       setAudioUnlocked(true);
+      if (desiredPhaseRef.current !== "stopped") {
+        bgmEngineRef.current?.tryStartPending(ctx);
+        bgmEngineRef.current?.setPhase(desiredPhaseRef.current, ctx);
+      }
+    };
+
+    if (ctx.state === "running") {
+      onRunning();
       return;
     }
 
@@ -68,7 +163,9 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       ctx
         .resume()
         .then(() => {
-          setAudioUnlocked(Howler.ctx?.state === "running");
+          if (Howler.ctx?.state === "running") {
+            onRunning();
+          }
         })
         .catch(() => {
           // Chờ cú chạm hợp lệ tiếp theo
@@ -96,7 +193,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     };
   }, [unlockAudio]);
 
-  // Nạp lại bộ Howl mỗi khi đổi theme và dọn bộ cũ sạch sẽ
+  // Nạp lại bộ Howl SFX khi đổi theme
   useEffect(() => {
     const previous = howlsRef.current;
     Object.values(previous).forEach((h) => h?.unload());
@@ -111,7 +208,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
 
       nextHowls[sfxId] = new Howl({
         src: [`/themes/${theme.id}/${meta.file}`],
-        volume: 0.75,
+        volume: SFX_VOLUME[sfxId],
         preload: true,
         onplay: () => {
           if (Howler.ctx?.state === "running") {
@@ -128,6 +225,36 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     };
   }, [theme]);
 
+  const setBgmPhase = useCallback(
+    (phase: BgmPhase, options?: { immediate?: boolean }) => {
+      desiredPhaseRef.current = phase;
+      if (phase === "stopped") {
+        bgmEngineRef.current?.stop(options?.immediate ?? false);
+        setBgmPhaseState("stopped");
+        setBgmBar(0);
+        return;
+      }
+
+      unlockAudio();
+      bgmEngineRef.current?.setPhase(phase, Howler.ctx ?? null, options);
+    },
+    [unlockAudio],
+  );
+
+  const setBgmTempo = useCallback((bpm: number | null) => {
+    const normalized =
+      bpm === null ? null : Math.min(220, Math.max(50, Math.round(bpm)));
+    setBgmTempoState(normalized);
+    bgmEngineRef.current?.setTempoOverride(normalized);
+  }, []);
+
+  const bgmDefaultTempo = useMemo(() => {
+    const track = BGM_TRACK_BY_THEME[themeId];
+    if (!track) return 112;
+    const phaseKey = bgmPhase === "stopped" ? "early" : bgmPhase;
+    return track.tempoByPhase[phaseKey];
+  }, [themeId, bgmPhase]);
+
   const playSfx = useCallback(
     (id: SfxId): boolean => {
       unlockAudio();
@@ -136,7 +263,6 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       const sound = howlsRef.current[id];
       if (!sound) return false;
 
-      // Dừng lượt phát cũ của cùng hiệu ứng nếu bấm liên tiếp để tiếng không bị chồng rè
       sound.stop();
       sound.play();
       setLastPlayedId(id);
@@ -150,6 +276,11 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     setMutedState((prev) => !prev);
   }, [unlockAudio]);
 
+  const toggleBgmMute = useCallback(() => {
+    unlockAudio();
+    setBgmMutedState((prev) => !prev);
+  }, [unlockAudio]);
+
   const setMuted = useCallback((value: boolean) => {
     setMutedState(value);
   }, []);
@@ -159,6 +290,14 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       muted,
       toggleMute,
       setMuted,
+      bgmMuted,
+      toggleBgmMute,
+      bgmPhase,
+      bgmBar,
+      bgmTempo,
+      bgmDefaultTempo,
+      setBgmPhase,
+      setBgmTempo,
       playSfx,
       audioUnlocked,
       unlockAudio,
@@ -168,6 +307,14 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       muted,
       toggleMute,
       setMuted,
+      bgmMuted,
+      toggleBgmMute,
+      bgmPhase,
+      bgmBar,
+      bgmTempo,
+      bgmDefaultTempo,
+      setBgmPhase,
+      setBgmTempo,
       playSfx,
       audioUnlocked,
       unlockAudio,
