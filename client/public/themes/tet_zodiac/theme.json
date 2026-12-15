@@ -1,0 +1,131 @@
+{
+  "id": "tet_zodiac",
+  "name": "Tết 12 Con Giáp",
+  "subtitle": "Cuộc đua lên Cổng Nam Thiên Môn ngày Xuân",
+  "spriteMode": "spritesheet",
+  "frameSize": 48,
+  "palette": {
+    "boardBg": "#450a0a",
+    "boardBorder": "#fbbf24",
+    "panelBg": "#290707",
+    "textPrimary": "#fef3c7",
+    "textMuted": "#fcd34d",
+    "accent": "#f59e0b",
+    "p1Color": "#dc2626",
+    "p2Color": "#10b981"
+  },
+  "zones": {
+    "gate": "Cổng Nam Thiên Môn",
+    "queue": "Đường Lên Thiên Đình",
+    "banished": "Hạ Giới"
+  },
+  "animals": {
+    "12_apex": {
+      "name": "Thìn (Rồng)",
+      "shortLabel": "THÌN",
+      "abilitySummary": "Đuổi hết Khỉ rồi bay lên đầu hàng; gặp Rồng khác sẽ tự rút lui.",
+      "color": "#f59e0b",
+      "spriteFile": "sprites/12_apex.png"
+    },
+    "11_charger": {
+      "name": "Sửu (Trâu)",
+      "shortLabel": "SỬU",
+      "abilitySummary": "Mỗi lượt húc sừng vượt mọi con yếu hơn; dừng lại khi gặp Ngựa.",
+      "color": "#92400e",
+      "spriteFile": "sprites/11_charger.png"
+    },
+    "10_predator": {
+      "name": "Dần (Hổ)",
+      "shortLabel": "DẦN",
+      "abilitySummary": "Mỗi lượt vồ đuổi các con yếu hơn phía trước; dừng khi gặp Ngựa.",
+      "color": "#ea580c",
+      "spriteFile": "sprites/10_predator.png"
+    },
+    "09_sorter": {
+      "name": "Tị (Rắn)",
+      "shortLabel": "TỊ",
+      "abilitySummary": "Trườn dọc hàng, sắp xếp lại đội hình theo sức mạnh lớn trước bé sau.",
+      "color": "#16a34a",
+      "spriteFile": "sprites/09_sorter.png"
+    },
+    "08_stepper": {
+      "name": "Mùi (Dê)",
+      "shortLabel": "MÙI",
+      "abilitySummary": "Từ lượt sau trở đi, bật nhảy vượt 1 bậc nếu con trước mặt yếu hơn.",
+      "color": "#ca8a04",
+      "spriteFile": "sprites/08_stepper.png"
+    },
+    "07_blocker": {
+      "name": "Ngọ (Ngựa)",
+      "shortLabel": "NGỌ",
+      "abilitySummary": "Tung vó hậu chặn đứng cú húc của Trâu (11) và cú vồ của Hổ (10).",
+      "color": "#b45309",
+      "spriteFile": "sprites/07_blocker.png"
+    },
+    "06_reverser": {
+      "name": "Hợi (Lợn)",
+      "shortLabel": "HỢI",
+      "abilitySummary": "Lăn tròn húc lộn xộn làm đảo ngược hoàn toàn đầu - đuôi hàng chờ.",
+      "color": "#ec4899",
+      "spriteFile": "sprites/06_reverser.png"
+    },
+    "05_mimic": {
+      "name": "Mão (Mèo)",
+      "shortLabel": "MÃO",
+      "abilitySummary": "Đeo mặt nạ Tết của 1 con trong hàng để mượn chiêu ngay lượt này.",
+      "color": "#0891b2",
+      "spriteFile": "sprites/05_mimic.png"
+    },
+    "04_swarm": {
+      "name": "Thân (Khỉ)",
+      "shortLabel": "THÂN",
+      "abilitySummary": "Đủ 2 Khỉ trở lên sẽ đại náo đuổi Rồng & Trâu rồi leo tót lên đầu.",
+      "color": "#d97706",
+      "spriteFile": "sprites/04_swarm.png"
+    },
+    "03_jumper": {
+      "name": "Tuất (Chó)",
+      "shortLabel": "TUẤT",
+      "abilitySummary": "Chọn phóng nhanh nhảy vọt qua 1 hoặc 2 con đứng trước mặt.",
+      "color": "#0d9488",
+      "spriteFile": "sprites/03_jumper.png"
+    },
+    "02_banisher": {
+      "name": "Dậu (Gà)",
+      "shortLabel": "DẬU",
+      "abilitySummary": "Gáy vang trời đuổi thẳng 1 con bất kỳ trong hàng xuống Hạ Giới.",
+      "color": "#e11d48",
+      "spriteFile": "sprites/02_banisher.png"
+    },
+    "01_disruptor": {
+      "name": "Tí (Chuột)",
+      "shortLabel": "TÍ",
+      "abilitySummary": "Ném pháo tép Tết khiến 2 nhóm con mạnh nhất giật mình chạy mất.",
+      "color": "#7c3aed",
+      "spriteFile": "sprites/01_disruptor.png"
+    }
+  },
+  "npcs": {
+    "npc_gate_left": {
+      "name": "Nam Tào",
+      "shortLabel": "N.TÀO",
+      "roleDescription": "Đứng trái Cổng Nam Thiên Môn, mở cổng đón 2 linh thú đầu hàng.",
+      "color": "#eab308",
+      "spriteFile": "sprites/npcs/npc_gate_left.png"
+    },
+    "npc_gate_right": {
+      "name": "Bắc Đẩu",
+      "shortLabel": "B.ĐẨU",
+      "roleDescription": "Đứng phải Cổng Nam Thiên Môn, ghi sổ công đức cho 2 linh thú vào cổng.",
+      "color": "#38bdf8",
+      "spriteFile": "sprites/npcs/npc_gate_right.png"
+    },
+    "npc_enforcer": {
+      "name": "Thiên Lôi",
+      "shortLabel": "T.LÔI",
+      "roleDescription": "Hàng đủ 5 con sẽ vung búa bế linh thú cuối hàng xuống Hạ Giới.",
+      "color": "#ef4444",
+      "spriteFile": "sprites/npcs/npc_enforcer.png"
+    }
+  }
+}

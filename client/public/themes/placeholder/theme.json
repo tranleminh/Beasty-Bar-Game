@@ -1,0 +1,116 @@
+{
+  "id": "placeholder",
+  "name": "Placeholder (Khung Tạm)",
+  "subtitle": "Chế độ khung tạm để kiểm thử logic và bố cục",
+  "spriteMode": "placeholder",
+  "frameSize": 48,
+  "palette": {
+    "boardBg": "#1e293b",
+    "boardBorder": "#94a3b8",
+    "panelBg": "#0f172a",
+    "textPrimary": "#f8fafc",
+    "textMuted": "#cbd5e1",
+    "accent": "#38bdf8",
+    "p1Color": "#ef4444",
+    "p2Color": "#3b82f6"
+  },
+  "zones": {
+    "gate": "Cổng Vào (Gate)",
+    "queue": "Hàng Chờ (5 Ô)",
+    "banished": "Khu Bị Loại (Banished)"
+  },
+  "animals": {
+    "12_apex": {
+      "name": "Apex #12",
+      "shortLabel": "APX",
+      "abilitySummary": "Đuổi Swarm rồi lên đầu hàng; gặp Apex khác thì tự rút lui.",
+      "color": "#eab308"
+    },
+    "11_charger": {
+      "name": "Charger #11",
+      "shortLabel": "CHG",
+      "abilitySummary": "Mỗi lượt ủi vượt các con yếu hơn; dừng lại khi gặp Blocker.",
+      "color": "#a855f7"
+    },
+    "10_predator": {
+      "name": "Predator #10",
+      "shortLabel": "PRD",
+      "abilitySummary": "Mỗi lượt đuổi các con yếu hơn phía trước; dừng khi gặp Blocker.",
+      "color": "#f97316"
+    },
+    "09_sorter": {
+      "name": "Sorter #09",
+      "shortLabel": "SRT",
+      "abilitySummary": "Sắp xếp toàn bộ hàng chờ theo thứ tự sức mạnh giảm dần.",
+      "color": "#22c55e"
+    },
+    "08_stepper": {
+      "name": "Stepper #08",
+      "shortLabel": "STP",
+      "abilitySummary": "Từ lượt sau trở đi, nhảy vượt 1 bậc nếu con trước mặt yếu hơn.",
+      "color": "#84cc16"
+    },
+    "07_blocker": {
+      "name": "Blocker #07",
+      "shortLabel": "BLK",
+      "abilitySummary": "Nội tại chặn đứng Charger (#11) và Predator (#10).",
+      "color": "#64748b"
+    },
+    "06_reverser": {
+      "name": "Reverser #06",
+      "shortLabel": "REV",
+      "abilitySummary": "Đảo ngược hoàn toàn vị trí đầu - đuôi của cả hàng chờ.",
+      "color": "#ec4899"
+    },
+    "05_mimic": {
+      "name": "Mimic #05",
+      "shortLabel": "MMC",
+      "abilitySummary": "Chọn 1 con khác trong hàng để mượn năng lực trong lượt này.",
+      "color": "#06b6d4"
+    },
+    "04_swarm": {
+      "name": "Swarm #04",
+      "shortLabel": "SWM",
+      "abilitySummary": "Có từ 2 con trở lên: đuổi Apex & Charger rồi kéo nhau lên đầu.",
+      "color": "#d97706"
+    },
+    "03_jumper": {
+      "name": "Jumper #03",
+      "shortLabel": "JMP",
+      "abilitySummary": "Chọn nhảy vượt qua 1 hoặc 2 con phía trước bất kể sức mạnh.",
+      "color": "#14b8a6"
+    },
+    "02_banisher": {
+      "name": "Banisher #02",
+      "shortLabel": "BNS",
+      "abilitySummary": "Chọn 1 con bất kỳ trong hàng để đuổi thẳng ra ngoài.",
+      "color": "#f43f5e"
+    },
+    "01_disruptor": {
+      "name": "Disruptor #01",
+      "shortLabel": "DSR",
+      "abilitySummary": "Loại toàn bộ các con thuộc 2 mức sức mạnh cao nhất trong hàng.",
+      "color": "#6366f1"
+    }
+  },
+  "npcs": {
+    "npc_gate_left": {
+      "name": "Gatekeeper Left",
+      "shortLabel": "GK-L",
+      "roleDescription": "Mở cổng đón con hạng 1 & 2 vào khu ghi điểm.",
+      "color": "#0ea5e9"
+    },
+    "npc_gate_right": {
+      "name": "Gatekeeper Right",
+      "shortLabel": "GK-R",
+      "roleDescription": "Xác nhận và cộng điểm cho 2 con đầu hàng.",
+      "color": "#0ea5e9"
+    },
+    "npc_enforcer": {
+      "name": "Queue Enforcer",
+      "shortLabel": "ENF",
+      "roleDescription": "Bế con đứng thứ 5 ra ngoài khi hàng chờ đầy.",
+      "color": "#ef4444"
+    }
+  }
+}

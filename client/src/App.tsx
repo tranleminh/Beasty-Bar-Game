@@ -6,10 +6,12 @@ import {
   type PingPayload,
   type PongPayload,
 } from "@game/shared";
+import { ThemeProvider } from "./theme/ThemeContext";
+import { ThemeGalleryPage } from "./pages/ThemeGalleryPage";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
 
-export default function App() {
+function HomePingView({ onOpenGallery }: { onOpenGallery: () => void }) {
   const socketRef = useRef<Socket | null>(null);
   const [connected, setConnected] = useState(false);
   const [statusText, setStatusText] = useState("Đang kết nối tới server...");
@@ -90,6 +92,13 @@ export default function App() {
           {pinging ? "Đang gửi Ping..." : "Ping Server"}
         </button>
 
+        <button
+          onClick={onOpenGallery}
+          className="mt-3 w-full cursor-pointer border-2 border-amber-400/70 bg-black/40 px-4 py-2 text-xl text-amber-200 hover:bg-amber-400/10"
+        >
+          Mở Theme &amp; Sprite Gallery (/dev/gallery)
+        </button>
+
         {pongInfo && (
           <div className="mt-4 border-2 border-emerald-400 bg-emerald-950/70 p-3 text-xl text-emerald-200">
             {pongInfo}
@@ -97,5 +106,35 @@ export default function App() {
         )}
       </div>
     </main>
+  );
+}
+
+export default function App() {
+  const [view, setView] = useState<"home" | "gallery">(() =>
+    window.location.pathname === "/dev/gallery" ? "gallery" : "home",
+  );
+
+  const navigate = (nextView: "home" | "gallery") => {
+    setView(nextView);
+    const nextPath = nextView === "gallery" ? "/dev/gallery" : "/";
+    window.history.pushState({}, "", nextPath);
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setView(window.location.pathname === "/dev/gallery" ? "gallery" : "home");
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  return (
+    <ThemeProvider defaultThemeId="tet_zodiac">
+      {view === "gallery" ? (
+        <ThemeGalleryPage onBack={() => navigate("home")} />
+      ) : (
+        <HomePingView onOpenGallery={() => navigate("gallery")} />
+      )}
+    </ThemeProvider>
   );
 }
