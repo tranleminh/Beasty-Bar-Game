@@ -13,6 +13,9 @@ import {
 } from "../components/AnimalSprite";
 import { VFX_IDS } from "../theme/types";
 import { VfxSprite } from "../components/VfxSprite";
+import { BoardPreview } from "../components/BoardPreview";
+import { useSound } from "../audio/SoundContext";
+import { SoundBoardPreview } from "../components/SoundBoardPreview";
 
 export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
   const { themeId, setThemeId, availableThemes, theme, isLoading, error } =
@@ -29,6 +32,7 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
       setActiveCardId((prev) => (prev === id ? null : prev));
     }, 900);
   };
+  const { muted, toggleMute } = useSound();
 
   if (error) {
     return (
@@ -150,6 +154,15 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
               Lưới tâm: <strong>{showGrid ? "BẬT" : "TẮT"}</strong>
             </button>
 
+            {/*Bật/tắt âm thanh*/}
+            <button
+              onClick={toggleMute}
+              style={{ borderColor: muted ? "#f43f5e" : theme.palette.accent }}
+              className="cursor-pointer border-2 bg-black/40 px-3 py-1"
+            >
+              Âm thanh: <strong>{muted ? "TẮT" : "BẬT"}</strong>
+            </button>
+
             {onBack && (
               <button
                 onClick={onBack}
@@ -233,6 +246,12 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
             </div>
           ))}
         </section>
+
+        {/* Sân khấu bàn chơi (BoardPreview) */}
+        <BoardPreview state={globalState} />
+
+        {/* Preview âm thanh */}
+        <SoundBoardPreview />
 
         {/* Danh sách 12 Con Giáp / Thẻ Bài (duyệt theo ANIMAL_ROLE_IDS) */}
         <section className="mt-6">

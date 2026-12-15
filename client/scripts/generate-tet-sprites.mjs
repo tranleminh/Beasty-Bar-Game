@@ -73,6 +73,12 @@ class PixelGrid {
     }
     return this;
   }
+  flipHorizontal() {
+    for (let y = 0; y < GRID; y++) {
+      this.cells[y].reverse();
+    }
+    return this;
+  }
   outline(ch = "K") {
     const snap = this.cells.map((r) => [...r]);
     const dirs = [
@@ -98,11 +104,12 @@ class PixelGrid {
   }
 }
 
-function make4Frames(drawFrameFn, { autoOutline = true } = {}) {
+function make4Frames(drawFrameFn, { autoOutline = true, flipX = false } = {}) {
   return [0, 1, 2, 3].map((f) => {
     const g = new PixelGrid();
     drawFrameFn(g, f);
     if (autoOutline) g.outline("K");
+    if (flipX) g.flipHorizontal();
     return g;
   });
 }
@@ -420,50 +427,53 @@ const ANIMAL_SPRITES = {
 // 3 NPC SÂN KHẤU (Nam Tào, Bắc Đẩu, Thiên Lôi)
 // ============================================================================
 const NPC_SPRITES = {
-  // Nam Tào: Áo bào vàng, mũ quan, cầm sổ công đức đỏ
+  // Nam Tào: Quay mặt sang TRÁI (đón hàng chờ), áo bào vàng, cầm sổ công đức đỏ phía trước
   npc_gate_left: make4Frames((g, f) => {
     const bob = f === 1 ? 1 : 0;
     const act = f >= 2;
-    // Mũ quan cánh chuồn
-    g.rect(4, 2 + bob, 8, 1, "D")
+    // Mũ quan cánh chuồn (ngọc vàng ở phía trước bên trái)
+    g.rect(5, 2 + bob, 8, 1, "D")
       .rect(6, 1 + bob, 4, 2, "D")
-      .px(7, 2 + bob, "G");
-    // Mặt
-    g.rect(6, 3 + bob, 4, 3, "C")
-      .px(7, 4 + bob, "K")
-      .px(9, 4 + bob, "K");
-    // Áo bào vàng kim
-    g.rect(4, 6 + bob, 8, 7, "G");
-    g.rect(7, 6 + bob, 2, 7, "R");
-    g.rect(5, 13, 6, 1, "D");
-    // Sổ công đức đỏ + ánh sáng khi đón linh thú
+      .px(6, 2 + bob, "G");
+    // Mặt hướng trái + tóc gáy bên phải
+    g.rect(5, 3 + bob, 5, 3, "C");
+    g.rect(10, 3 + bob, 1, 3, "D");
+    g.px(6, 4 + bob, "K").px(8, 4 + bob, "K");
+    // Áo bào vàng kim + vạt đỏ lệch trái
+    g.rect(5, 6 + bob, 8, 7, "G");
+    g.rect(6, 6 + bob, 2, 7, "R");
+    g.rect(6, 13, 6, 1, "D");
+    // Sổ công đức đỏ đưa ra phía TRÁI (hướng về hàng chờ)
     if (act) {
       g.rect(2, 5, 3, 4, "R").px(3, 6, "Y");
       if (f === 3) g.px(1, 4, "Y").px(2, 3, "W").px(1, 8, "Y");
     } else {
-      g.rect(3, 8 + bob, 2, 3, "R");
+      g.rect(3, 8 + bob, 2, 3, "R").px(3, 9 + bob, "Y");
     }
   }),
 
-  // Bắc Đẩu: Áo bào xanh lam/ngọc, mũ quan, cầm bút ghi sổ
+  // Bắc Đẩu: Quay mặt sang TRÁI (đón hàng chờ), áo bào xanh lam, vung bút lông phía trước
   npc_gate_right: make4Frames((g, f) => {
     const bob = f === 1 ? 1 : 0;
     const act = f >= 2;
-    g.rect(4, 2 + bob, 8, 1, "D")
+    // Mũ quan cánh chuồn (ngọc xanh ở phía trước bên trái)
+    g.rect(5, 2 + bob, 8, 1, "D")
       .rect(6, 1 + bob, 4, 2, "D")
-      .px(8, 2 + bob, "S");
-    g.rect(6, 3 + bob, 4, 3, "C")
-      .px(7, 4 + bob, "K")
-      .px(9, 4 + bob, "K");
-    g.rect(4, 6 + bob, 8, 7, "S");
-    g.rect(7, 6 + bob, 2, 7, "E");
-    g.rect(5, 13, 6, 1, "D");
-    // Bút lông trắng vung lên khi Action
+      .px(6, 2 + bob, "S");
+    // Mặt hướng trái + tóc gáy bên phải
+    g.rect(5, 3 + bob, 5, 3, "C");
+    g.rect(10, 3 + bob, 1, 3, "D");
+    g.px(6, 4 + bob, "K").px(8, 4 + bob, "K");
+    // Áo bào xanh lam + vạt xanh ngọc lệch trái
+    g.rect(5, 6 + bob, 8, 7, "S");
+    g.rect(6, 6 + bob, 2, 7, "E");
+    g.rect(6, 13, 6, 1, "D");
+    // Bút lông trắng đưa ra phía TRÁI (hướng về hàng chờ)
     if (act) {
-      g.line(12, 4, 14, 9, "W").px(12, 3, "Y");
-      if (f === 3) g.px(13, 2, "S").px(14, 4, "Y");
+      g.line(4, 4, 2, 9, "W").px(4, 3, "Y");
+      if (f === 3) g.px(2, 2, "S").px(1, 4, "Y").px(1, 7, "S");
     } else {
-      g.line(12, 7 + bob, 13, 11 + bob, "W");
+      g.line(4, 7 + bob, 3, 11 + bob, "W").px(4, 7 + bob, "Y");
     }
   }),
 
@@ -666,14 +676,21 @@ const baseDir = path.resolve("client/public/themes/tet_zodiac");
 let count = 0;
 
 for (const [id, frames] of Object.entries(ANIMAL_SPRITES)) {
+  frames.forEach((f) => f.flipHorizontal());
   writeSpriteSheet(path.join(baseDir, "sprites", `${id}.png`), frames);
   count++;
 }
 for (const [id, frames] of Object.entries(NPC_SPRITES)) {
+  if (id === "npc_enforcer") {
+    frames.forEach((f) => f.flipHorizontal());
+  }
   writeSpriteSheet(path.join(baseDir, "sprites", "npcs", `${id}.png`), frames);
   count++;
 }
 for (const [id, frames] of Object.entries(VFX_SPRITES)) {
+  if (id === "vfx_dust_spark") {
+    frames.forEach((f) => f.flipHorizontal());
+  }
   writeSpriteSheet(path.join(baseDir, "vfx", `${id}.png`), frames);
   count++;
 }

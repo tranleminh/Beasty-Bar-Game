@@ -15,6 +15,7 @@ interface AnimalSpriteProps {
   ownerId?: PlayerId;
   size?: number;
   showGrid?: boolean;
+  flipX?: boolean;
   className?: string;
 }
 
@@ -23,6 +24,7 @@ interface NpcSpriteProps {
   state?: SpriteState;
   size?: number;
   showGrid?: boolean;
+  flipX?: boolean;
   className?: string;
 }
 
@@ -59,12 +61,14 @@ function SpriteSheetViewport({
   state,
   size,
   showGrid,
+  flipX = false,
 }: {
   src: string;
   alt: string;
   state: SpriteState;
   size: number;
   showGrid?: boolean;
+  flipX?: boolean;
 }) {
   const [step, setStep] = useState<0 | 1>(0);
 
@@ -85,7 +89,9 @@ function SpriteSheetViewport({
   return (
     <div
       style={{ width: size, height: size }}
-      className="relative z-10 overflow-hidden select-none"
+      className={`relative z-10 overflow-hidden select-none ${
+        flipX ? "-scale-x-100" : ""
+      }`}
     >
       <img
         src={src}
@@ -114,6 +120,7 @@ export function AnimalSprite({
   ownerId,
   size = 64,
   showGrid = false,
+  flipX = false,
   className = "",
 }: AnimalSpriteProps) {
   const { theme } = useTheme();
@@ -177,6 +184,7 @@ export function AnimalSprite({
           state={state}
           size={size}
           showGrid={showGrid}
+          flipX={flipX}
         />
       ) : (
         <div
@@ -217,6 +225,7 @@ export function NpcSprite({
   state = "idle",
   size = 64,
   showGrid = false,
+  flipX = false,
   className = "",
 }: NpcSpriteProps) {
   const { theme } = useTheme();
@@ -256,6 +265,7 @@ export function NpcSprite({
           state={state}
           size={size}
           showGrid={showGrid}
+          flipX={flipX}
         />
       ) : (
         <div

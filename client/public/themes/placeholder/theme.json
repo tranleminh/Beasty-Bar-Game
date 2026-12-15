@@ -134,5 +134,27 @@
       "description": "Hiệu ứng sao chép năng lực.",
       "color": "#06b6d4"
     }
+  },
+  "boardAssets": {},
+  "audio": {
+    "sfx": {
+      "card_play": { "name": "SFX: Card Play", "description": "Đặt lá bài." },
+      "jump": { "name": "SFX: Jump", "description": "Nhảy qua đầu." },
+      "impact": { "name": "SFX: Impact", "description": "Va chạm / chặn." },
+      "firecracker": {
+        "name": "SFX: Disrupt",
+        "description": "Loại diện rộng."
+      },
+      "rooster_banish": {
+        "name": "SFX: Banish",
+        "description": "Đuổi mục tiêu."
+      },
+      "kick_thunder": { "name": "SFX: Kick", "description": "Enforcer bế ra." },
+      "enter_gate": {
+        "name": "SFX: Enter Gate",
+        "description": "Ghi điểm vào cổng."
+      },
+      "victory": { "name": "SFX: Victory", "description": "Kết thúc trận." }
+    }
   }
 }

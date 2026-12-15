@@ -153,5 +153,55 @@
       "color": "#38bdf8",
       "spriteFile": "vfx/vfx_mask.png"
     }
+  },
+  "boardAssets": {
+    "gate": "board/gate_heaven.png",
+    "queuePath": "board/queue_path.png",
+    "banished": "board/banished_abyss.png",
+    "cardBack": "board/card_back.png"
+  },
+  "audio": {
+    "sfx": {
+      "card_play": {
+        "name": "Đặt Bài",
+        "description": "Tiếng đặt thẻ linh thú xuống cuối hàng chờ.",
+        "file": "audio/card_play.wav"
+      },
+      "jump": {
+        "name": "Bước Nhảy",
+        "description": "Tiếng nhảy vọt của Tuất (Chó) & Mùi (Dê).",
+        "file": "audio/jump.wav"
+      },
+      "impact": {
+        "name": "Húc / Va Chạm",
+        "description": "Tiếng Sửu (Trâu) húc, Ngọ (Ngựa) chặn, Hợi lăn.",
+        "file": "audio/impact.wav"
+      },
+      "firecracker": {
+        "name": "Pháo Tép Nổ",
+        "description": "Tiếng pháo nổ lách tách của Tí (Chuột).",
+        "file": "audio/firecracker.wav"
+      },
+      "rooster_banish": {
+        "name": "Gà Gáy / Đuổi",
+        "description": "Tiếng Dậu (Gà) gáy vang đuổi đối thủ.",
+        "file": "audio/rooster_banish.wav"
+      },
+      "kick_thunder": {
+        "name": "Búa Thiên Lôi",
+        "description": "Tiếng Thiên Lôi bế linh thú thứ 5 xuống Hạ Giới.",
+        "file": "audio/kick_thunder.wav"
+      },
+      "enter_gate": {
+        "name": "Vào Thiên Đình",
+        "description": "Hợp âm chúc mừng 2 linh thú đầu hàng vào cổng.",
+        "file": "audio/enter_gate.wav"
+      },
+      "victory": {
+        "name": "Chiến Thắng",
+        "description": "Nhạc hiệu 8-bit khi kết thúc ván đấu.",
+        "file": "audio/victory.wav"
+      }
+    }
   }
 }

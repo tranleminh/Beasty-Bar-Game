@@ -64,4 +64,36 @@ export interface ThemeConfig {
   animals: Record<AnimalRoleId, AnimalThemeMeta>;
   npcs: Record<NpcRoleId, NpcThemeMeta>;
   vfx?: Record<VfxId, VfxThemeMeta>;
+  boardAssets?: BoardAssetsConfig;
+  audio?: ThemeAudioConfig;
+}
+
+export interface BoardAssetsConfig {
+  gate?: string;
+  queuePath?: string;
+  banished?: string;
+  cardBack?: string;
+}
+
+export const SFX_IDS = [
+  "card_play",
+  "jump",
+  "impact",
+  "firecracker",
+  "rooster_banish",
+  "kick_thunder",
+  "enter_gate",
+  "victory",
+] as const;
+export type SfxId = (typeof SFX_IDS)[number];
+
+export interface SfxThemeMeta {
+  name: string;
+  description: string;
+  file?: string;
+}
+
+export interface ThemeAudioConfig {
+  sfx: Record<SfxId, SfxThemeMeta>;
+  bgm?: string; // Chừa sẵn cho nhạc nền ở giai đoạn Early Access
 }

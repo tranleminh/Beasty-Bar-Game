@@ -8,6 +8,6 @@
   - Frame 2 (x: 48..95): Idle 2 (thở / nhún nhẹ 1-2px, chân GIỮ NGUYÊN baseline)
   - Frame 3 (x: 96..143): Action 1 (lấy đà / mở miệng / đeo mặt nạ / châm pháo)
   - Frame 4 (x: 144..191): Action 2 (tung chiêu đỉnh điểm / nhảy / hiệu ứng)
-- Hướng nhân vật: Quay mặt sang TRÁI (hướng về Cổng Nam Thiên Môn)
+- Hướng nhân vật: Quay mặt sang PHẢI (hướng về Cổng Nam Thiên Môn; hỗ trợ prop `flipX` khi cần lật ngược)
 - Viền chuẩn (Outline): `#24100B` (nâu đen ấm)
 - Màu phe P1 / P2: Không vẽ trực tiếp lên sprite; UI tự gắn hào quang Đỏ Tết (`#DC2626`) và Xanh Ngọc (`#10B981`).

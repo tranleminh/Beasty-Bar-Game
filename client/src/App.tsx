@@ -8,6 +8,7 @@ import {
 } from "@game/shared";
 import { ThemeProvider } from "./theme/ThemeContext";
 import { ThemeGalleryPage } from "./pages/ThemeGalleryPage";
+import { SoundProvider } from "./audio/SoundContext";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
 
@@ -130,11 +131,13 @@ export default function App() {
 
   return (
     <ThemeProvider defaultThemeId="tet_zodiac">
-      {view === "gallery" ? (
-        <ThemeGalleryPage onBack={() => navigate("home")} />
-      ) : (
-        <HomePingView onOpenGallery={() => navigate("gallery")} />
-      )}
+      <SoundProvider>
+        {view === "gallery" ? (
+          <ThemeGalleryPage onBack={() => navigate("home")} />
+        ) : (
+          <HomePingView onOpenGallery={() => navigate("gallery")} />
+        )}
+      </SoundProvider>
     </ThemeProvider>
   );
 }
