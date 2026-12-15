@@ -16,6 +16,7 @@ export interface AnimationFxState {
   jumpingCardIds: string[];
   banishingCardIds: string[];
   enteringGateCardIds: string[];
+  hiddenCardIds: string[];
   screenShake: boolean;
   cardVfx: Record<string, VfxId>;
   activeNpcIds: NpcRoleId[];
@@ -29,6 +30,7 @@ export const EMPTY_ANIM_FX: AnimationFxState = {
   jumpingCardIds: [],
   banishingCardIds: [],
   enteringGateCardIds: [],
+  hiddenCardIds: [],
   screenShake: false,
   cardVfx: {},
   activeNpcIds: [],
@@ -137,9 +139,20 @@ export function useAnimationPlayer({
       setDisplayState(cloneState(working));
       setAnimFx(EMPTY_ANIM_FX);
 
+      const pendingRemoveIds: string[] = [];
+      const hasUpcomingKick = (startIndex: number): boolean => {
+        for (let j = startIndex + 1; j < events.length; j++) {
+          const t = events[j].type;
+          if (t === "KICK") return true;
+          if (t !== "ENTER_GATE") return false;
+        }
+        return false;
+      };
+
       try {
-        for (const event of events) {
+        for (let i = 0; i < events.length; i++) {
           if (isCancelled()) return;
+          const event = events[i];
           const currentTheme = themeRef.current;
           const sfx = playSfxRef.current;
 
@@ -367,69 +380,91 @@ export function useAnimationPlayer({
 
             case "ENTER_GATE": {
               const gateName = currentTheme?.zones.gate ?? "Cổng";
-              sfx("enter_gate");
+              const gateIds = [...event.cardIds];
 
-              // Pha 1: Nam Tào & Bắc Đẩu ra chiêu đón, 2 con đầu phát sáng bay lên cổng
+              // Pha 1: 2 con đầu (#1, #2) bay vào Cổng Nam Thiên Môn
+              sfx("enter_gate");
               setAnimFx({
                 ...EMPTY_ANIM_FX,
                 activeEventType: "ENTER_GATE",
                 activeNpcIds: [...event.npcIds],
-                enteringGateCardIds: [...event.cardIds],
+                enteringGateCardIds: gateIds,
+                hiddenCardIds: [...pendingRemoveIds],
                 bannerText: `Đủ 5 con! 2 linh thú đầu hàng tiến vào ${gateName}!`,
               });
-              await wait(620);
+              await wait(420);
               if (isCancelled()) return;
 
-              // Pha 2: Ghi nhận vào gateZone và cập nhật điểm
-              const enterSet = new Set(event.cardIds);
+              // Cập nhật gateZone & điểm ngay, nhưng chưa cắt queue nếu ngay sau đó có KICK
+              const enterSet = new Set(gateIds);
               const enteringCards = working.queue.filter((c) =>
                 enterSet.has(c.id),
               );
-              working.queue = working.queue.filter((c) => !enterSet.has(c.id));
               working.gateZone.push(...enteringCards);
               working.scores = calculateScores(working.gateZone);
 
-              setAnimFx((prev) => ({
-                ...prev,
-                activeNpcIds: [],
-                enteringGateCardIds: [],
-              }));
-              setDisplayState(cloneState(working));
-              await wait(360);
+              if (hasUpcomingKick(i)) {
+                // Giữ nguyên vị trí #3, #4, #5 bằng cách ẩn #1, #2 thay vì cắt mảng ngay
+                pendingRemoveIds.push(...gateIds);
+                setAnimFx((prev) => ({
+                  ...prev,
+                  activeNpcIds: [],
+                  enteringGateCardIds: [],
+                  hiddenCardIds: [...pendingRemoveIds],
+                }));
+                setDisplayState(cloneState(working));
+                await wait(180);
+                if (isCancelled()) return;
+              } else {
+                // Không có KICK đi kèm: dồn hàng luôn
+                const removeSet = new Set([...pendingRemoveIds, ...gateIds]);
+                working.queue = working.queue.filter(
+                  (c) => !removeSet.has(c.id),
+                );
+                pendingRemoveIds.length = 0;
+                setAnimFx((prev) => ({
+                  ...prev,
+                  activeNpcIds: [],
+                  enteringGateCardIds: [],
+                  hiddenCardIds: [],
+                  screenShake: false,
+                }));
+                setDisplayState(cloneState(working));
+                await wait(360);
+                if (isCancelled()) return;
+              }
               break;
             }
 
             case "KICK": {
-              const kickedCard = findCardInQueue(working, event.cardId);
+              const kickedId = event.cardId;
+              const kickedCard = findCardInQueue(working, kickedId);
               const enforcerName =
                 currentTheme?.npcs[event.npcId]?.name ?? "Enforcer";
               const banishedZoneName =
                 currentTheme?.zones.banished ?? "Hạ Giới";
 
+              // Pha 2: Thiên Lôi giáng sét đuổi con #5 ngay tại ô #5 (khi #3, #4 vẫn đứng yên)
               sfx("kick_thunder");
-
-              // Pha 1: Thiên Lôi giáng búa + rung màn hình + con thứ 5 rơi xuống vực
               setAnimFx({
                 ...EMPTY_ANIM_FX,
                 activeEventType: "KICK",
                 activeNpcIds: [event.npcId],
                 enforcerVfx: true,
-                banishingCardIds: [event.cardId],
-                cardVfx: { [event.cardId]: "dust_spark" },
+                banishingCardIds: [kickedId],
+                cardVfx: { [kickedId]: "dust_spark" },
                 screenShake: true,
+                hiddenCardIds: [...pendingRemoveIds],
                 bannerText: `${enforcerName} bế ${getCardDisplayName(kickedCard, currentTheme)} xuống ${banishedZoneName}!`,
               });
-              await wait(620);
+              await wait(440);
               if (isCancelled()) return;
 
-              // Pha 2: Chuyển vào banishedZone
-              const kickedIdx = working.queue.findIndex(
-                (c) => c.id === event.cardId,
-              );
-              if (kickedIdx !== -1) {
-                const [removed] = working.queue.splice(kickedIdx, 1);
-                working.banishedZone.push(removed);
+              // Chuyển con #5 sang banishedZone & ẩn nó đi, đồng thời TẮT screenShake trước khi trượt
+              if (kickedCard) {
+                working.banishedZone.push(kickedCard);
               }
+              pendingRemoveIds.push(kickedId);
 
               setAnimFx((prev) => ({
                 ...prev,
@@ -438,9 +473,27 @@ export function useAnimationPlayer({
                 banishingCardIds: [],
                 cardVfx: {},
                 screenShake: false,
+                hiddenCardIds: [...pendingRemoveIds],
               }));
               setDisplayState(cloneState(working));
-              await wait(360);
+              await wait(140);
+              if (isCancelled()) return;
+
+              // Pha 3: Dồn mảng queue 1 lần duy nhất -> #3, #4 trượt mượt cùng lúc lên #1, #2
+              const removeSet = new Set(pendingRemoveIds);
+              working.queue = working.queue.filter(
+                (c) => !removeSet.has(c.id),
+              );
+              pendingRemoveIds.length = 0;
+
+              setAnimFx((prev) => ({
+                ...prev,
+                hiddenCardIds: [],
+                screenShake: false,
+                bannerText: "Hàng chờ tiến lên!",
+              }));
+              setDisplayState(cloneState(working));
+              await wait(380);
               break;
             }
 

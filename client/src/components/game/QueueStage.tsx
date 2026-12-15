@@ -298,7 +298,11 @@ export function QueueStage({
   const jumpingSet = new Set(animFx.jumpingCardIds);
   const banishingSet = new Set(animFx.banishingCardIds);
   const enteringGateSet = new Set(animFx.enteringGateCardIds);
+  const hiddenSet = new Set(animFx.hiddenCardIds ?? []);
   const activeNpcSet = new Set(animFx.activeNpcIds);
+  const visibleQueueCount = state.queue.filter(
+    (c) => !hiddenSet.has(c.id),
+  ).length;
 
   const gateGlowing = animFx.enteringGateCardIds.length > 0;
   const enforcerActive = activeNpcSet.has("npc_enforcer");
@@ -429,11 +433,9 @@ export function QueueStage({
                 color: targetSelectionActive ? "#22d3ee" : theme.palette.accent,
               }}
             >
-              {isAnimating
-                ? "Đang diễn hoạt chuỗi sự kiện..."
-                : targetSelectionActive
-                  ? "Bấm vào 1 linh thú đang phát sáng để chọn mục tiêu"
-                  : `${theme.zones.queue} (${state.queue.length}/5)`}
+              {targetSelectionActive
+                ? "Bấm vào 1 linh thú đang phát sáng để chọn mục tiêu"
+                : `${theme.zones.queue} (${visibleQueueCount}/5)`}
             </span>
             <span className="text-emerald-300">#1–#2 Vào Cổng →</span>
           </div>
@@ -452,7 +454,9 @@ export function QueueStage({
             <LayoutGroup id={`queue-stage-${state.gameId}`}>
               <div className="relative z-10 grid w-full grid-cols-5 items-end gap-1 px-0.5 pb-2 sm:gap-2 sm:px-2 sm:pb-3">
                 {VISUAL_SLOTS.map(({ queueIndex, label, isDanger, isGate }) => {
-                  const card = state.queue[queueIndex];
+                  const rawCard = state.queue[queueIndex];
+                  const card =
+                    rawCard && !hiddenSet.has(rawCard.id) ? rawCard : undefined;
                   return (
                     <div
                       key={queueIndex}
