@@ -9,6 +9,80 @@ export function isBlocker(card: CardInstance): boolean {
   return card.roleId === "07_blocker";
 }
 
+/**
+ * Trả về danh sách các ActionPayload hợp lệ khi chuẩn bị đánh `card` vào `state.queue`.
+ * - Mảng rỗng [] nghĩa là không cần (hoặc không có) mục tiêu để chọn -> đánh với `action: undefined`.
+ * - Dùng chung cho UI (Epic 3) và script giả lập kiểm thử.
+ */
+export function getValidActionsForCard(
+  state: GameState,
+  card: CardInstance,
+): ActionPayload[] {
+  const queueLen = state.queue.length;
+
+  switch (card.roleId) {
+    case "03_jumper": {
+      if (queueLen === 0) return [];
+      const actions: ActionPayload[] = [{ kind: "jump", steps: 1 }];
+      if (queueLen >= 2) {
+        actions.push({ kind: "jump", steps: 2 });
+      }
+      return actions;
+    }
+
+    case "02_banisher": {
+      if (queueLen === 0) return [];
+      return state.queue.map((target) => ({
+        kind: "banish_target",
+        targetCardId: target.id,
+      }));
+    }
+
+    case "05_mimic": {
+      const mimicTargets = state.queue.filter((c) => c.roleId !== "05_mimic");
+      if (mimicTargets.length === 0) return [];
+
+      const actions: ActionPayload[] = [];
+      for (const target of mimicTargets) {
+        if (target.roleId === "03_jumper") {
+          actions.push({
+            kind: "mimic",
+            targetCardId: target.id,
+            subAction: { kind: "jump", steps: 1 },
+          });
+          if (queueLen >= 2) {
+            actions.push({
+              kind: "mimic",
+              targetCardId: target.id,
+              subAction: { kind: "jump", steps: 2 },
+            });
+          }
+        } else if (target.roleId === "02_banisher") {
+          for (const banishTarget of state.queue) {
+            actions.push({
+              kind: "mimic",
+              targetCardId: target.id,
+              subAction: {
+                kind: "banish_target",
+                targetCardId: banishTarget.id,
+              },
+            });
+          }
+        } else {
+          actions.push({
+            kind: "mimic",
+            targetCardId: target.id,
+          });
+        }
+      }
+      return actions;
+    }
+
+    default:
+      return [];
+  }
+}
+
 function getEffectiveRank(
   card: CardInstance,
   actorCardId?: string,
@@ -241,7 +315,7 @@ function resolveSorter(
 /**
  * 08_stepper (Mùi / Dê):
  * Nhảy vượt qua đúng 1 con đứng ngay trước mặt nếu con đó yếu hơn `effectiveRank`.
- * Lưu ý: KHÔNG bị 07_blocker (Ngọ) chặn (rank 7 < 8 vẫn vượt bình thường).
+ * KHÔNG bị 07_blocker (Ngọ) chặn.
  */
 function resolveStepper(
   state: GameState,
@@ -295,6 +369,72 @@ function resolveReverser(
 }
 
 /**
+ * 05_mimic (Mão / Mèo):
+ * Chọn 1 con khác trong hàng (không phải 05_mimic) để mượn chiêu ngay trong lượt này.
+ * Nếu mượn chiêu recurring (Sửu/Dần/Mùi), thực hiện ngay theo sức mạnh con bị mượn,
+ * sau đó trở về rank 5 và không lặp lại ở các lượt sau.
+ */
+function resolveMimic(
+  state: GameState,
+  actorCard: CardInstance,
+  action: ActionPayload | undefined,
+  events: GameEvent[],
+): void {
+  const validTargets = state.queue.filter(
+    (c) => c.id !== actorCard.id && c.roleId !== "05_mimic",
+  );
+
+  // Không có mục tiêu hợp lệ (hàng trống hoặc chỉ có 05_mimic khác) -> đánh bình thường
+  if (validTargets.length === 0) {
+    return;
+  }
+
+  if (!action || action.kind !== "mimic") {
+    throw new Error(
+      `05_mimic requires an action with kind "mimic" when valid targets exist`,
+    );
+  }
+
+  const targetCard = state.queue.find((c) => c.id === action.targetCardId);
+  if (!targetCard) {
+    throw new Error(
+      `05_mimic target "${action.targetCardId}" not found in queue`,
+    );
+  }
+
+  if (targetCard.id === actorCard.id) {
+    throw new Error(`05_mimic cannot mimic itself`);
+  }
+
+  if (targetCard.roleId === "05_mimic") {
+    throw new Error(`05_mimic cannot mimic another 05_mimic`);
+  }
+
+  const copiedRoleId = targetCard.roleId;
+
+  events.push({
+    type: "MIMIC_TRANSFORM",
+    mimicCardId: actorCard.id,
+    targetCardId: targetCard.id,
+    copiedRoleId,
+  });
+
+  // Nếu mượn chiêu recurring (Sửu/Dần/Mùi) -> kích hoạt ngay trong lượt này theo sức mạnh con bị mượn
+  if (ANIMAL_ROLE_SPECS[copiedRoleId].isRecurring) {
+    executeRecurringRoleAbility(state, actorCard, copiedRoleId, events);
+    return;
+  }
+
+  executeImmediateRoleAbility(
+    state,
+    actorCard,
+    copiedRoleId,
+    action.subAction,
+    events,
+  );
+}
+
+/**
  * 04_swarm (Thân / Khỉ):
  * Nếu có >= 2 con 04_swarm -> đuổi hết 12_apex & 11_charger,
  * rồi các con 04_swarm kéo lên đầu hàng (con mới đánh đứng đầu nhất).
@@ -322,6 +462,100 @@ function resolveSwarm(
   otherSwarmIds.forEach((swarmId, idx) => {
     moveCardInQueue(state, swarmId, idx + 1, "swarm", events);
   });
+}
+
+/**
+ * 03_jumper (Tuất / Chó):
+ * Nhảy vượt qua 1 hoặc 2 con phía trước bất kể sức mạnh (không bị 07_blocker chặn).
+ */
+function resolveJumper(
+  state: GameState,
+  actorCard: CardInstance,
+  action: ActionPayload | undefined,
+  events: GameEvent[],
+): void {
+  const fromIndex = state.queue.findIndex((c) => c.id === actorCard.id);
+
+  // Không có con nào phía trước -> đánh bình thường không cần chọn
+  if (fromIndex <= 0) {
+    return;
+  }
+
+  if (!action || action.kind !== "jump") {
+    throw new Error(
+      `03_jumper requires an action with kind "jump" when animals are in front`,
+    );
+  }
+
+  if (action.steps !== 1 && action.steps !== 2) {
+    throw new Error(
+      `03_jumper steps must be 1 or 2 (received ${action.steps})`,
+    );
+  }
+
+  if (action.steps > fromIndex) {
+    throw new Error(
+      `03_jumper cannot jump ${action.steps} steps when only ${fromIndex} animal(s) are in front`,
+    );
+  }
+
+  const toIndex = fromIndex - action.steps;
+  const skippedCardIds = state.queue.slice(toIndex, fromIndex).map((c) => c.id);
+
+  const [card] = state.queue.splice(fromIndex, 1);
+  state.queue.splice(toIndex, 0, card);
+
+  events.push({
+    type: "SKIP_OVER",
+    cardId: actorCard.id,
+    fromIndex,
+    toIndex,
+    skippedCardIds,
+    style: "jump",
+  });
+}
+
+/**
+ * 02_banisher (Dậu / Gà):
+ * Chọn 1 con bất kỳ khác đang có trong hàng để đuổi ra ngoài.
+ */
+function resolveBanisher(
+  state: GameState,
+  actorCard: CardInstance,
+  action: ActionPayload | undefined,
+  events: GameEvent[],
+): void {
+  const validTargets = state.queue.filter((c) => c.id !== actorCard.id);
+
+  // Hàng trống (chỉ có 1 mình nó) -> đánh bình thường
+  if (validTargets.length === 0) {
+    return;
+  }
+
+  if (!action || action.kind !== "banish_target") {
+    throw new Error(
+      `02_banisher requires an action with kind "banish_target" when targets exist`,
+    );
+  }
+
+  if (action.targetCardId === actorCard.id) {
+    throw new Error(`02_banisher cannot banish itself`);
+  }
+
+  const targetExists = validTargets.some((c) => c.id === action.targetCardId);
+  if (!targetExists) {
+    throw new Error(
+      `02_banisher target "${action.targetCardId}" not found in queue`,
+    );
+  }
+
+  banishCardsFromQueue(
+    state,
+    actorCard.id,
+    [action.targetCardId],
+    "crow",
+    events,
+  );
 }
 
 /**
@@ -357,7 +591,6 @@ function resolveDisruptor(
 
 /**
  * Thực thi 1 trong 3 năng lực lặp lại theo `effectiveRoleId`.
- * Export để Ticket 1.5 (05_mimic) có thể gọi trực tiếp.
  */
 export function executeRecurringRoleAbility(
   state: GameState,
@@ -384,13 +617,12 @@ export function executeRecurringRoleAbility(
 
 /**
  * Thực thi năng lực tức thời theo vai trò `effectiveRoleId`.
- * Tách riêng hàm này để Ticket 1.5 (05_mimic) có thể gọi lại trực tiếp.
  */
 export function executeImmediateRoleAbility(
   state: GameState,
   actorCard: CardInstance,
   effectiveRoleId: AnimalRoleId,
-  _action: ActionPayload | undefined,
+  action: ActionPayload | undefined,
   events: GameEvent[],
 ): void {
   switch (effectiveRoleId) {
@@ -398,27 +630,47 @@ export function executeImmediateRoleAbility(
       resolveApex(state, actorCard, events);
       break;
     case "11_charger":
+      resolveCharger(
+        state,
+        actorCard,
+        ANIMAL_ROLE_SPECS[effectiveRoleId].rank,
+        events,
+      );
+      break;
     case "10_predator":
-      executeRecurringRoleAbility(state, actorCard, effectiveRoleId, events);
+      resolvePredator(
+        state,
+        actorCard,
+        ANIMAL_ROLE_SPECS[effectiveRoleId].rank,
+        events,
+      );
       break;
     case "09_sorter":
       resolveSorter(state, actorCard, effectiveRoleId, events);
       break;
+    case "08_stepper":
+      // Luật gốc: Mùi KHÔNG kích hoạt ở lượt tự đánh xuống
+      break;
+    case "07_blocker":
+      // Nội tại đứng chặn 11_charger & 10_predator
+      break;
     case "06_reverser":
       resolveReverser(state, actorCard, events);
+      break;
+    case "05_mimic":
+      resolveMimic(state, actorCard, action, events);
       break;
     case "04_swarm":
       resolveSwarm(state, actorCard, events);
       break;
+    case "03_jumper":
+      resolveJumper(state, actorCard, action, events);
+      break;
+    case "02_banisher":
+      resolveBanisher(state, actorCard, action, events);
+      break;
     case "01_disruptor":
       resolveDisruptor(state, actorCard, events);
-      break;
-    case "07_blocker":
-    case "08_stepper":
-      // 07_blocker là nội tại; 08_stepper không kích hoạt ở lượt vừa đánh xuống
-      break;
-    default:
-      // Các vai trò còn lại sẽ được bổ sung ở Ticket 1.5
       break;
   }
 }
@@ -443,7 +695,8 @@ export function resolveImmediateAbility(
 
 /**
  * Pha 2: Quét từ đầu hàng -> cuối hàng để kích hoạt năng lực lặp lại (Recurring).
- * Mỗi lá kích hoạt tối đa 1 lần mỗi lượt và bỏ qua lá vừa đánh ở lượt hiện tại.
+ * - Bỏ qua lá bài vừa mới đánh trong chính lượt này (`playedOnTurn === turnNumber`).
+ * - Mỗi lá chỉ kích hoạt tối đa 1 lần trong Pha 2 (`processedIds`).
  */
 export function resolveRecurringAbilities(
   state: GameState,
@@ -456,10 +709,10 @@ export function resolveRecurringAbilities(
       if (processedIds.has(card.id)) {
         return false;
       }
-      if (!ANIMAL_ROLE_SPECS[card.roleId].isRecurring) {
+      if (card.playedOnTurn === state.turnNumber) {
         return false;
       }
-      return card.playedOnTurn !== state.turnNumber;
+      return ANIMAL_ROLE_SPECS[card.roleId].isRecurring;
     });
 
     if (!nextCard) {
@@ -470,4 +723,3 @@ export function resolveRecurringAbilities(
     executeRecurringRoleAbility(state, nextCard, nextCard.roleId, events);
   }
 }
-

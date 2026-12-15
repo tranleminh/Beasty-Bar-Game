@@ -5,6 +5,7 @@ import {
   determineWinner,
   playTurn,
   type CardInstance,
+  getValidActionsForCard,
 } from "../index";
 
 // RNG cố định để thứ tự bài luôn giống nhau khi chạy test
@@ -84,7 +85,7 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
     const makeCard = (
       ownerId: "p1" | "p2",
       roleId: CardInstance["roleId"],
-      playedOnTurn: number | null = 1
+      playedOnTurn: number | null = 1,
     ): CardInstance => ({
       id: `${ownerId}_${roleId}`,
       ownerId,
@@ -145,7 +146,12 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
     while (state.status === "playing") {
       const pid = state.currentTurn;
       const card = state.players[pid].hand[0];
-      const res = playTurn(state, { playerId: pid, cardId: card.id });
+      const validActions = getValidActionsForCard(state, card);
+      const res = playTurn(state, {
+        playerId: pid,
+        cardId: card.id,
+        action: validActions[0],
+      });
       state = res.nextState;
       finalEvents = res.events;
       turnCount += 1;
@@ -161,7 +167,7 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
 
     // Định luật bảo toàn: tổng số lá ở 3 khu vực luôn đúng 24 lá, hàng chờ < 5
     expect(
-      state.gateZone.length + state.banishedZone.length + state.queue.length
+      state.gateZone.length + state.banishedZone.length + state.queue.length,
     ).toBe(24);
     expect(state.queue.length).toBeLessThan(5);
     expect(state.winner).not.toBeNull();
@@ -170,8 +176,7 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
     expect(finalEvents.some((e) => e.type === "DRAW_CARD")).toBe(false);
 
     expect(() =>
-      playTurn(state, { playerId: "p1", cardId: "p1_12_apex" })
+      playTurn(state, { playerId: "p1", cardId: "p1_12_apex" }),
     ).toThrow(/finished/);
   });
 });
-
