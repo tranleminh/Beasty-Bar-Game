@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type PointerEvent } from "react";
 import { LayoutGroup, motion } from "framer-motion";
 import {
   ANIMAL_ROLE_SPECS,
@@ -38,7 +38,8 @@ const VISUAL_SLOTS = [
   { queueIndex: 0, label: "#1 Vào", isDanger: false, isGate: true },
 ] as const;
 
-const LONG_PRESS_MS = 400;
+const LONG_PRESS_MS = 360;
+const MOVE_CANCEL_PX = 12;
 
 function QueueSlotCard({
   card,
@@ -78,6 +79,7 @@ function QueueSlotCard({
   const { theme } = useTheme();
   const holdTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
+  const startPosRef = useRef<{ x: number; y: number } | null>(null);
 
   if (!theme) return null;
 
@@ -146,14 +148,26 @@ function QueueSlotCard({
             handleClick();
           }
         }}
-        onPointerDown={() => {
+        onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
           if (isAnimating) return;
           longPressedRef.current = false;
+          startPosRef.current = { x: e.clientX, y: e.clientY };
           clearHold();
           holdTimerRef.current = window.setTimeout(() => {
             longPressedRef.current = true;
+            if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+              navigator.vibrate?.(15);
+            }
             onInspect(card.roleId);
           }, LONG_PRESS_MS);
+        }}
+        onPointerMove={(e: PointerEvent<HTMLDivElement>) => {
+          if (!startPosRef.current || holdTimerRef.current === null) return;
+          const dx = Math.abs(e.clientX - startPosRef.current.x);
+          const dy = Math.abs(e.clientY - startPosRef.current.y);
+          if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) {
+            clearHold();
+          }
         }}
         onPointerUp={clearHold}
         onPointerLeave={() => {
@@ -163,7 +177,7 @@ function QueueSlotCard({
         onPointerCancel={clearHold}
         onMouseEnter={() => onHoverRole(card.roleId)}
         onContextMenu={(e) => e.preventDefault()}
-        className={`relative flex flex-col items-center select-none ${
+        className={`touch-card relative flex flex-col items-center select-none ${
           targetSelectionActive && !isValidTarget
             ? "cursor-not-allowed opacity-35 grayscale"
             : isAnimating

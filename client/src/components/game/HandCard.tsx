@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type PointerEvent } from "react";
 import {
   ANIMAL_ROLE_SPECS,
   type AnimalRoleId,
@@ -17,7 +17,8 @@ interface HandCardProps {
   onHoverRole?: (roleId: AnimalRoleId | null) => void;
 }
 
-const LONG_PRESS_MS = 400;
+const LONG_PRESS_MS = 360;
+const MOVE_CANCEL_PX = 12;
 
 export function HandCard({
   card,
@@ -31,6 +32,7 @@ export function HandCard({
   const { theme } = useTheme();
   const holdTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
+  const startPosRef = useRef<{ x: number; y: number } | null>(null);
 
   if (!theme) return null;
 
@@ -46,13 +48,27 @@ export function HandCard({
     }
   };
 
-  const handlePointerDown = () => {
+  const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     longPressedRef.current = false;
+    startPosRef.current = { x: e.clientX, y: e.clientY };
     clearHold();
     holdTimerRef.current = window.setTimeout(() => {
       longPressedRef.current = true;
+      // Rung phản hồi nhẹ trên Android hỗ trợ Vibration API
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        navigator.vibrate?.(15);
+      }
       onInspect(card.roleId);
     }, LONG_PRESS_MS);
+  };
+
+  const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!startPosRef.current || holdTimerRef.current === null) return;
+    const dx = Math.abs(e.clientX - startPosRef.current.x);
+    const dy = Math.abs(e.clientY - startPosRef.current.y);
+    if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) {
+      clearHold();
+    }
   };
 
   const handleClick = () => {
@@ -77,6 +93,7 @@ export function HandCard({
         }
       }}
       onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
       onPointerUp={clearHold}
       onPointerLeave={() => {
         clearHold();
@@ -89,7 +106,7 @@ export function HandCard({
         backgroundColor: theme.palette.panelBg,
         borderColor: selected ? "#fef08a" : ownerColor,
       }}
-      className={`relative flex h-full cursor-pointer flex-col items-center justify-between border-2 p-1 text-center shadow-[3px_3px_0_0_#000] select-none transition-transform sm:p-2 ${
+      className={`touch-card relative flex h-full cursor-pointer flex-col items-center justify-between border-2 p-1 text-center shadow-[3px_3px_0_0_#000] select-none transition-transform sm:p-2 ${
         selected
           ? "-translate-y-2 ring-2 ring-amber-300"
           : "hover:-translate-y-1"

@@ -1,5 +1,60 @@
 @import "tailwindcss";
 
+/* ============================================================================
+   TICKET 5.1: TỐI ƯU CẢM ỨNG MOBILE (iOS Safari & Android Chrome)
+   ============================================================================ */
+html,
+body,
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  touch-action: manipulation; /* Chặn double-tap zoom khi bấm nhanh liên tiếp */
+  overscroll-behavior-y: none; /* Chặn kéo giãn trang kiểu pull-to-refresh ngoài ý muốn */
+  -webkit-tap-highlight-color: transparent; /* Bỏ khung chớp xanh/xám mặc định khi chạm */
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Áp dụng cho mọi nút bấm & vùng tương tác nhanh */
+button,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Chống bôi đen chữ & chặn menu ngữ cảnh gốc ("Lưu ảnh / Sao chép") khi chạm giữ thẻ bài trên iOS */
+.touch-card {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+.touch-card img {
+  pointer-events: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+/* Hỗ trợ khung khóa cứng toàn màn hình theo chuẩn 100dvh có fallback */
+.app-screen-locked {
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Đệm vùng an toàn tránh tai thỏ / thanh Home Bar iPhone */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
 @layer base {
   body {
     font-family: "VT323", monospace;

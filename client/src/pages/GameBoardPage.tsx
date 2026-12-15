@@ -801,7 +801,7 @@ export function GameBoardPage({
         backgroundColor: theme.palette.boardBg,
         color: theme.palette.textPrimary,
       }}
-      className="flex h-dvh w-full flex-col overflow-hidden select-none"
+      className="app-screen-locked safe-top fixed inset-0 flex flex-col select-none"
     >
       {/* KHU VỰC 1: Thanh trên */}
       <TopBar
@@ -975,7 +975,7 @@ export function GameBoardPage({
           backgroundColor: theme.palette.panelBg,
           borderColor: theme.palette.boardBorder,
         }}
-        className="shrink-0 border-t-2 px-2 pt-1.5 pb-2 shadow-[0_-3px_0_0_#000] sm:px-4 sm:pt-2 sm:pb-3"
+        className="safe-bottom shrink-0 border-t-2 px-2 pt-1.5 shadow-[0_-3px_0_0_#000] sm:px-4 sm:pt-2 sm:pb-3"
       >
         <div className="mx-auto max-w-3xl">
           {/* Thanh điều khiển cố định chiều cao h-11 / sm:h-12 */}

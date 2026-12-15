@@ -17,6 +17,7 @@ import { useTheme } from "../theme/ThemeContext";
 import { useThemeAsset } from "../theme/useThemeAsset";
 import { useSound } from "../audio/SoundContext";
 import { NpcSprite } from "../components/AnimalSprite";
+import { ServerWakeupBanner } from "../components/game/ServerWakeupBanner";
 import { GameBoardPage, type OnlineTurnPacket } from "./GameBoardPage";
 import {
   buildInviteUrl,
@@ -70,6 +71,11 @@ export function OnlineLobbyPage({
   });
 
   const [connected, setConnected] = useState(false);
+  const [forceTestWake] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return new URLSearchParams(window.location.search).get("testWake") === "1";
+  });
+  const [connectWaitSec, setConnectWaitSec] = useState(0);
   const [isReconnecting, setIsReconnecting] = useState<boolean>(() =>
     Boolean(loadOnlineSession()),
   );
@@ -244,6 +250,45 @@ export function OnlineLobbyPage({
     };
   }, []);
 
+  // Chủ động ping /health để đánh thức server Render free tier và đếm giây hiển thị thông báo
+  useEffect(() => {
+    if (connected && !forceTestWake) {
+      setConnectWaitSec(0);
+      return;
+    }
+
+    const controller = new AbortController();
+    const wakeServer = () => {
+      fetch(`${SERVER_URL}/health`, {
+        method: "GET",
+        mode: "cors",
+        cache: "no-store",
+        signal: controller.signal,
+      }).catch(() => {
+        // Server vẫn đang khởi động, socket.io sẽ tiếp tục tự retry
+      });
+    };
+
+    wakeServer();
+    const secTimer = window.setInterval(() => {
+      setConnectWaitSec((s) => s + 1);
+    }, 1000);
+
+    return () => {
+      controller.abort();
+      window.clearInterval(secTimer);
+    };
+  }, [connected, forceTestWake]);
+
+  const handleRetryConnect = () => {
+    fetch(`${SERVER_URL}/health`, { method: "GET", cache: "no-store" }).catch(
+      () => {},
+    );
+    if (socketRef.current && !socketRef.current.connected) {
+      socketRef.current.connect();
+    }
+  };
+
   const validateNickname = (): string | null => {
     const clean = playerName.trim();
     if (!clean) {
@@ -379,7 +424,7 @@ export function OnlineLobbyPage({
   return (
     <main
       style={{ backgroundColor: bg, color: textPrimary }}
-      className="flex min-h-dvh flex-col items-center justify-center p-3 sm:p-5"
+      className="safe-top safe-bottom flex min-h-dvh flex-col items-center justify-center p-3 sm:p-5"
     >
       <div
         style={{ backgroundColor: panelBg, borderColor: border }}
@@ -468,6 +513,15 @@ export function OnlineLobbyPage({
           <div className="mt-4 border-2 border-rose-400 bg-rose-950/85 px-3 py-2 text-base text-rose-200 sm:text-lg">
             <strong>[{error.code}]</strong> {error.message}
           </div>
+        )}
+
+        {!room && (forceTestWake || (!connected && connectWaitSec >= 2)) && (
+          <ServerWakeupBanner
+            elapsedSec={connectWaitSec}
+            isColdStart={forceTestWake || connectWaitSec >= 3}
+            onRetry={handleRetryConnect}
+            onPlayLocal={onOpenLocal}
+          />
         )}
 
         {/* ============================================================
