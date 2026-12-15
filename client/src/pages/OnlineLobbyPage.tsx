@@ -13,30 +13,85 @@ import type {
   TurnResolvedPayload,
 } from "@game/shared";
 import { useTheme } from "../theme/ThemeContext";
+import { useThemeAsset } from "../theme/useThemeAsset";
+import { useSound } from "../audio/SoundContext";
+import { NpcSprite } from "../components/AnimalSprite";
 import { GameBoardPage, type OnlineTurnPacket } from "./GameBoardPage";
+import {
+  buildInviteUrl,
+  clearRoomParamFromUrl,
+  copyTextToClipboard,
+  extractRoomCode,
+  getRoomCodeFromUrl,
+} from "../utils/invite";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
+const PLAYER_NAME_STORAGE_KEY = "zodiac_player_name";
 
-export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
-  const { theme } = useTheme();
+interface OnlineLobbyPageProps {
+  onOpenLocal: () => void;
+  onOpenGallery: () => void;
+}
+
+export function OnlineLobbyPage({
+  onOpenLocal,
+  onOpenGallery,
+}: OnlineLobbyPageProps) {
+  const { theme, themeId, setThemeId } = useTheme();
+  const { muted, toggleMute } = useSound();
+  const gateUrl = useThemeAsset(theme?.boardAssets?.gate);
+
   const socketRef = useRef<Socket | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const codeInputRef = useRef<HTMLInputElement | null>(null);
+  const turnSeqRef = useRef(0);
+
+  // Đọc mã phòng ngay từ URL (?room=TET8) khi vừa mở trang
+  const [inviteCode, setInviteCode] = useState<string>(() =>
+    getRoomCodeFromUrl(),
+  );
+  const [joinCode, setJoinCode] = useState<string>(() => getRoomCodeFromUrl());
+  const [showJoinInput, setShowJoinInput] = useState<boolean>(() =>
+    Boolean(getRoomCodeFromUrl()),
+  );
+
+  const [playerName, setPlayerName] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(PLAYER_NAME_STORAGE_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
 
   const [connected, setConnected] = useState(false);
-  const [playerName, setPlayerName] = useState(() => {
-    const suffix = Math.floor(10 + Math.random() * 89);
-    return `Khách ${suffix}`;
-  });
-  const [joinCode, setJoinCode] = useState("");
   const [myPlayerId, setMyPlayerId] = useState<PlayerId | null>(null);
   const [room, setRoom] = useState<RoomPublicState | null>(null);
-  const [error, setError] = useState<RoomErrorPayload | null>(null);
-  const [statusLog, setStatusLog] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [sanitizedState, setSanitizedState] =
     useState<SanitizedGameState | null>(null);
   const [lastTurn, setLastTurn] = useState<OnlineTurnPacket | null>(null);
-  const turnSeqRef = useRef(0);
+  const [error, setError] = useState<RoomErrorPayload | null>(null);
+  const [copiedType, setCopiedType] = useState<"link" | "code" | null>(null);
+  const [practicingWhileWaiting, setPracticingWhileWaiting] = useState(false);
 
+  // Tự focus vào ô biệt danh khi người dùng mở link mời (nhất là tab ẩn danh chưa có tên)
+  useEffect(() => {
+    if (inviteCode && !playerName) {
+      nameInputRef.current?.focus();
+    }
+  }, [inviteCode, playerName]);
+
+  // Lưu biệt danh để lần sau vào không phải gõ lại
+  useEffect(() => {
+    try {
+      if (playerName.trim()) {
+        window.localStorage.setItem(PLAYER_NAME_STORAGE_KEY, playerName.trim());
+      }
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn localStorage
+    }
+  }, [playerName]);
+
+  // Kết nối Socket.io
   useEffect(() => {
     const socket = io(SERVER_URL, {
       transports: ["websocket", "polling"],
@@ -59,9 +114,8 @@ export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
       setError(null);
       setMyPlayerId(payload.playerId);
       setRoom(payload.room);
-      setStatusLog(
-        `Đã vào phòng ${payload.roomCode} với vai trò ${payload.playerId.toUpperCase()}.`,
-      );
+      setInviteCode("");
+      clearRoomParamFromUrl();
     });
 
     socket.on("room_updated", (payload: RoomUpdatedPayload) => {
@@ -71,6 +125,7 @@ export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
     socket.on("game_started", (payload: GameStartedPayload) => {
       setError(null);
       setRoom(payload.room);
+      setPracticingWhileWaiting(false);
       turnSeqRef.current = 0;
       setLastTurn(null);
       setSanitizedState(payload.sanitizedState);
@@ -87,11 +142,8 @@ export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
       });
     });
 
-    socket.on("rematch_updated", (payload: RematchUpdatedPayload) => {
-      const count = Number(payload.votes.p1) + Number(payload.votes.p2);
-      if (count === 1) {
-        setStatusLog("Đã có 1/2 người bấm Đấu lại — đang chờ người còn lại...");
-      }
+    socket.on("rematch_updated", (_payload: RematchUpdatedPayload) => {
+      // room_updated đi kèm ngay sau đó đã cập nhật wantsRematch cho từng ghế
     });
 
     socket.on("room_error", (err: RoomErrorPayload) => {
@@ -103,36 +155,56 @@ export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
     };
   }, []);
 
+  const validateNickname = (): string | null => {
+    const clean = playerName.trim();
+    if (!clean) {
+      setError({
+        code: "INVALID_NAME",
+        message: "Vui lòng nhập biệt danh của bạn trước.",
+      });
+      nameInputRef.current?.focus();
+      return null;
+    }
+    return clean;
+  };
+
   const handleCreateRoom = () => {
     if (!socketRef.current || !connected) return;
+    const cleanName = validateNickname();
+    if (!cleanName) return;
+
     setError(null);
-    socketRef.current.emit("create_room", { playerName });
+    socketRef.current.emit("create_room", { playerName: cleanName });
   };
 
   const handleJoinRoom = () => {
     if (!socketRef.current || !connected) return;
+    const cleanName = validateNickname();
+    if (!cleanName) return;
+
+    const cleanCode = extractRoomCode(joinCode);
+    if (cleanCode.length !== 4) {
+      setError({
+        code: "INVALID_CODE",
+        message: "Mã phòng phải gồm đúng 4 ký tự (VD: TET8).",
+      });
+      codeInputRef.current?.focus();
+      return;
+    }
+
     setError(null);
     socketRef.current.emit("join_room", {
-      roomCode: joinCode,
-      playerName,
+      roomCode: cleanCode,
+      playerName: cleanName,
     });
   };
 
-  const handleRematch = () => {
-    if (!socketRef.current || !connected || !room) return;
+  const handleDismissInvite = () => {
+    setInviteCode("");
+    setJoinCode("");
+    setShowJoinInput(false);
     setError(null);
-    socketRef.current.emit("rematch", { roomCode: room.roomCode });
-  };
-
-  const handleLeaveRoom = () => {
-    if (!socketRef.current || !room) return;
-    socketRef.current.emit("leave_room", { roomCode: room.roomCode });
-    setRoom(null);
-    setMyPlayerId(null);
-    setSanitizedState(null);
-    setLastTurn(null);
-    setError(null);
-    setStatusLog("Đã rời phòng.");
+    clearRoomParamFromUrl();
   };
 
   const handlePlayCard = (cardId: string, action?: ActionPayload) => {
@@ -144,28 +216,39 @@ export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
     });
   };
 
-  const handleCopyCode = async () => {
+  const handleRematch = () => {
+    if (!socketRef.current || !connected || !room) return;
+    setError(null);
+    socketRef.current.emit("rematch", { roomCode: room.roomCode });
+  };
+
+  const handleLeaveRoom = () => {
+    if (socketRef.current && room) {
+      socketRef.current.emit("leave_room", { roomCode: room.roomCode });
+    }
+    setRoom(null);
+    setMyPlayerId(null);
+    setSanitizedState(null);
+    setLastTurn(null);
+    setPracticingWhileWaiting(false);
+    setError(null);
+    setCopiedType(null);
+  };
+
+  const handleCopy = async (type: "link" | "code") => {
     if (!room) return;
-    try {
-      await navigator.clipboard.writeText(room.roomCode);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Trình duyệt không cấp quyền clipboard
+    const text =
+      type === "link" ? buildInviteUrl(room.roomCode) : room.roomCode;
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedType(type);
+      window.setTimeout(() => {
+        setCopiedType((prev) => (prev === type ? null : prev));
+      }, 2000);
     }
   };
 
-  const bg = theme?.palette.boardBg ?? "#450a0a";
-  const panelBg = theme?.palette.panelBg ?? "#290707";
-  const border = theme?.palette.boardBorder ?? "#fbbf24";
-  const accent = theme?.palette.accent ?? "#f59e0b";
-  const textPrimary = theme?.palette.textPrimary ?? "#fef3c7";
-
-  const myPlayer = room && myPlayerId ? room.players[myPlayerId] : null;
-  const rematchVotes =
-    Number(Boolean(room?.players.p1?.wantsRematch)) +
-    Number(Boolean(room?.players.p2?.wantsRematch));
-
+  // 1. Đang trong trận Online -> mở thẳng bàn chơi đồng bộ Server
   if (room && myPlayerId && sanitizedState) {
     return (
       <GameBoardPage
@@ -187,146 +270,305 @@ export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
     );
   }
 
+  // 2. Chơi thử Local ngay trong lúc chờ đối thủ vào phòng (vẫn giữ socket kết nối; đối thủ vào là tự kéo sang trận)
+  if (room && room.status === "waiting" && practicingWhileWaiting) {
+    return <GameBoardPage onBack={() => setPracticingWhileWaiting(false)} />;
+  }
+
+  const bg = theme?.palette.boardBg ?? "#450a0a";
+  const panelBg = theme?.palette.panelBg ?? "#290707";
+  const border = theme?.palette.boardBorder ?? "#fbbf24";
+  const accent = theme?.palette.accent ?? "#f59e0b";
+  const textPrimary = theme?.palette.textPrimary ?? "#fef3c7";
+  const textMuted = theme?.palette.textMuted ?? "#fde68a";
+
+  const inviteUrl = room ? buildInviteUrl(room.roomCode) : "";
+
   return (
     <main
       style={{ backgroundColor: bg, color: textPrimary }}
-      className="flex min-h-dvh flex-col items-center justify-center p-4"
+      className="flex min-h-dvh flex-col items-center justify-center p-3 sm:p-5"
     >
       <div
         style={{ backgroundColor: panelBg, borderColor: border }}
-        className="w-full max-w-lg border-4 p-5 shadow-[6px_6px_0_0_#000]"
+        className="w-full max-w-lg border-4 p-4 shadow-[8px_8px_0_0_#000] sm:p-6"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-white/20 pb-3">
-          <div>
-            <h1 style={{ color: accent }} className="text-3xl leading-none">
-              Phòng Chơi Online (Ticket 4.1)
-            </h1>
-            <p className="mt-1 text-base opacity-80">
-              Server:{" "}
-              <span
-                className={connected ? "text-emerald-400" : "text-orange-300"}
-              >
-                {connected ? "Đã kết nối" : "Đang kết nối..."}
-              </span>{" "}
-              ({SERVER_URL})
-            </p>
+        {/* Thanh trạng thái Server + Mute + Theme */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-3 text-sm sm:text-base">
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`inline-block h-2.5 w-2.5 rounded-full ${
+                connected ? "bg-emerald-400" : "animate-pulse bg-orange-400"
+              }`}
+            />
+            <span
+              className={connected ? "text-emerald-300" : "text-orange-300"}
+            >
+              {connected ? "Máy chủ sẵn sàng" : "Đang kết nối máy chủ..."}
+            </span>
           </div>
-          {onBack && (
+
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={onBack}
-              className="cursor-pointer border-2 border-white/35 bg-black/40 px-3 py-1 text-lg hover:bg-white/10"
+              onClick={toggleMute}
+              title={muted ? "Bật âm thanh" : "Tắt âm thanh"}
+              className="cursor-pointer border border-white/30 bg-black/45 px-2 py-0.5 hover:bg-white/10"
             >
-              ← Quay lại
+              {muted ? "🔇" : "🔊"}
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() =>
+                setThemeId(
+                  themeId === "tet_zodiac" ? "placeholder" : "tet_zodiac",
+                )
+              }
+              className="cursor-pointer border border-white/30 bg-black/45 px-2 py-0.5 hover:bg-white/10"
+            >
+              {themeId === "tet_zodiac" ? "Tết" : "Temp"}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenGallery}
+              className="cursor-pointer border border-white/25 bg-black/45 px-2 py-0.5 opacity-80 hover:bg-white/10 hover:opacity-100"
+            >
+              Gallery
+            </button>
+          </div>
         </div>
 
-        {/* Thông báo lỗi rõ ràng (sai mã / phòng đủ 2 người / thiếu tên) */}
+        {/* Logo Cổng Nam Thiên Môn + Nam Tào / Bắc Đẩu */}
+        <div className="mt-4 flex flex-col items-center text-center">
+          <div className="flex items-end justify-center gap-2">
+            <NpcSprite roleId="npc_gate_left" size={48} />
+            {gateUrl ? (
+              <img
+                src={gateUrl}
+                alt={theme?.zones.gate ?? "Cổng Nam Thiên Môn"}
+                className="pixelated h-[72px] w-[108px] object-contain drop-shadow-[0_0_12px_rgba(251,191,36,0.45)]"
+              />
+            ) : (
+              <div className="flex h-[56px] items-center border-2 border-dashed border-amber-300/60 px-3 text-base text-amber-200">
+                {theme?.zones.gate ?? "Cổng Thiên Đình"}
+              </div>
+            )}
+            <NpcSprite roleId="npc_gate_right" size={48} />
+          </div>
+
+          <h1
+            style={{ color: accent }}
+            className="mt-2 text-3xl leading-none font-bold drop-shadow-[2px_2px_0_#000] sm:text-4xl"
+          >
+            {theme?.name ?? "12 Con Giáp — Đường Lên Thiên Đình"}
+          </h1>
+          <p
+            style={{ color: textMuted }}
+            className="mt-1 text-base opacity-85 sm:text-lg"
+          >
+            Đấu trí 2 người chơi · 12 linh thú tranh suất vào{" "}
+            {theme?.zones.gate ?? "Cổng Nam Thiên Môn"}
+          </p>
+        </div>
+
+        {/* Thông báo lỗi rõ ràng */}
         {error && (
-          <div className="mt-4 border-2 border-rose-400 bg-rose-950/85 p-3 text-lg text-rose-200">
+          <div className="mt-4 border-2 border-rose-400 bg-rose-950/85 px-3 py-2 text-base text-rose-200 sm:text-lg">
             <strong>[{error.code}]</strong> {error.message}
           </div>
         )}
 
-        {/* Nhật ký trạng thái */}
-        {statusLog && (
-          <div className="mt-3 border border-amber-400/50 bg-black/45 px-3 py-2 text-base text-amber-200">
-            {statusLog}
-          </div>
-        )}
-
-        {/* Chưa vào phòng: Form Tạo phòng & Nhập mã */}
+        {/* ============================================================
+            TRẠNG THÁI A: MÀN HÌNH CHÍNH (SẢNH CHỜ)
+           ============================================================ */}
         {!room ? (
-          <div className="mt-5 space-y-5">
+          <div className="mt-5 space-y-4">
+            {/* Biểu ngữ khi mở từ Link Mời (?room=XXXX) */}
+            {inviteCode && (
+              <div className="flex items-center justify-between gap-2 border-2 border-cyan-300 bg-cyan-950/75 px-3 py-2 text-base text-cyan-100 sm:text-lg">
+                <div>
+                  Bạn được mời vào phòng{" "}
+                  <strong className="tracking-widest text-amber-300">
+                    {inviteCode}
+                  </strong>
+                  <div className="text-sm opacity-85">
+                    Chỉ cần nhập biệt danh bên dưới và bấm Vào Phòng!
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDismissInvite}
+                  title="Bỏ lời mời này"
+                  className="shrink-0 cursor-pointer border border-cyan-300/60 bg-black/40 px-2 py-0.5 text-sm hover:bg-white/10"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            {/* Ô nhập biệt danh */}
             <div>
-              <label className="block text-lg text-amber-200">
-                Tên người chơi của bạn
+              <label
+                htmlFor="lobby-nickname"
+                className="block text-lg text-amber-200"
+              >
+                Biệt danh của bạn
               </label>
               <input
+                id="lobby-nickname"
+                ref={nameInputRef}
                 type="text"
                 maxLength={20}
                 value={playerName}
-                onChange={(e) => setPlayerName(e.target.value)}
-                placeholder="Nhập tên (VD: Minh)"
-                className="mt-1 w-full border-2 border-amber-400/70 bg-black/55 px-3 py-2 text-xl text-white outline-none focus:border-amber-300"
-              />
-            </div>
-
-            <button
-              type="button"
-              disabled={!connected}
-              onClick={handleCreateRoom}
-              style={{ backgroundColor: accent, color: "#000" }}
-              className="w-full cursor-pointer border-2 border-black py-2 text-2xl font-bold shadow-[4px_4px_0_0_#000] active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              + Tạo Phòng Mới
-            </button>
-
-            <div className="flex items-center gap-3 opacity-60">
-              <div className="h-px flex-1 bg-white/30" />
-              <span>HOẶC NHẬP MÃ PHÒNG</span>
-              <div className="h-px flex-1 bg-white/30" />
-            </div>
-
-            <div className="flex gap-2">
-              <input
-                type="text"
-                maxLength={4}
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleJoinRoom();
+                onChange={(e) => {
+                  setPlayerName(e.target.value);
+                  if (error?.code === "INVALID_NAME") setError(null);
                 }}
-                placeholder="VD: TET8"
-                className="w-36 border-2 border-cyan-400/70 bg-black/55 px-3 py-2 text-center text-2xl tracking-widest uppercase text-white outline-none focus:border-cyan-300"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    if (
+                      showJoinInput &&
+                      extractRoomCode(joinCode).length === 4
+                    ) {
+                      handleJoinRoom();
+                    } else if (!showJoinInput) {
+                      handleCreateRoom();
+                    }
+                  }
+                }}
+                placeholder="Nhập biệt danh (VD: Minh, Lan...)"
+                className="mt-1 w-full border-2 border-amber-400/75 bg-black/55 px-3 py-2 text-xl text-white outline-none focus:border-amber-300"
               />
+            </div>
+
+            {/* 2 nút chính: [Tạo Phòng Mới] và [Nhập Mã Phòng] */}
+            {!inviteCode && (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={!connected}
+                  onClick={handleCreateRoom}
+                  style={{ backgroundColor: accent, color: "#000" }}
+                  className="cursor-pointer border-2 border-black py-2.5 text-2xl font-bold shadow-[4px_4px_0_0_#000] transition-transform hover:brightness-110 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  + Tạo Phòng Mới
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowJoinInput((prev) => !prev);
+                    setError(null);
+                    window.setTimeout(() => codeInputRef.current?.focus(), 0);
+                  }}
+                  className={`cursor-pointer border-2 py-2.5 text-2xl font-bold shadow-[4px_4px_0_0_#000] transition-colors active:translate-y-0.5 ${
+                    showJoinInput
+                      ? "border-cyan-200 bg-cyan-600 text-white"
+                      : "border-cyan-300 bg-cyan-800/85 text-white hover:bg-cyan-700"
+                  }`}
+                >
+                  Nhập Mã Phòng
+                </button>
+              </div>
+            )}
+
+            {/* Khung nhập mã phòng (tự mở khi bấm [Nhập Mã Phòng] hoặc khi có ?room=XXXX trên URL) */}
+            {showJoinInput && (
+              <div className="border-2 border-cyan-400/70 bg-black/45 p-3">
+                <label
+                  htmlFor="lobby-room-code"
+                  className="block text-base text-cyan-200"
+                >
+                  Mã phòng (4 ký tự)
+                </label>
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    id="lobby-room-code"
+                    ref={codeInputRef}
+                    type="text"
+                    value={joinCode}
+                    onChange={(e) => {
+                      setJoinCode(extractRoomCode(e.target.value));
+                      if (
+                        error?.code === "INVALID_CODE" ||
+                        error?.code === "ROOM_NOT_FOUND"
+                      ) {
+                        setError(null);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleJoinRoom();
+                    }}
+                    placeholder="TET8"
+                    className="w-32 border-2 border-cyan-300/80 bg-black/60 px-2 py-2 text-center text-2xl font-bold tracking-[0.22em] uppercase text-white outline-none focus:border-amber-300"
+                  />
+                  <button
+                    type="button"
+                    disabled={!connected}
+                    onClick={handleJoinRoom}
+                    className="flex-1 cursor-pointer border-2 border-emerald-300 bg-emerald-600 py-2 text-2xl font-bold text-white shadow-[3px_3px_0_0_#000] hover:bg-emerald-500 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Vào Phòng
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Nút phụ: Chơi thử 1 mình / Local */}
+            <div className="border-t border-white/15 pt-3">
               <button
                 type="button"
-                disabled={!connected}
-                onClick={handleJoinRoom}
-                className="flex-1 cursor-pointer border-2 border-cyan-300 bg-cyan-700 py-2 text-2xl font-bold text-white shadow-[4px_4px_0_0_#000] hover:bg-cyan-600 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={onOpenLocal}
+                className="w-full cursor-pointer border-2 border-white/35 bg-black/45 py-2 text-xl text-amber-100 shadow-[3px_3px_0_0_#000] hover:bg-white/10 active:translate-y-0.5"
               >
-                Vào Phòng
+                Chơi thử 1 mình / Local (2 người chung máy)
               </button>
             </div>
           </div>
         ) : (
-          /* Đã ở trong phòng */
+          /* ============================================================
+             TRẠNG THÁI B: PHÒNG CHỜ (ĐỢI ĐỐI THỦ VÀO)
+             ============================================================ */
           <div className="mt-5 space-y-4">
-            <div className="flex items-center justify-between border-2 border-amber-400 bg-black/50 p-3">
-              <div>
-                <div className="text-sm opacity-75">MÃ PHÒNG</div>
-                <div
-                  style={{ color: accent }}
-                  className="text-4xl leading-none font-bold tracking-[0.2em]"
-                >
-                  {room.roomCode}
-                </div>
+            {/* Mã phòng cỡ lớn + Nút Copy Link Mời */}
+            <div className="border-2 border-amber-400 bg-black/55 p-4 text-center">
+              <div className="text-sm tracking-widest text-amber-200/80 uppercase">
+                Mã Phòng Của Bạn
+              </div>
+              <div
+                style={{ color: accent }}
+                className="mt-1 text-5xl leading-none font-bold tracking-[0.28em] drop-shadow-[3px_3px_0_#000] sm:text-6xl"
+              >
+                {room.roomCode}
               </div>
 
-              <div className="flex items-center gap-2">
+              {/* Link mời nhanh */}
+              <div className="mt-3 truncate border border-white/15 bg-black/50 px-2.5 py-1 text-sm text-cyan-200 select-all">
+                {inviteUrl}
+              </div>
+
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                 <button
                   type="button"
-                  onClick={handleCopyCode}
-                  className="cursor-pointer border border-amber-300/70 bg-black/60 px-3 py-1 text-lg hover:bg-white/10"
+                  onClick={() => void handleCopy("link")}
+                  style={{ backgroundColor: accent, color: "#000" }}
+                  className="flex-1 cursor-pointer border-2 border-black py-2 text-xl font-bold shadow-[3px_3px_0_0_#000] hover:brightness-110 active:translate-y-0.5"
                 >
-                  {copied ? "Đã copy!" : "Copy mã"}
+                  {copiedType === "link"
+                    ? "✓ Đã Copy Link Mời!"
+                    : "Copy Link Mời"}
                 </button>
-                <span
-                  className={`border px-2.5 py-1 text-base font-bold uppercase ${
-                    room.status === "playing"
-                      ? "border-emerald-400 bg-emerald-950 text-emerald-300"
-                      : "border-amber-400 bg-amber-950 text-amber-200"
-                  }`}
+                <button
+                  type="button"
+                  onClick={() => void handleCopy("code")}
+                  className="cursor-pointer border-2 border-amber-300/70 bg-black/50 px-4 py-2 text-lg text-amber-200 hover:bg-white/10"
                 >
-                  {room.status === "waiting" ? "Đang chờ..." : "Đang đấu"}
-                </span>
+                  {copiedType === "code" ? "✓ Đã Copy Mã" : "Copy Mã"}
+                </button>
               </div>
             </div>
 
-            {/* Danh sách 2 ghế P1 / P2 */}
+            {/* Trạng thái 2 ghế P1 / P2 */}
             <div className="grid grid-cols-2 gap-3">
               {(["p1", "p2"] as const).map((pid) => {
                 const p = room.players[pid];
@@ -338,78 +580,46 @@ export function OnlineLobbyPage({ onBack }: { onBack?: () => void }) {
                       p
                         ? isMe
                           ? "border-amber-300 bg-black/55"
-                          : "border-white/35 bg-black/40"
-                        : "border-dashed border-white/25 bg-black/25 opacity-70"
+                          : "border-emerald-400 bg-black/50"
+                        : "border-dashed border-white/25 bg-black/25"
                     }`}
                   >
-                    <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center justify-between text-xs sm:text-sm">
                       <span className="font-bold uppercase">
                         {pid} {isMe ? "(Bạn)" : ""}
                       </span>
-                      {p && (
-                        <span
-                          className={
-                            p.connected ? "text-emerald-400" : "text-rose-400"
-                          }
-                        >
-                          {p.connected ? "● Online" : "○ Mất mạng"}
+                      {p ? (
+                        <span className="text-emerald-400">● Sẵn sàng</span>
+                      ) : (
+                        <span className="animate-pulse text-amber-300">
+                          ○ Đang chờ...
                         </span>
                       )}
                     </div>
-                    <div className="mt-1 truncate text-2xl font-bold">
-                      {p ? p.name : "Chờ người chơi..."}
+                    <div className="mt-1 truncate text-xl font-bold sm:text-2xl">
+                      {p ? p.name : "Chờ bạn bè vào..."}
                     </div>
-                    {p?.wantsRematch && (
-                      <div className="mt-1 text-sm text-cyan-300">
-                        ✓ Đã bấm Đấu lại
-                      </div>
-                    )}
                   </div>
                 );
               })}
             </div>
 
-            {/* Thông tin ván đấu khi đủ 2 người */}
-            {room.status === "playing" && (
-              <div className="border-2 border-emerald-400/70 bg-emerald-950/40 p-3 text-lg">
-                <div>
-                  Mã ván đấu (Game ID):{" "}
-                  <strong className="text-emerald-300">{room.gameId}</strong>
-                </div>
-                <div>
-                  Lượt hiện tại: <strong>Lượt {room.turnNumber}</strong> — Tới{" "}
-                  <strong className="text-amber-300">
-                    {room.currentTurn?.toUpperCase()}
-                  </strong>
-                </div>
-                <div className="mt-1 text-sm opacity-80">
-                  (Bàn chơi đồng bộ nước đi sẽ được gắn vào đây ở Ticket 4.2)
-                </div>
-              </div>
-            )}
-
-            {/* Nút hành động trong phòng */}
-            <div className="flex items-center justify-between gap-2 pt-1">
+            {/* Nút tập trước (Chơi thử 1 mình / Local) & Rời phòng */}
+            <div className="flex flex-col gap-2 border-t border-white/15 pt-3 sm:flex-row">
               <button
                 type="button"
                 onClick={handleLeaveRoom}
-                className="cursor-pointer border-2 border-white/35 bg-black/50 px-4 py-1.5 text-lg hover:bg-white/10"
+                className="cursor-pointer border-2 border-white/35 bg-black/50 px-4 py-2 text-lg hover:bg-white/10"
               >
                 Rời phòng
               </button>
-
-              {room.status !== "waiting" && (
-                <button
-                  type="button"
-                  disabled={Boolean(myPlayer?.wantsRematch)}
-                  onClick={handleRematch}
-                  className="flex-1 cursor-pointer border-2 border-cyan-300 bg-cyan-700 px-4 py-1.5 text-xl font-bold text-white shadow-[3px_3px_0_0_#000] hover:bg-cyan-600 disabled:cursor-not-allowed disabled:opacity-55"
-                >
-                  {myPlayer?.wantsRematch
-                    ? `Đang chờ đối thủ (${rematchVotes}/2)...`
-                    : `Đấu lại / Rematch (${rematchVotes}/2)`}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setPracticingWhileWaiting(true)}
+                className="flex-1 cursor-pointer border-2 border-cyan-300/80 bg-cyan-900/70 px-4 py-2 text-lg font-bold text-cyan-100 shadow-[3px_3px_0_0_#000] hover:bg-cyan-800"
+              >
+                Chơi thử 1 mình / Local (trong lúc chờ)
+              </button>
             </div>
           </div>
         )}
