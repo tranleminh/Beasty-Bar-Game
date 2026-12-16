@@ -60,6 +60,7 @@ export const DEFAULT_DISPLAY_STRINGS: ThemeStrings = {
     timingInstant: "Tức thì",
     timingRecurring: "Lặp mỗi lượt",
     requiresTargetTag: "Chọn mục tiêu",
+    abilityFormat: "{abilityName} : {description}",
     gameOverEnteredLabel: "{count} {unit} vào {gateTitle}",
     gameOverTitleWin: "🎉 BẠN ĐÃ CHIẾN THẮNG!",
     gameOverTitleDraw: "🤝 ĐỒNG HẠNG NHẤT: {names}",

@@ -181,12 +181,17 @@ export function useAnimationPlayer({
               }
               working.queue.push({ ...event.card });
 
+              const playerName =
+                working.players[event.playerId]?.name ??
+                event.playerId.toUpperCase();
+
               sfx("card_play");
               setDisplayState(cloneState(working));
               setAnimFx({
                 ...EMPTY_ANIM_FX,
                 activeEventType: "CARD_PLAYED",
                 bannerText: tr("events.cardPlayed", {
+                  player: playerName,
                   animal: getCardDisplayName(event.card, roleText, unitName),
                   abilityName: roleText(event.card.roleId).abilityName,
                 }),
@@ -370,6 +375,19 @@ export function useAnimationPlayer({
                 sfx("impact");
               }
 
+              const banishedTargets =
+                event.targetCardIds.length > 0
+                  ? event.targetCardIds
+                      .map((id) =>
+                        getCardDisplayName(
+                          findCardInQueue(working, id),
+                          roleText,
+                          unitName,
+                        ),
+                      )
+                      .join(", ")
+                  : unitName;
+
               // Pha 1: Ra chiêu + nổ VFX + các mục tiêu bắt đầu rơi xuống
               setAnimFx({
                 ...EMPTY_ANIM_FX,
@@ -387,6 +405,7 @@ export function useAnimationPlayer({
                       })
                     : tr("events.banishCard", {
                         actor: getCardDisplayName(actor, roleText, unitName),
+                        target: banishedTargets,
                         count: event.targetCardIds.length,
                         abilityName: actor ? roleText(actor.roleId).abilityName : "",
                       }),

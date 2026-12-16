@@ -52,6 +52,7 @@
     "timingInstant": "Ra chiêu ngay",
     "timingRecurring": "Lặp mỗi lượt",
     "requiresTargetTag": "Chọn mục tiêu",
+    "abilityFormat": "{abilityName} : {description}",
     "gameOverEnteredLabel": "{count} {unit} vào {gateTitle}",
     "gameOverTitleWin": "🎉 Ông Hoàng Tiệc VIP!",
     "gameOverTitleDraw": "🤝 Hòa Bất Phân Thắng Bại!"

@@ -1,8 +1,8 @@
 {
   "meta": {
-    "gameTitle": "Tết 12 Con Giáp",
-    "gameSubtitle": "Cuộc đua lên Cổng Nam Thiên Môn ngày Xuân",
-    "lobbyTagline": "Đấu trí 2–4 người chơi · 12 linh thú tranh suất vào {gateTitle}"
+    "gameTitle": "Đường Lên Thiên Đình",
+    "gameSubtitle": "Thú Đi Vào Bar - Tết 12 Con Giáp",
+    "lobbyTagline": "Xếp hàng trổ tài linh thú, tranh suất vào Cổng Nam Thiên Môn!"
   },
   "zones": {
     "queueTitle": "Đường Lên Thiên Đình",
@@ -14,7 +14,7 @@
     "slotKickLabel": "#5 Loại",
     "slotNeutralLabel": "#{pos}",
     "slotEmptyLabel": "Trống",
-    "stageHint": "Di chuột lên thẻ bài để xem nhanh chiêu · Bấm \"?\" hoặc chạm vào {unit} để xem chi tiết",
+    "stageHint": "Di chuột lên bài để xem nhanh chiêu · Bấm \"?\" hoặc chạm {unit} để xem chi tiết",
     "unitSingular": "linh thú"
   },
   "npcs": {
@@ -31,20 +31,20 @@
     "lateSubtitle": "Từng nước đi cuối sẽ định đoạt thắng thua"
   },
   "events": {
-    "cardPlayed": "{animal} vào hàng chờ!",
+    "cardPlayed": "{player} tung {animal} vào cuối hàng!",
     "abilityTriggered": "{animal} tung chiêu {abilityName}!",
     "enterGate": "{gateTitle} mở! 2 {unit} đầu hàng tiến vào!",
     "kick": "{banishNpc} giáng sét! {animal} bị đày xuống {banishedTitle}!",
     "queueSlide": "Hàng chờ tiến lên!",
     "swap": "{actor} đổi chỗ với {target}!",
-    "advance": "{actor} tiến lên vị trí mới!",
+    "advance": "{actor} vượt lên phía trước!",
     "pushBack": "{actor} đẩy {target} lùi lại!",
-    "banishCard": "{actor} đuổi {count} con khỏi hàng!",
+    "banishCard": "{actor} loại {target} khỏi hàng!",
     "apexClash": "{actor} gặp đồng loại nên tự rút lui!",
-    "reverseQueue": "{actor} đảo ngược hoàn toàn đầu - đuôi hàng chờ!",
+    "reverseQueue": "{actor} đảo ngược toàn bộ hàng chờ!",
     "sortQueue": "{actor} sắp xếp lại toàn bộ hàng chờ!",
     "copyAbility": "{actor} mượn chiêu {abilityName} của {target}!",
-    "blocked": "{blocker} chặn đứng {actor}!",
+    "blocked": "{blocker} chặn đứng bước tiến!",
     "gameOver": "Ván đấu đã kết thúc!"
   },
   "ui": {
@@ -52,94 +52,95 @@
     "timingInstant": "Tức thì",
     "timingRecurring": "Lặp mỗi lượt",
     "requiresTargetTag": "Chọn mục tiêu",
+    "abilityFormat": "{abilityName} : {description}",
     "gameOverEnteredLabel": "{count} {unit} vào {gateTitle}",
-    "gameOverTitleWin": "🎉 Khải Hoàn Trên Thiên Đình!",
-    "gameOverTitleDraw": "🤝 Bất Phân Thắng Bại!"
+    "gameOverTitleWin": "Khải Hoàn Trên Thiên Đình!",
+    "gameOverTitleDraw": "Bất Phân Thắng Bại!"
   },
   "roles": {
     "12_apex": {
       "name": "Thìn (Rồng)",
       "shortName": "THÌN",
-      "abilityName": "",
-      "shortDesc": "Đuổi hết Khỉ rồi bay lên đầu hàng; gặp Rồng khác sẽ tự rút lui.",
-      "detailDesc": "Khi xuất hiện, đuổi hết Thân (Khỉ) khỏi hàng rồi bay thẳng lên vị trí #1; nếu trên hàng đã có Thìn khác thì con vừa ra tự rút lui."
+      "abilityName": "Hiện Thân Của Thần",
+      "shortDesc": "Đuổi hết Thân & lên đầu hàng (#1); nếu đã có Thìn khác thì Thìn mới tự rời hàng.",
+      "detailDesc": "Sự uy nghiêm của Thìn khiến toàn bộ Thân nếu đang xếp hàng phải kinh sợ và bỏ chạy. Là Thần thú, Thìn được ưu tiên đứng đầu hàng ngay khi được đưa vào hàng. Nhưng một hàng chỉ có thể có một Thần Thú, nếu trong hàng đã có sẵn Thìn khác thì Thìn mới tự động rời khỏi hàng."
     },
     "11_charger": {
       "name": "Sửu (Trâu)",
       "shortName": "SỬU",
-      "abilityName": "",
-      "shortDesc": "Mỗi lượt húc sừng vượt mọi con yếu hơn; dừng lại khi gặp Ngựa.",
-      "detailDesc": "Chiêu lặp mỗi lượt: húc vượt qua mọi linh thú yếu hơn phía trước; dừng lại ngay khi gặp Ngọ (Ngựa) hoặc con mạnh hơn."
+      "abilityName": "Đầu Cơ Nghiệp",
+      "shortDesc": "Mỗi lượt: vượt qua mọi linh thú yếu hơn phía trước (dừng khi gặp Ngọ hoặc thú ≥11).",
+      "detailDesc": "Kích hoạt mỗi lượt - Sửu luôn tiến về phía trước, sẵn sàng vượt qua mọi linh thú yếu hơn đứng phía trước cho đến khi gặp linh thú mạnh hơn hoặc bằng sức mạnh, nhưng không thể vượt qua Ngọ."
     },
     "10_predator": {
       "name": "Dần (Hổ)",
       "shortName": "DẦN",
-      "abilityName": "",
-      "shortDesc": "Mỗi lượt vồ đuổi các con yếu hơn phía trước; dừng khi gặp Ngựa.",
-      "detailDesc": "Chiêu lặp mỗi lượt: vồ đuổi các linh thú yếu hơn ngay trước mặt xuống Hạ Giới; dừng lại khi gặp Ngọ (Ngựa) hoặc con mạnh hơn."
+      "abilityName": "Chúa Sơn Lâm",
+      "shortDesc": "Mỗi lượt: đuổi mọi linh thú yếu hơn phía trước (dừng khi gặp Ngọ hoặc thú ≥10).",
+      "detailDesc": "Kích hoạt mỗi lượt - Hổ gầm làm toàn bộ linh thú yếu hơn đứng ngay phía trước sợ và bỏ chạy khỏi hàng, cho đến khi gặp linh thú mạnh hơn hoặc bằng sức mạnh, nhưng không thể làm sợ Ngọ."
     },
     "09_sorter": {
       "name": "Tị (Rắn)",
       "shortName": "TỊ",
-      "abilityName": "",
-      "shortDesc": "Trườn dọc hàng, sắp xếp lại đội hình theo sức mạnh lớn trước bé sau.",
-      "detailDesc": "Sắp xếp toàn bộ hàng chờ theo thứ tự sức mạnh từ lớn đến nhỏ (sức mạnh cao nhất đứng sát Cổng Nam Thiên Môn)."
+      "abilityName": "Trật Tự",
+      "shortDesc": "Sắp xếp lại cả hàng theo sức mạnh giảm dần (mạnh nhất đứng #1).",
+      "detailDesc": "Sắp xếp lại tất cả linh thú trên hàng chờ theo thứ tự sức mạnh giảm dần (mạnh nhất đứng đầu #1)."
     },
     "08_stepper": {
       "name": "Mùi (Dê)",
       "shortName": "MÙI",
-      "abilityName": "",
-      "shortDesc": "Từ lượt sau trở đi, bật nhảy vượt 1 bậc nếu con trước mặt yếu hơn.",
-      "detailDesc": "Không nhảy ở lượt vừa đánh xuống; từ lượt sau, mỗi lượt bật vượt qua 1 con đứng ngay trước nếu con đó yếu hơn."
+      "abilityName": "Nhanh Nhẹn",
+      "shortDesc": "Mỗi lượt (từ lượt sau): vượt lên trước 1 linh thú yếu hơn (dưới 8) ngay phía trước.",
+      "detailDesc": "Kích hoạt mỗi lượt (từ lượt sau) - Nếu linh thú đứng ngay phía trước có sức mạnh nhỏ hơn 8, Mùi nhảy vượt lên đứng trước nó."
     },
     "07_blocker": {
       "name": "Ngọ (Ngựa)",
       "shortName": "NGỌ",
-      "abilityName": "",
-      "shortDesc": "Tung vó hậu chặn đứng cú húc của Trâu (11) và cú vồ của Hổ (10).",
-      "detailDesc": "Nội tại chặn đứng Sửu (Trâu) đang húc tiến và Dần (Hổ) đang vồ đuổi phía sau."
+      "abilityName": "Chiến Mã",
+      "shortDesc": "Bị động: Chặn đứng Sửu (11) và Dần (10), không để chúng vượt qua hay đuổi mình.",
+      "detailDesc": "Đã cùng các Tướng Quân ra trận, Ngọ bất khuất trước các sự đe dọa, khiến Sửu và Dần không thể gây ảnh hưởng và vượt qua mình."
     },
     "06_reverser": {
       "name": "Hợi (Lợn)",
       "shortName": "HỢI",
-      "abilityName": "",
-      "shortDesc": "Lăn tròn húc lộn xộn làm đảo ngược hoàn toàn đầu - đuôi hàng chờ.",
-      "detailDesc": "Đảo ngược hoàn toàn vị trí từ đầu đến đuôi của cả hàng chờ ngay khi vừa vào sân."
+      "abilityName": "Nghịch Chuyển Càn Khôn",
+      "shortDesc": "Đảo ngược thứ tự toàn bộ linh thú đang đứng trong hàng.",
+      "detailDesc": "Khi vừa vào hàng, đảo vị trí của Cổng Thiên Đình và Lối Xuống Hạ Giới, khiến thứ tự toàn bộ các linh thú đang đứng bị đảo ngược."
     },
     "05_mimic": {
       "name": "Mão (Mèo)",
       "shortName": "MÃO",
-      "abilityName": "",
-      "shortDesc": "Đeo mặt nạ Tết của 1 con trong hàng để mượn chiêu ngay lượt này.",
-      "detailDesc": "Chọn 1 linh thú khác đang có trong hàng chờ để sao chép và kích hoạt chiêu thức của nó ngay lượt này."
+      "abilityName": "Tinh Ranh",
+      "shortDesc": "Chọn 1 linh thú khác trong hàng để mượn sức mạnh và dùng ngay chiêu của nó.",
+      "detailDesc": "Chọn mục tiêu - Mượn Sức Mạnh và kích hoạt ngay lập tức kỹ năng của 1 linh thú khác đang có mặt trên hàng chờ (chỉ áp dụng 1 lần lúc mới vào hàng)."
     },
     "04_swarm": {
       "name": "Thân (Khỉ)",
       "shortName": "THÂN",
-      "abilityName": "",
-      "shortDesc": "Đủ 2 Khỉ trở lên sẽ đại náo đuổi Rồng & Trâu rồi leo tót lên đầu.",
-      "detailDesc": "Khi có ít nhất 2 Thân (Khỉ) trong hàng, cả bầy hợp sức đuổi Thìn (Rồng) và Sửu (Trâu) rồi leo lên đầu hàng."
+      "abilityName": "Đại Náo Thiên Đình",
+      "shortDesc": "Nếu có từ 2 Thân: đuổi hết Sửu & Dần, kéo bầy Thân lên đầu hàng (Thân mới đứng #1).",
+      "detailDesc": "Nếu trên hàng đã có ít nhất 1 Thân khác, bầy Khỉ gây náo loạn làm hoảng loạn toàn bộ Sửu và Dần khiến chúng bỏ chạy khỏi hàng, sau đó kéo nhau chen lên đầu hàng theo thứ tự đảo ngược (con Khỉ mới ra đứng đầu)."
     },
     "03_jumper": {
       "name": "Tuất (Chó)",
       "shortName": "TUẤT",
-      "abilityName": "",
-      "shortDesc": "Chọn phóng nhanh nhảy vọt qua 1 hoặc 2 con đứng trước mặt.",
-      "detailDesc": "Khi ra sân, chọn nhảy vọt qua đầu 1 hoặc 2 linh thú đứng phía trước bất kể sức mạnh."
+      "abilityName": "Khôn Ngoan",
+      "shortDesc": "Chọn nhảy vượt qua 1 hoặc 2 linh thú ngay phía trước.",
+      "detailDesc": "Chọn mục tiêu - Nhảy vượt lên trước 1 hoặc 2 linh thú đứng ngay phía trước mình."
     },
     "02_banisher": {
       "name": "Dậu (Gà)",
       "shortName": "DẬU",
-      "abilityName": "",
-      "shortDesc": "Gáy vang trời đuổi thẳng 1 con bất kỳ trong hàng xuống Hạ Giới.",
-      "detailDesc": "Chọn 1 linh thú bất kỳ đang đứng trong hàng chờ để gáy đuổi thẳng xuống Hạ Giới."
+      "abilityName": "Gáy Vang Trời",
+      "shortDesc": "Chọn 1 linh thú trong hàng khiến nó bỏ hàng.",
+      "detailDesc": "Chọn mục tiêu - Dậu gáy vang hướng tới 1 linh thú đang đứng trong hàng khiến mục tiêu nhận ra mình quên một việc quan trọng và liền bỏ hàng."
     },
     "01_disruptor": {
       "name": "Tí (Chuột)",
       "shortName": "TÍ",
-      "abilityName": "",
-      "shortDesc": "Ném pháo tép Tết khiến 2 nhóm con mạnh nhất giật mình chạy mất.",
-      "detailDesc": "Đốt pháo tép đuổi toàn bộ các linh thú thuộc 2 mức sức mạnh cao nhất hiện có trong hàng chờ."
+      "abilityName": "Tinh Nghịch",
+      "shortDesc": "Đuổi các linh thú thuộc 2 bậc sức mạnh cao nhất trong hàng (trừ Tí) khỏi hàng.",
+      "detailDesc": "Khi vào hàng, Tí nổ pháo Tết chào mừng khiến toàn bộ các linh thú thuộc 2 bậc sức mạnh cao nhất trên hàng (không tính Tí) giật mình bỏ chạy khỏi hàng."
     }
   }
 }

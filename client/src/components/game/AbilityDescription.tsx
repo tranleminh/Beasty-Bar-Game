@@ -22,27 +22,50 @@ export function AbilityDescription({
   description,
   abilityClassName = "font-bold",
   descriptionClassName,
-  separator = " : ",
+  separator,
 }: AbilityDescriptionProps) {
-  const { theme } = useTheme();
+  const { theme, t } = useTheme();
   const cleanAbility = abilityName?.trim();
 
   if (!cleanAbility) {
     return <span className={descriptionClassName}>{description}</span>;
   }
 
+  if (separator !== undefined) {
+    return (
+      <>
+        <span
+          style={theme ? { color: theme.palette.accent } : undefined}
+          className={abilityClassName}
+        >
+          {cleanAbility}
+        </span>
+        <span className={descriptionClassName}>
+          {separator}
+          {description}
+        </span>
+      </>
+    );
+  }
+
+  const template = t("ui.abilityFormat");
+  if (!template.includes("{abilityName}")) {
+    return <span className={descriptionClassName}>{description}</span>;
+  }
+
+  const [before, after = " : {description}"] = template.split("{abilityName}");
+  const resolvedAfter = after.replace("{description}", description);
+
   return (
     <>
+      {before && <span className={descriptionClassName}>{before}</span>}
       <span
         style={theme ? { color: theme.palette.accent } : undefined}
         className={abilityClassName}
       >
         {cleanAbility}
       </span>
-      <span className={descriptionClassName}>
-        {separator}
-        {description}
-      </span>
+      <span className={descriptionClassName}>{resolvedAfter}</span>
     </>
   );
 }

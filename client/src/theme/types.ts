@@ -118,6 +118,7 @@ export interface ThemeStrings {
     timingInstant: string;
     timingRecurring: string;
     requiresTargetTag: string;
+    abilityFormat: string;
     gameOverEnteredLabel: string;
     gameOverTitleWin: string;
     gameOverTitleDraw: string;

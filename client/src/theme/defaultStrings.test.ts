@@ -1,4 +1,6 @@
+import { ANIMAL_ROLE_IDS } from "@game/shared";
 import { describe, expect, it, vi } from "vitest";
+import tetStrings from "../../public/themes/tet_zodiac/strings.json";
 import { formatAbilityText } from "../components/game/AbilityDescription";
 import {
   DEFAULT_DISPLAY_STRINGS,
@@ -150,5 +152,33 @@ describe("resolveDisplayText", () => {
     expect(
       resolveStringByPath(DEFAULT_DISPLAY_STRINGS, "roles.12_apex.name"),
     ).toBe(DEFAULT_DISPLAY_STRINGS.roles["12_apex"].name);
+  });
+
+  it("validates tet_zodiac strings.json completeness and event templates", () => {
+    const merged = mergeThemeStrings(tetStrings);
+    expect(merged.meta.gameTitle).toBe("Đường Lên Thiên Đình");
+    expect(merged.ui.abilityFormat).toBe("{abilityName} : {description}");
+
+    for (const roleId of ANIMAL_ROLE_IDS) {
+      expect(merged.roles[roleId].name.trim().length).toBeGreaterThan(0);
+      expect(merged.roles[roleId].shortName.trim().length).toBeGreaterThan(0);
+      expect(merged.roles[roleId].abilityName.trim().length).toBeGreaterThan(0);
+      expect(merged.roles[roleId].shortDesc.trim().length).toBeGreaterThan(0);
+      expect(merged.roles[roleId].detailDesc.trim().length).toBeGreaterThan(0);
+    }
+
+    expect(
+      resolveDisplayText(tetStrings, "events.cardPlayed", {
+        player: "P1",
+        animal: merged.roles["12_apex"].name,
+      }),
+    ).toBe("P1 tung Thìn (Rồng) vào cuối hàng!");
+
+    expect(
+      resolveDisplayText(tetStrings, "events.banishCard", {
+        actor: merged.roles["10_predator"].name,
+        target: merged.roles["04_swarm"].name,
+      }),
+    ).toBe("Dần (Hổ) loại Thân (Khỉ) khỏi hàng!");
   });
 });
