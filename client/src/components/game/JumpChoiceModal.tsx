@@ -17,13 +17,13 @@ export function JumpChoiceModal({
   onBackToMimic,
   onCancel,
 }: JumpChoiceModalProps) {
-  const { theme } = useTheme();
+  const { theme, getRoleText } = useTheme();
 
   if (!step || !theme) return null;
 
-  const actorMeta = theme.animals[step.card.roleId];
-  const mimicMeta = step.mimicTarget
-    ? theme.animals[step.mimicTarget.roleId]
+  const actorText = getRoleText(step.card.roleId);
+  const mimicText = step.mimicTarget
+    ? getRoleText(step.mimicTarget.roleId)
     : null;
   const canJump2 = step.allowedSteps.includes(2);
 
@@ -56,9 +56,9 @@ export function JumpChoiceModal({
               style={{ color: theme.palette.accent }}
               className="text-2xl leading-tight"
             >
-              {mimicMeta
-                ? `${actorMeta.shortLabel} nhại ${mimicMeta.shortLabel}`
-                : actorMeta.name}
+              {mimicText
+                ? `${actorText.shortName} nhại ${mimicText.shortName}`
+                : actorText.name}
             </h2>
             <p
               style={{ color: theme.palette.textMuted }}

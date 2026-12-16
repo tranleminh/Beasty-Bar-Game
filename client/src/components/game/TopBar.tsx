@@ -24,7 +24,7 @@ export function TopBar({
   onBack,
   onOpenCheatsheet,
 }: TopBarProps) {
-  const { theme, themeId, setThemeId } = useTheme();
+  const { theme, themeId, setThemeId, t } = useTheme();
   const { muted, toggleMute, bgmMuted, toggleBgmMute } = useSound();
 
   if (!theme) return null;
@@ -107,8 +107,8 @@ export function TopBar({
           <button
             type="button"
             onClick={onOpenCheatsheet}
-            title="Mở Bí Kíp 12 Con Giáp (Luật chơi nhanh)"
-            aria-label="Mở Bí Kíp 12 Con Giáp"
+            title={t("ui.cheatsheetTitle")}
+            aria-label={t("ui.cheatsheetTitle")}
             style={{
               borderColor: theme.palette.accent,
               color: theme.palette.accent,
@@ -151,7 +151,7 @@ export function TopBar({
             setThemeId(themeId === "tet_zodiac" ? "placeholder" : "tet_zodiac")
           }
           title="Chuyển nhanh Theme (tet_zodiac / placeholder)"
-          className="hidden cursor-pointer border border-white/30 bg-black/40 px-1.5 py-0.5 text-xs leading-tight hover:bg-white/10 md:inline-block"
+          className="cursor-pointer border border-white/30 bg-black/40 px-1.5 py-0.5 text-xs leading-tight hover:bg-white/10"
         >
           {themeId === "tet_zodiac" ? "Tết" : "Temp"}
         </button>

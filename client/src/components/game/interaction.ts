@@ -89,7 +89,7 @@ export function startCardSelection(
     } else if (card.roleId === "02_banisher") {
       noTargetReason = "Hàng đang trống — không có mục tiêu để đuổi.";
     } else if (card.roleId === "05_mimic") {
-      noTargetReason = "Không có con giáp hợp lệ để mượn chiêu — đánh thẳng.";
+      noTargetReason = "Không có mục tiêu hợp lệ để mượn chiêu — đánh thẳng.";
     }
     return { phase: "confirm_direct", card, noTargetReason };
   }
@@ -149,7 +149,7 @@ export function startCardSelection(
 }
 
 /**
- * Xử lý khi người chơi bấm vào 1 con giáp đang phát sáng trong hàng chờ.
+ * Xử lý khi người chơi bấm vào 1 thẻ đang phát sáng trong hàng chờ.
  */
 export function selectQueueTarget(
   state: GameState,

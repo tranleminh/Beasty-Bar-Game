@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { useTheme } from "../../theme/ThemeContext";
 
 export type BannerStage = "mid" | "late";
 
@@ -7,12 +8,9 @@ interface StageTransitionBannerProps {
   bannerKey: number;
 }
 
-const STAGE_COPY: Record<
+const STAGE_STYLE: Record<
   BannerStage,
   {
-    eyebrow: string;
-    title: string;
-    subtitle: string;
     borderClass: string;
     bgClass: string;
     eyebrowClass: string;
@@ -20,18 +18,12 @@ const STAGE_COPY: Record<
   }
 > = {
   mid: {
-    eyebrow: "✦ GIỮA TRẬN · NHỊP ĐẤU TĂNG TỐC ✦",
-    title: "Linh thú đang kéo đến ngày một đông!",
-    subtitle: "Cổng Nam Thiên Môn bắt đầu nhộn nhịp",
     borderClass: "border-amber-300",
     bgClass: "bg-amber-950/96",
     eyebrowClass: "text-amber-300",
     titleClass: "text-amber-100",
   },
   late: {
-    eyebrow: "⚡ CHẶNG CUỐI · CAO TRÀO ⚡",
-    title: "Khẩn trương! Không còn nhiều chỗ trên Thiên Đình!",
-    subtitle: "Từng nước đi cuối sẽ định đoạt thắng thua",
     borderClass: "border-rose-400",
     bgClass: "bg-rose-950/96",
     eyebrowClass: "text-amber-300",
@@ -43,7 +35,24 @@ export function StageTransitionBanner({
   stage,
   bannerKey,
 }: StageTransitionBannerProps) {
-  const copy = stage ? STAGE_COPY[stage] : null;
+  const { t } = useTheme();
+  const style = stage ? STAGE_STYLE[stage] : null;
+  const unit = t("zones.unitSingular");
+  const gateTitle = t("zones.gateTitle");
+
+  const copy = stage
+    ? stage === "mid"
+      ? {
+          eyebrow: t("stages.midEyebrow"),
+          title: t("stages.midTitle", { unit }),
+          subtitle: t("stages.midSubtitle", { gateTitle }),
+        }
+      : {
+          eyebrow: t("stages.lateEyebrow"),
+          title: t("stages.lateTitle", { gateTitle }),
+          subtitle: t("stages.lateSubtitle", { gateTitle }),
+        }
+    : null;
 
   return (
     <div
@@ -51,7 +60,7 @@ export function StageTransitionBanner({
       className="pointer-events-none fixed inset-x-0 top-[15%] z-40 flex justify-center px-3 sm:top-[18%]"
     >
       <AnimatePresence mode="wait">
-        {stage && copy && (
+        {stage && style && copy && (
           <motion.div
             key={`${stage}-${bannerKey}`}
             initial={{ opacity: 0, scale: 0.9, y: -14 }}
@@ -59,15 +68,15 @@ export function StageTransitionBanner({
             exit={{ opacity: 0, scale: 1.03, y: -10 }}
             transition={{ duration: 0.3, ease: "easeOut" }}
             style={{ boxShadow: "4px 4px 0 0 #000" }}
-            className={`w-full max-w-md border-2 px-4 py-2.5 text-center sm:max-w-lg sm:px-6 sm:py-3 ${copy.borderClass} ${copy.bgClass}`}
+            className={`w-full max-w-md border-2 px-4 py-2.5 text-center sm:max-w-lg sm:px-6 sm:py-3 ${style.borderClass} ${style.bgClass}`}
           >
             <div
-              className={`text-xs font-bold tracking-[0.16em] uppercase sm:text-sm ${copy.eyebrowClass}`}
+              className={`text-xs font-bold tracking-[0.16em] uppercase sm:text-sm ${style.eyebrowClass}`}
             >
               {copy.eyebrow}
             </div>
             <div
-              className={`mt-0.5 text-xl leading-tight font-bold [text-shadow:2px_2px_0_#000] sm:text-2xl ${copy.titleClass}`}
+              className={`mt-0.5 text-xl leading-tight font-bold [text-shadow:2px_2px_0_#000] sm:text-2xl ${style.titleClass}`}
             >
               {copy.title}
             </div>

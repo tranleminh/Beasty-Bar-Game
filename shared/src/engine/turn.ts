@@ -45,7 +45,7 @@ export function getNextTurnPlayer(state: GameState): PlayerId {
 
 /**
  * Pha 3: Kiểm tra hàng chờ đạt mốc 5 con.
- * 2 con đầu vào Cổng (Nam Tào & Bắc Đẩu đón), 1 con cuối bị Thiên Lôi bế ra ngoài.
+ * 2 con đầu vào khu vực cổng ghi điểm, 1 con cuối bị đẩy sang khu vực bị loại.
  */
 export function resolveQueueLimit(state: GameState, events: GameEvent[]): void {
   if (state.queue.length < MAX_QUEUE_SIZE) {

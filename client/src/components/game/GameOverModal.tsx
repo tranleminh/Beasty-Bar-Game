@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import {
   ANIMAL_ROLE_SPECS,
+  type AnimalRoleId,
   type CardInstance,
   type GameState,
   type PlayerId,
@@ -8,6 +9,7 @@ import {
 } from "@game/shared";
 import { useTheme } from "../../theme/ThemeContext";
 import { useThemeAsset } from "../../theme/useThemeAsset";
+import type { RoleDisplayText } from "../../theme/types";
 import { getPlayerColor } from "../../utils/playerColors";
 import { NpcSprite } from "../AnimalSprite";
 
@@ -95,12 +97,12 @@ function getRankLabel(rank: number): string {
 
 function RankedPlayerCard({
   ranked,
-  gateName,
-  animalsMeta,
+  enteredLabel,
+  getRoleText,
 }: {
   ranked: RankedPlayer;
-  gateName: string;
-  animalsMeta: Record<CardInstance["roleId"], { name: string; shortLabel: string; color: string }>;
+  enteredLabel: string;
+  getRoleText: (roleId: AnimalRoleId) => RoleDisplayText;
 }) {
   const playerColor = getPlayerColor(ranked.id);
 
@@ -153,16 +155,14 @@ function RankedPlayerCard({
 
         {/* Điểm lớn, dễ quét */}
         <div className="mt-1.5 flex items-baseline justify-between gap-1 border border-white/15 bg-black/45 px-2 py-1 tabular-nums">
-          <div>
-            <span
+          <div className="text-xs sm:text-sm">
+            <strong
               style={{ color: ranked.isWinner ? "#FDE047" : undefined }}
-              className="text-xl leading-none font-bold sm:text-2xl"
+              className="text-lg leading-none font-bold sm:text-xl"
             >
               {ranked.score.animalCount}
-            </span>{" "}
-            <span className="text-xs opacity-80 sm:text-sm">
-              vào {gateName}
-            </span>
+            </strong>{" "}
+            <span className="opacity-85">{enteredLabel}</span>
           </div>
           <div className="text-sm font-bold text-amber-300 sm:text-lg">
             ★{ranked.score.totalPoints}
@@ -170,25 +170,25 @@ function RankedPlayerCard({
         </div>
       </div>
 
-      {/* Hàng nhỏ cuối thẻ: liệt kê gọn các linh thú đã vào Cổng */}
+      {/* Hàng nhỏ cuối thẻ: liệt kê gọn các thẻ đã qua cổng */}
       <div className="mt-2">
         {ranked.enteredCards.length === 0 ? (
           <div className="border border-dashed border-white/15 bg-black/25 px-1.5 py-1 text-center text-[11px] opacity-60 sm:text-xs">
-            Chưa có linh thú vào cổng
+            Chưa có thẻ nào qua cổng
           </div>
         ) : (
           <div className="flex flex-wrap gap-1">
             {ranked.enteredCards.map((card) => {
               const spec = ANIMAL_ROLE_SPECS[card.roleId];
-              const meta = animalsMeta[card.roleId];
+              const roleText = getRoleText(card.roleId);
               return (
                 <span
                   key={card.id}
-                  title={`${meta.name} (Sức mạnh ${spec.rank}, ★${spec.points})`}
+                  title={`${roleText.name} (Sức mạnh ${spec.rank}, ★${spec.points})`}
                   className="inline-flex items-center gap-0.5 border border-white/20 bg-black/55 px-1 py-0.5 text-[11px] leading-none text-amber-100 sm:text-xs"
                 >
                   <strong className="text-amber-300">{spec.rank}</strong>
-                  <span>{meta.shortLabel}</span>
+                  <span>{roleText.shortName}</span>
                 </span>
               );
             })}
@@ -210,11 +210,14 @@ export function GameOverModal({
   playAgainLabel,
   playAgainDisabled = false,
 }: GameOverModalProps) {
-  const { theme } = useTheme();
+  const { theme, t, getRoleText } = useTheme();
   const gateUrl = useThemeAsset(theme?.boardAssets?.gate);
 
   if (!theme || state.status !== "finished") return null;
 
+  const gateTitle = t("zones.gateTitle");
+  const banishedTitle = t("zones.banishedTitle");
+  const unitSingular = t("zones.unitSingular");
   const rankings = buildRankings(state, viewerId, playerNames);
   const winners = rankings.filter((r) => r.isWinner);
   const singleWinner = winners.length === 1 ? winners[0] : null;
@@ -224,16 +227,26 @@ export function GameOverModal({
 
   const headline = singleWinner
     ? isOnline && singleWinner.id === viewerId
-      ? "🎉 BẠN ĐÃ CHIẾN THẮNG!"
+      ? t("ui.gameOverTitleWin")
       : `${singleWinner.name.toUpperCase()} CHIẾN THẮNG!`
     : winners.length >= 2
-      ? `🤝 ĐỒNG HẠNG NHẤT: ${winners.map((w) => w.name).join(", ")}`
-      : "KẾT THÚC VÁN ĐẤU";
+      ? t("ui.gameOverTitleDraw", {
+          names: winners.map((w) => w.name).join(", "),
+        })
+      : t("events.gameOver");
 
   const winReason = singleWinner
-    ? `Dẫn đầu với ${singleWinner.score.animalCount} linh thú vào ${theme.zones.gate} (★${singleWinner.score.totalPoints} điểm phụ).`
+    ? `Dẫn đầu với ${t("ui.gameOverEnteredLabel", {
+        count: singleWinner.score.animalCount,
+        unit: unitSingular,
+        gateTitle,
+      })} (★${singleWinner.score.totalPoints} điểm phụ).`
     : winners.length >= 2
-      ? `Cùng đạt ${winners[0].score.animalCount} linh thú vào ${theme.zones.gate} và ★${winners[0].score.totalPoints} điểm phụ.`
+      ? `Cùng đạt ${t("ui.gameOverEnteredLabel", {
+          count: winners[0].score.animalCount,
+          unit: unitSingular,
+          gateTitle,
+        })} và ★${winners[0].score.totalPoints} điểm phụ.`
       : `Bảng xếp hạng ${rankings.length} người chơi.`;
 
   return (
@@ -254,7 +267,7 @@ export function GameOverModal({
         }}
         className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden border-4 shadow-[8px_8px_0_0_#000]"
       >
-        {/* HEADER LỄ HỘI TẾT (Cố định phía trên) */}
+        {/* HEADER TỔNG KẾT */}
         <div
           style={{
             backgroundColor: theme.palette.boardBg,
@@ -269,27 +282,27 @@ export function GameOverModal({
             ❖
           </span>
 
-          {/* Nam Tào - Cổng Thiên Đình - Bắc Đẩu */}
+          {/* NPC Trái - Cổng - NPC Phải */}
           <div className="mb-1 flex items-end justify-center gap-2">
             <NpcSprite roleId="npc_gate_left" state="action" size={48} />
             {gateUrl ? (
               <img
                 src={gateUrl}
-                alt={theme.zones.gate}
+                alt={gateTitle}
                 loading="lazy"
                 decoding="async"
                 className="pixelated h-[56px] w-[84px] object-contain sm:h-[64px] sm:w-[96px]"
               />
             ) : (
               <div className="flex h-[52px] items-center border-2 border-dashed border-amber-300/70 px-3 text-base text-amber-200">
-                {theme.zones.gate}
+                {gateTitle}
               </div>
             )}
             <NpcSprite roleId="npc_gate_right" state="action" size={48} />
           </div>
 
           <div className="text-xs tracking-widest text-amber-300/90 uppercase">
-            Bảng Vàng Tổng Kết · {theme.zones.gate}
+            Tổng Kết · {gateTitle}
           </div>
           <h2
             style={{ color: headlineColor }}
@@ -312,8 +325,12 @@ export function GameOverModal({
               <RankedPlayerCard
                 key={ranked.id}
                 ranked={ranked}
-                gateName={theme.zones.gate}
-                animalsMeta={theme.animals}
+                enteredLabel={t("ui.gameOverEnteredLabel", {
+                  count: "",
+                  unit: unitSingular,
+                  gateTitle,
+                }).trim()}
+                getRoleText={getRoleText}
               />
             ))}
           </div>
@@ -321,15 +338,15 @@ export function GameOverModal({
           {/* Thống kê tổng quan toàn ván */}
           <div className="mt-2.5 grid grid-cols-3 gap-2 border border-white/15 bg-black/35 p-2 text-center text-xs sm:mt-3 sm:text-sm">
             <div>
-              <div className="opacity-70">Đã vào cổng</div>
+              <div className="opacity-70">Vào {gateTitle}</div>
               <div className="text-base font-bold text-amber-300 sm:text-lg">
-                {state.gateZone.length} con
+                {state.gateZone.length}
               </div>
             </div>
             <div>
-              <div className="opacity-70">Xuống {theme.zones.banished}</div>
+              <div className="opacity-70">Ra {banishedTitle}</div>
               <div className="text-base font-bold text-rose-300 sm:text-lg">
-                {state.banishedZone.length} con
+                {state.banishedZone.length}
               </div>
             </div>
             <div>

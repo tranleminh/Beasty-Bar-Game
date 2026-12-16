@@ -1,5 +1,6 @@
 import { memo } from "react";
 import type { PlayerId, PlayerScore } from "@game/shared";
+import { useTheme } from "../../theme/ThemeContext";
 import { getPlayerColor } from "../../utils/playerColors";
 
 export interface OpponentStripItem {
@@ -19,6 +20,7 @@ interface OpponentStripProps {
 export const OpponentStrip = memo(function OpponentStrip({
   opponents,
 }: OpponentStripProps) {
+  const { t } = useTheme();
   if (opponents.length === 0) return null;
 
   const gridColsClass =
@@ -91,7 +93,9 @@ export const OpponentStrip = memo(function OpponentStrip({
 
             {/* Dòng 2: Điểm vào cổng / sao & Số lá tay / bộ */}
             <div className="mt-0.5 flex items-center justify-between gap-1 text-[10px] leading-none text-amber-200/85 tabular-nums sm:text-xs">
-              <span title="Số linh thú vào Cổng & Tổng điểm phụ">
+              <span
+                title={`Số ${t("zones.unitSingular")} vào ${t("zones.gateTitle")} & Tổng điểm phụ`}
+              >
                 <strong className="text-amber-100">
                   {opp.score.animalCount}
                 </strong>

@@ -17,20 +17,20 @@ export function ActionBar({
   onBackStep,
   onCancel,
 }: ActionBarProps) {
-  const { theme } = useTheme();
+  const { theme, t, getRoleText } = useTheme();
   if (!theme || step.phase === "idle" || step.phase === "choose_jump") {
     return null;
   }
 
-  const cardMeta = theme.animals[step.card.roleId];
+  const cardText = getRoleText(step.card.roleId);
 
-  // 1. Đánh trực tiếp (9 lá thường hoặc Chó/Gà/Mèo khi không có mục tiêu)
+  // 1. Đánh trực tiếp
   if (step.phase === "confirm_direct") {
     return (
       <div className="flex h-full w-full items-center justify-between gap-2 border-2 border-amber-300 bg-black/70 px-2 sm:px-3">
         <div className="min-w-0 truncate text-sm sm:text-lg">
           <strong style={{ color: theme.palette.accent }}>
-            {cardMeta.name}
+            {cardText.name}
           </strong>
           {step.noTargetReason && (
             <span className="ml-1.5 hidden text-xs text-amber-200/80 sm:inline sm:text-sm">
@@ -61,14 +61,14 @@ export function ActionBar({
 
   // 2. Đang chờ bấm chọn 1 con phát sáng trong hàng chờ
   if (step.phase === "choose_queue_target") {
-    const mimicMeta = step.mimicTarget
-      ? theme.animals[step.mimicTarget.roleId]
+    const mimicText = step.mimicTarget
+      ? getRoleText(step.mimicTarget.roleId)
       : null;
 
     const promptText =
-      step.mode === "mimic_banish" && mimicMeta
-        ? `${cardMeta.shortLabel} nhại ${mimicMeta.shortLabel} — Chọn 1 con để đuổi`
-        : "Chọn 1 con giáp mục tiêu";
+      step.mode === "mimic_banish" && mimicText
+        ? `${cardText.shortName} nhại ${mimicText.shortName} — Chọn 1 ${t("zones.unitSingular")} để đuổi`
+        : `Chọn 1 ${t("zones.unitSingular")} mục tiêu`;
 
     return (
       <div className="flex h-full w-full items-center justify-between gap-2 border-2 border-cyan-300 bg-cyan-950/80 px-2 sm:px-3">
@@ -105,18 +105,18 @@ export function ActionBar({
   if (step.phase === "confirm_action") {
     const targetCard = state.queue.find((c) => c.id === step.targetCardId);
     const targetName = targetCard
-      ? theme.animals[targetCard.roleId].name
+      ? getRoleText(targetCard.roleId).name
       : "mục tiêu";
     const mimicName = step.mimicTarget
-      ? theme.animals[step.mimicTarget.roleId].shortLabel
+      ? getRoleText(step.mimicTarget.roleId).shortName
       : "";
 
     const summary =
       step.mode === "banish"
-        ? `${cardMeta.shortLabel} đuổi ${targetName}`
+        ? `${cardText.shortName} đuổi ${targetName}`
         : step.mode === "mimic_banish"
-          ? `${cardMeta.shortLabel} nhại ${mimicName} → đuổi ${targetName}`
-          : `${cardMeta.shortLabel} mượn chiêu ${targetName}`;
+          ? `${cardText.shortName} nhại ${mimicName} → đuổi ${targetName}`
+          : `${cardText.shortName} mượn chiêu ${targetName}`;
 
     return (
       <div className="flex h-full w-full items-center justify-between gap-2 border-2 border-amber-300 bg-black/80 px-2 sm:px-3">

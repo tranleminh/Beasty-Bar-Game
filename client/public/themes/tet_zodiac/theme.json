@@ -4,6 +4,7 @@
   "subtitle": "Cuộc đua lên Cổng Nam Thiên Môn ngày Xuân",
   "spriteMode": "spritesheet",
   "frameSize": 48,
+  "stringsFile": "strings.json",
   "palette": {
     "boardBg": "#450a0a",
     "boardBorder": "#fbbf24",

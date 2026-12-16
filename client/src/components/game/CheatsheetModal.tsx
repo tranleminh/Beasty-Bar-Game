@@ -7,6 +7,7 @@ import {
 } from "@game/shared";
 import { useTheme } from "../../theme/ThemeContext";
 import { AnimalSprite } from "../AnimalSprite";
+import { AbilityDescription } from "./AbilityDescription";
 
 interface CheatsheetModalProps {
   open: boolean;
@@ -19,7 +20,7 @@ export function CheatsheetModal({
   onClose,
   inMatch = true,
 }: CheatsheetModalProps) {
-  const { theme } = useTheme();
+  const { theme, t, getRoleText } = useTheme();
 
   // Sắp xếp cố định theo thứ tự sức mạnh từ 12 -> 1
   const sortedRoles = useMemo<AnimalRoleId[]>(() => {
@@ -43,14 +44,15 @@ export function CheatsheetModal({
 
   if (!open || !theme) return null;
 
-  const gateName = theme.zones.gate;
-  const banishedName = theme.zones.banished;
+  const gateName = t("zones.gateTitle");
+  const banishedName = t("zones.banishedTitle");
+  const cheatsheetTitle = t("ui.cheatsheetTitle");
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Bí Kíp 12 Con Giáp"
+      aria-label={cheatsheetTitle}
       onClick={onClose}
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-2 sm:p-4"
     >
@@ -79,7 +81,7 @@ export function CheatsheetModal({
               style={{ color: theme.palette.accent }}
               className="text-2xl leading-none font-bold sm:text-3xl"
             >
-              Bí Kíp 12 Con Giáp
+              {cheatsheetTitle}
             </h2>
             <p
               style={{ color: theme.palette.textMuted }}
@@ -92,7 +94,7 @@ export function CheatsheetModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng Bí Kíp"
+            aria-label="Đóng"
             className="cursor-pointer border-2 border-white/40 bg-black/50 px-2.5 py-0.5 text-xl leading-none hover:bg-white/15"
           >
             ✕
@@ -111,34 +113,34 @@ export function CheatsheetModal({
                 1. Luật Hàng Chờ 5 Ô (2 Vào — 1 Loại)
               </h3>
               <span className="border border-amber-300/50 bg-amber-500/15 px-2 py-0.5 text-xs text-amber-200 sm:text-sm">
-                Mục tiêu: Đưa nhiều con vào {gateName} nhất
+                Mục tiêu: Đưa nhiều thẻ vào {gateName} nhất
               </span>
             </div>
 
             {/* Sơ đồ 5 ô mini khớp chiều Trái -> Phải của bàn chơi */}
             <div className="mt-2.5 grid grid-cols-5 gap-1 text-center text-xs sm:gap-1.5 sm:text-sm">
               <div className="border border-rose-400/80 bg-rose-950/60 px-1 py-1.5 font-bold text-rose-300">
-                #5 Loại
+                {t("zones.slotKickLabel")}
                 <div className="text-[11px] font-normal opacity-85">
                   → {banishedName}
                 </div>
               </div>
               <div className="border border-white/25 bg-black/45 px-1 py-1.5 opacity-85">
-                #4
+                {t("zones.slotNeutralLabel", { pos: 4 })}
                 <div className="text-[11px] opacity-70">Ở lại</div>
               </div>
               <div className="border border-white/25 bg-black/45 px-1 py-1.5 opacity-85">
-                #3
+                {t("zones.slotNeutralLabel", { pos: 3 })}
                 <div className="text-[11px] opacity-70">Ở lại</div>
               </div>
               <div className="border border-emerald-400/80 bg-emerald-950/55 px-1 py-1.5 font-bold text-emerald-300">
-                #2 Vào
+                {t("zones.slotEnterLabel", { pos: 2 })}
                 <div className="text-[11px] font-normal opacity-85">
                   Ghi điểm
                 </div>
               </div>
               <div className="border border-amber-300 bg-amber-950/60 px-1 py-1.5 font-bold text-amber-300">
-                #1 Vào
+                {t("zones.slotEnterLabel", { pos: 1 })}
                 <div className="text-[11px] font-normal opacity-85">
                   Sát {gateName}
                 </div>
@@ -183,8 +185,12 @@ export function CheatsheetModal({
                 2. Bảng Sức Mạnh 12 → 1
               </h3>
               <div className="flex flex-wrap items-center gap-2 text-xs opacity-85 sm:text-sm">
-                <span className="text-amber-300">↻ Lặp mỗi lượt</span>
-                <span className="text-cyan-300">◎ Chọn mục tiêu</span>
+                <span className="text-amber-300">
+                  ↻ {t("ui.timingRecurring")}
+                </span>
+                <span className="text-cyan-300">
+                  ◎ {t("ui.requiresTargetTag")}
+                </span>
                 <span>★ Điểm phụ</span>
               </div>
             </div>
@@ -193,6 +199,7 @@ export function CheatsheetModal({
               {sortedRoles.map((roleId) => {
                 const spec = ANIMAL_ROLE_SPECS[roleId];
                 const meta = theme.animals[roleId];
+                const roleText = getRoleText(roleId);
                 return (
                   <div
                     key={roleId}
@@ -214,23 +221,23 @@ export function CheatsheetModal({
                       <AnimalSprite roleId={roleId} size={32} animated={false} />
                     </div>
 
-                    {/* Tên + Nhãn + 1 dòng mô tả chiêu */}
+                    {/* Tên + Nhãn + Mô tả chiêu */}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-tight">
                         <strong className="text-base sm:text-lg">
-                          {meta.name}
+                          {roleText.name}
                         </strong>
                         <span className="text-xs text-amber-300 sm:text-sm">
                           ★{spec.points}
                         </span>
                         {spec.isRecurring && (
                           <span className="border border-amber-400/60 bg-amber-500/15 px-1 text-[11px] leading-tight text-amber-200">
-                            ↻ Lặp
+                            ↻ {t("ui.timingRecurring")}
                           </span>
                         )}
                         {spec.requiresTarget && (
                           <span className="border border-cyan-400/60 bg-cyan-500/15 px-1 text-[11px] leading-tight text-cyan-200">
-                            ◎ Chọn
+                            ◎ {t("ui.requiresTargetTag")}
                           </span>
                         )}
                       </div>
@@ -238,7 +245,10 @@ export function CheatsheetModal({
                         style={{ color: theme.palette.textMuted }}
                         className="mt-0.5 text-sm leading-snug opacity-90 sm:text-base"
                       >
-                        {meta.abilitySummary}
+                        <AbilityDescription
+                          abilityName={roleText.abilityName}
+                          description={roleText.detailDesc}
+                        />
                       </p>
                     </div>
                   </div>

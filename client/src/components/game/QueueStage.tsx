@@ -11,6 +11,7 @@ import { useThemeAsset } from "../../theme/useThemeAsset";
 import type { VfxId } from "../../theme/types";
 import { AnimalSprite, NpcSprite } from "../AnimalSprite";
 import { VfxSprite } from "../VfxSprite";
+import { AbilityDescription } from "./AbilityDescription";
 import type { PlaybackSpeed } from "./TopBar";
 import { EMPTY_ANIM_FX, type AnimationFxState } from "./useAnimationPlayer";
 
@@ -31,11 +32,11 @@ interface QueueStageProps {
 }
 
 const VISUAL_SLOTS = [
-  { queueIndex: 4, label: "#5 Loại", isDanger: true, isGate: false },
-  { queueIndex: 3, label: "#4", isDanger: false, isGate: false },
-  { queueIndex: 2, label: "#3", isDanger: false, isGate: false },
-  { queueIndex: 1, label: "#2 Vào", isDanger: false, isGate: true },
-  { queueIndex: 0, label: "#1 Vào", isDanger: false, isGate: true },
+  { queueIndex: 4, slotPos: 5, isDanger: true, isGate: false },
+  { queueIndex: 3, slotPos: 4, isDanger: false, isGate: false },
+  { queueIndex: 2, slotPos: 3, isDanger: false, isGate: false },
+  { queueIndex: 1, slotPos: 2, isDanger: false, isGate: true },
+  { queueIndex: 0, slotPos: 1, isDanger: false, isGate: true },
 ] as const;
 
 const LONG_PRESS_MS = 360;
@@ -76,7 +77,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
   onInspect: (roleId: AnimalRoleId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
 }) {
-  const { theme } = useTheme();
+  const { theme, getRoleText } = useTheme();
   const holdTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -85,6 +86,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
 
   const spec = ANIMAL_ROLE_SPECS[card.roleId];
   const meta = theme.animals[card.roleId];
+  const roleText = getRoleText(card.roleId);
 
   const isDisabledInTargetMode =
     isAnimating || (targetSelectionActive && !isValidTarget);
@@ -187,9 +189,9 @@ const QueueSlotCard = memo(function QueueSlotCard({
         title={
           targetSelectionActive
             ? isValidTarget
-              ? `Bấm để chọn ${meta.name}`
-              : `${meta.name} không phải mục tiêu hợp lệ`
-            : `${meta.name} (Sức mạnh ${spec.rank}) — Bấm để xem chiêu`
+              ? `Bấm để chọn ${roleText.name}`
+              : `${roleText.name} không phải mục tiêu hợp lệ`
+            : `${roleText.name} (Sức mạnh ${spec.rank}) — Bấm để xem chiêu`
         }
       >
       {/* Nhãn nổi cố định vị trí (absolute) để không đẩy khung hàng chờ */}
@@ -261,7 +263,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
 
       {/* Tên ngắn dưới chân trên màn hình vừa/lớn */}
       <span className="mt-1 hidden max-w-[76px] truncate bg-black/65 px-1 text-xs leading-tight sm:inline-block lg:max-w-[96px] lg:text-sm">
-        {meta.shortLabel}
+        {roleText.shortName}
       </span>
       </motion.div>
     </motion.div>
@@ -283,7 +285,7 @@ export function QueueStage({
   onInspect,
   onHoverRole,
 }: QueueStageProps) {
-  const { theme } = useTheme();
+  const { theme, t, getRoleText } = useTheme();
   const gateUrl = useThemeAsset(theme?.boardAssets?.gate);
   const queuePathUrl = useThemeAsset(theme?.boardAssets?.queuePath);
   const banishedUrl = useThemeAsset(theme?.boardAssets?.banished);
@@ -320,8 +322,12 @@ export function QueueStage({
 
   if (!theme) return null;
 
-  const hoveredMeta = hoveredRoleId ? theme.animals[hoveredRoleId] : null;
+  const hoveredRoleText = hoveredRoleId ? getRoleText(hoveredRoleId) : null;
   const hoveredSpec = hoveredRoleId ? ANIMAL_ROLE_SPECS[hoveredRoleId] : null;
+  const gateTitle = t("zones.gateTitle");
+  const banishedTitle = t("zones.banishedTitle");
+  const queueTitle = t("zones.queueTitle");
+  const unitSingular = t("zones.unitSingular");
 
   const gateGlowing = animFx.enteringGateCardIds.length > 0;
   const enforcerActive = activeNpcSet.has("npc_enforcer");
@@ -344,7 +350,7 @@ export function QueueStage({
             size={36}
           />
           <div className="text-left leading-tight">
-            <div className="text-sm text-rose-300">{theme.zones.banished}</div>
+            <div className="text-sm text-rose-300">{banishedTitle}</div>
             <div className="text-xs opacity-80">
               Đã loại: <strong>{state.banishedZone.length}</strong>
             </div>
@@ -368,7 +374,7 @@ export function QueueStage({
           }`}
         >
           <div className="text-right leading-tight">
-            <div className="text-sm text-amber-300">{theme.zones.gate}</div>
+            <div className="text-sm text-amber-300">{gateTitle}</div>
             <div className="text-xs opacity-80">
               Đã vào: <strong>{state.gateZone.length}</strong>
             </div>
@@ -388,7 +394,7 @@ export function QueueStage({
         </div>
       </div>
 
-      {/* === SÂN KHẤU CHÍNH (có hiệu ứng rung màn hình khi Sửu húc / Tí nổ pháo / Thiên Lôi) === */}
+      {/* === SÂN KHẤU CHÍNH (có hiệu ứng rung màn hình khi chiêu mạnh / NPC đẩy khỏi hàng) === */}
       <motion.div
         animate={
           animFx.screenShake ? { x: [0, -6, 6, -4, 4, 0] } : { x: 0 }
@@ -402,16 +408,16 @@ export function QueueStage({
         }}
         className="flex w-full max-w-6xl items-end justify-between gap-2 border-2 p-2 shadow-[4px_4px_0_0_#000] transition-colors sm:p-3 md:gap-4 md:border-4 md:p-4"
       >
-        {/* Cột Trái (Desktop): Vực Hạ Giới + Thiên Lôi */}
+        {/* Cột Trái (Desktop): Khu bị loại + NPC giữ cửa sau */}
         <div className="hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px]">
           <div className="mb-1 text-center text-lg leading-none text-rose-300">
-            {theme.zones.banished} ({state.banishedZone.length})
+            {banishedTitle} ({state.banishedZone.length})
           </div>
           <div className="relative flex h-[96px] w-full items-end justify-center lg:h-[112px]">
             {banishedUrl ? (
               <img
                 src={banishedUrl}
-                alt={theme.zones.banished}
+                alt={banishedTitle}
                 decoding="async"
                 className={`pixelated h-full w-full object-contain ${
                   enforcerActive ? "brightness-115" : ""
@@ -419,7 +425,7 @@ export function QueueStage({
               />
             ) : (
               <div className="flex h-[84px] w-[124px] items-center justify-center border-2 border-dashed border-rose-400/70 bg-black/40 text-sm">
-                {theme.zones.banished}
+                {banishedTitle}
               </div>
             )}
           </div>
@@ -442,27 +448,27 @@ export function QueueStage({
           </div>
         </div>
 
-        {/* Cột Giữa: Con Đường Mây & 5 Ô Hàng Chờ (Framer Motion LayoutGroup) */}
+        {/* Cột Giữa: Hàng chờ 5 ô (Framer Motion LayoutGroup) */}
         <div className="flex min-w-0 flex-1 flex-col items-center">
           <div className="mb-1 hidden w-full items-center justify-between text-base opacity-85 md:flex">
-            <span className="text-rose-300">← #5 Bị loại</span>
+            <span className="text-rose-300">{t("zones.banishedRuleHint")}</span>
             <span
               style={{
                 color: targetSelectionActive ? "#22d3ee" : theme.palette.accent,
               }}
             >
               {targetSelectionActive
-                ? "Bấm vào 1 linh thú đang phát sáng để chọn mục tiêu"
-                : `${theme.zones.queue} (${visibleQueueCount}/5)`}
+                ? `Bấm vào 1 ${unitSingular} đang phát sáng để chọn mục tiêu`
+                : `${queueTitle} (${visibleQueueCount}/5)`}
             </span>
-            <span className="text-emerald-300">#1–#2 Vào Cổng →</span>
+            <span className="text-emerald-300">{t("zones.gateRuleHint")}</span>
           </div>
 
           <div className="relative flex h-[132px] w-full items-end justify-center sm:h-[154px] lg:h-[190px]">
             {queuePathUrl ? (
               <img
                 src={queuePathUrl}
-                alt={theme.zones.queue}
+                alt={queueTitle}
                 decoding="async"
                 className="pixelated pointer-events-none absolute inset-x-0 bottom-0 h-[108px] w-full object-fill sm:h-[126px] lg:h-[154px]"
               />
@@ -472,10 +478,15 @@ export function QueueStage({
 
             <LayoutGroup id={`queue-stage-${state.gameId}`}>
               <div className="relative z-10 grid w-full grid-cols-5 items-end gap-1 px-0.5 pb-2 sm:gap-2 sm:px-2 sm:pb-3">
-                {VISUAL_SLOTS.map(({ queueIndex, label, isDanger, isGate }) => {
+                {VISUAL_SLOTS.map(({ queueIndex, slotPos, isDanger, isGate }) => {
                   const rawCard = state.queue[queueIndex];
                   const card =
                     rawCard && !hiddenSet.has(rawCard.id) ? rawCard : undefined;
+                  const slotLabel = isDanger
+                    ? t("zones.slotKickLabel", { pos: slotPos })
+                    : isGate
+                      ? t("zones.slotEnterLabel", { pos: slotPos })
+                      : t("zones.slotNeutralLabel", { pos: slotPos });
                   return (
                     <div
                       key={queueIndex}
@@ -517,7 +528,7 @@ export function QueueStage({
                                 : "border-white/30 bg-black/30 text-white/55"
                           }`}
                         >
-                          Trống
+                          {t("zones.slotEmptyLabel")}
                         </div>
                       )}
 
@@ -530,7 +541,7 @@ export function QueueStage({
                               : "opacity-80"
                         }`}
                       >
-                        {label}
+                        {slotLabel}
                       </span>
                     </div>
                   );
@@ -540,16 +551,16 @@ export function QueueStage({
           </div>
         </div>
 
-        {/* Cột Phải (Desktop): Cổng Nam Thiên Môn + Nam Tào & Bắc Đẩu */}
+        {/* Cột Phải (Desktop): Cổng ghi điểm + 2 NPC canh cổng */}
         <div className="hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px]">
           <div className="mb-1 text-center text-lg leading-none text-amber-300">
-            {theme.zones.gate} ({state.gateZone.length})
+            {gateTitle} ({state.gateZone.length})
           </div>
           <div className="relative flex h-[96px] w-full items-end justify-center lg:h-[112px]">
             {gateUrl ? (
               <img
                 src={gateUrl}
-                alt={theme.zones.gate}
+                alt={gateTitle}
                 decoding="async"
                 className={`pixelated h-full w-full object-contain ${
                   gateGlowing ? "brightness-115" : ""
@@ -560,7 +571,7 @@ export function QueueStage({
                 style={{ borderColor: theme.palette.accent }}
                 className="flex h-[84px] w-[124px] items-center justify-center border-2 border-dashed bg-black/40 text-sm"
               >
-                {theme.zones.gate}
+                {gateTitle}
               </div>
             )}
           </div>
@@ -583,23 +594,25 @@ export function QueueStage({
       <div
         style={{
           backgroundColor: theme.palette.panelBg,
-          borderColor: hoveredMeta
+          borderColor: hoveredRoleText
             ? theme.palette.accent
             : `${theme.palette.boardBorder}66`,
         }}
-        className="hidden h-9 w-full max-w-3xl items-center justify-center border px-3 text-center text-lg md:flex"
+        className="hidden min-h-9 w-full max-w-3xl items-center justify-center border px-3 py-1.5 text-center text-lg leading-snug md:flex"
       >
-        {hoveredMeta && hoveredSpec ? (
+        {hoveredRoleText && hoveredSpec ? (
           <span className="truncate">
             <strong style={{ color: theme.palette.accent }}>
-              [{hoveredSpec.rank}] {hoveredMeta.name}:
+              [{hoveredSpec.rank}] {hoveredRoleText.name}:
             </strong>{" "}
-            {hoveredMeta.abilitySummary}
+            <AbilityDescription
+              abilityName={hoveredRoleText.abilityName}
+              description={hoveredRoleText.shortDesc}
+            />
           </span>
         ) : (
           <span className="opacity-70">
-            Di chuột lên thẻ bài để xem nhanh chiêu · Bấm nút &ldquo;?&rdquo;
-            hoặc chạm vào linh thú để mở bảng chi tiết
+            {t("zones.stageHint", { unit: unitSingular })}
           </span>
         )}
       </div>

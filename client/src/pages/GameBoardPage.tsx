@@ -323,7 +323,7 @@ function summarizeEvents(events: readonly GameEvent[]): string {
       case "MIMIC_TRANSFORM":
         return "Mượn chiêu";
       case "ENTER_GATE":
-        return "Vào Cổng!";
+        return "Vào cổng!";
       case "KICK":
         return "Đá #5";
       case "DRAW_CARD":
@@ -347,21 +347,24 @@ const PRESET_ORDER: SandboxPreset[] = [
 const PRESET_LABEL: Record<SandboxPreset, string> = {
   endgame: "Lượt cuối",
   combo_7: "Combo 7 bước",
-  combo_tiger: "Combo Hổ & VFX",
-  four: "Hàng: 4 con",
-  one: "Hàng: 1 con",
+  combo_tiger: "Combo #10 & VFX",
+  four: "Hàng: 4 thẻ",
+  one: "Hàng: 1 thẻ",
   empty: "Hàng: Trống",
 };
 
-function getSandboxHint(preset: SandboxPreset): string | null {
+function getSandboxHint(
+  preset: SandboxPreset,
+  getRoleName: (roleId: AnimalRoleId) => string,
+): string | null {
   if (preset === "endgame") {
-    return "Mẹo test 3.4: Đánh lá Ngọ (7) cuối cùng để mở Bảng Tổng Kết Tết!";
+    return `Mẹo test: Đánh lá ${getRoleName("07_blocker")} cuối cùng để mở Bảng Tổng Kết!`;
   }
   if (preset === "combo_7") {
-    return "Mẹo test 3.3: Đánh lá Hợi (6) để xem trọn chuỗi 7 bước liên hoàn!";
+    return `Mẹo test: Đánh lá ${getRoleName("06_reverser")} để xem trọn chuỗi 7 bước liên hoàn!`;
   }
   if (preset === "combo_tiger") {
-    return "Mẹo test 3.3: Đánh lá Dần (10) để xem Hổ ăn 2 con rồi bị Ngọ chặn!";
+    return `Mẹo test: Đánh lá ${getRoleName("10_predator")} để xem loại 2 thẻ rồi bị ${getRoleName("07_blocker")} chặn!`;
   }
   return null;
 }
@@ -447,7 +450,7 @@ export function GameBoardPage({
   onBack?: () => void;
   online?: OnlineBoardProps;
 }) {
-  const { theme } = useTheme();
+  const { theme, getRoleText } = useTheme();
   const { playSfx, setBgmPhase, activeBgmPhase } = useSound();
   const cardBackUrl = useThemeAsset(theme?.boardAssets?.cardBack);
   const { queueSprite, handSprite } = useResponsiveSpriteSizes();
@@ -474,7 +477,7 @@ export function GameBoardPage({
   const [lastTurnLog, setLastTurnLog] = useState<string | null>(() =>
     online
       ? `Phòng ${online.roomCode} — Trận đấu Online đã bắt đầu!`
-      : "Ván đấu Local 2 người chơi (12 lá mỗi bên) — Chúc khai xuân may mắn!",
+      : "Ván đấu Local 2 người chơi (12 lá mỗi bên) — Chúc bạn chơi vui vẻ!",
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hideGameOverModal, setHideGameOverModal] = useState(false);
@@ -516,7 +519,7 @@ export function GameBoardPage({
     setInspectedRole(null);
     setHoveredRoleId(null);
     setLastTurnLog(
-      `Ván mới (${online.sanitizedState.gameId}) đã bắt đầu — Chúc khai xuân may mắn!`,
+      `Ván mới (${online.sanitizedState.gameId}) đã bắt đầu — Chúc bạn chơi vui vẻ!`,
     );
   }, [online, cancelAnimation]);
 
@@ -790,7 +793,7 @@ export function GameBoardPage({
     } else {
       applyFreshState(
         createSandboxState(sandboxGroup, sandboxPreset),
-        getSandboxHint(sandboxPreset),
+        getSandboxHint(sandboxPreset, (id) => getRoleText(id).name),
       );
     }
   };
@@ -800,7 +803,7 @@ export function GameBoardPage({
     setMode("local");
     applyFreshState(
       createLocalMatch(count),
-      `Ván đấu Local ${count} người chơi (12 lá mỗi bên) — Chúc khai xuân may mắn!`,
+      `Ván đấu Local ${count} người chơi (12 lá mỗi bên) — Chúc bạn chơi vui vẻ!`,
     );
   };
 
@@ -814,7 +817,7 @@ export function GameBoardPage({
     } else {
       applyFreshState(
         createSandboxState(sandboxGroup, sandboxPreset),
-        getSandboxHint(sandboxPreset),
+        getSandboxHint(sandboxPreset, (id) => getRoleText(id).name),
       );
     }
   };
@@ -840,7 +843,7 @@ export function GameBoardPage({
     setSandboxPreset(nextPreset);
     applyFreshState(
       createSandboxState(sandboxGroup, nextPreset),
-      getSandboxHint(nextPreset),
+      getSandboxHint(nextPreset, (id) => getRoleText(id).name),
     );
   };
 
@@ -1072,7 +1075,7 @@ export function GameBoardPage({
                     <button
                       type="button"
                       onClick={cycleSandboxHand}
-                      title="Đổi 4 lá trên tay để test đủ 12 con giáp"
+                      title="Đổi 4 lá trên tay để test đủ 12 nhân vật"
                       className="cursor-pointer border border-cyan-400/60 bg-black/50 px-1.5 py-0.5 text-cyan-200 hover:bg-white/10 sm:px-2"
                     >
                       Nhóm {sandboxGroup + 1}/3
@@ -1358,7 +1361,7 @@ export function GameBoardPage({
         />
       )}
 
-      {/* Popup Bí Kíp 12 Con Giáp — mở/đóng độc lập, không ảnh hưởng trạng thái đang chọn */}
+      {/* Popup Cẩm Nang 12 Nhân Vật — mở/đóng độc lập, không ảnh hưởng trạng thái đang chọn */}
       <CheatsheetModal
         open={showCheatsheet}
         onClose={() => setShowCheatsheet(false)}

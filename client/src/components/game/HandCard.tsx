@@ -31,7 +31,7 @@ export const HandCard = memo(function HandCard({
   onInspect,
   onHoverRole,
 }: HandCardProps) {
-  const { theme } = useTheme();
+  const { theme, t, getRoleText } = useTheme();
   const holdTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -40,6 +40,7 @@ export const HandCard = memo(function HandCard({
 
   const spec = ANIMAL_ROLE_SPECS[card.roleId];
   const meta = theme.animals[card.roleId];
+  const roleText = getRoleText(card.roleId);
   const playerColor = getPlayerColor(card.ownerId);
 
   const clearHold = () => {
@@ -131,7 +132,7 @@ export const HandCard = memo(function HandCard({
           </span>
           <button
             type="button"
-            aria-label={`Xem chi tiết ${meta.name}`}
+            aria-label={`Xem chi tiết ${roleText.name}`}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
@@ -144,7 +145,7 @@ export const HandCard = memo(function HandCard({
         </div>
       </div>
 
-      {/* Giữa: Sprite con thú */}
+      {/* Giữa: Sprite nhân vật */}
       <div className="my-1 flex items-center justify-center">
         <AnimalSprite
           roleId={card.roleId}
@@ -153,25 +154,25 @@ export const HandCard = memo(function HandCard({
         />
       </div>
 
-      {/* Dưới: Tên con giáp + ký hiệu nhanh loại chiêu */}
+      {/* Dưới: Tên thẻ + ký hiệu nhanh loại chiêu */}
       <div className="w-full">
         <div className="truncate text-sm leading-tight font-bold sm:text-lg">
-          <span className="sm:hidden">{meta.shortLabel}</span>
-          <span className="hidden sm:inline">{meta.name}</span>
+          <span className="sm:hidden">{roleText.shortName}</span>
+          <span className="hidden sm:inline">{roleText.name}</span>
         </div>
         <div className="mt-0.5 flex items-center justify-center gap-1 text-[11px] leading-none opacity-80 sm:text-xs">
           {spec.isRecurring && (
-            <span className="text-amber-300" title="Lặp lại mỗi lượt">
-              ↻ Lặp
+            <span className="text-amber-300" title={t("ui.timingRecurring")}>
+              ↻ {t("ui.timingRecurring")}
             </span>
           )}
           {spec.requiresTarget && (
-            <span className="text-cyan-300" title="Cần chọn mục tiêu">
-              ◎ Chọn
+            <span className="text-cyan-300" title={t("ui.requiresTargetTag")}>
+              ◎ {t("ui.requiresTargetTag")}
             </span>
           )}
           {!spec.isRecurring && !spec.requiresTarget && (
-            <span className="opacity-70">⚡ Tức thì</span>
+            <span className="opacity-70">⚡ {t("ui.timingInstant")}</span>
           )}
         </div>
       </div>

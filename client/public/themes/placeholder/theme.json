@@ -4,6 +4,7 @@
   "subtitle": "Chế độ khung tạm để kiểm thử logic và bố cục",
   "spriteMode": "placeholder",
   "frameSize": 48,
+  "stringsFile": "strings.json",
   "palette": {
     "boardBg": "#1e293b",
     "boardBorder": "#94a3b8",

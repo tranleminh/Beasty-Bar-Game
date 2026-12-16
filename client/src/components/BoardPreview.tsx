@@ -34,7 +34,7 @@ function useAssetUrl(relPath?: string): string | null {
 }
 
 export function BoardPreview({ state }: { state: SpriteState }) {
-  const { theme } = useTheme();
+  const { theme, t } = useTheme();
 
   const gateUrl = useAssetUrl(theme?.boardAssets?.gate);
   const queuePathUrl = useAssetUrl(theme?.boardAssets?.queuePath);
@@ -43,13 +43,17 @@ export function BoardPreview({ state }: { state: SpriteState }) {
 
   if (!theme) return null;
 
+  const gateTitle = t("zones.gateTitle");
+  const queueTitle = t("zones.queueTitle");
+  const banishedTitle = t("zones.banishedTitle");
+
   return (
     <section className="mt-8 pb-4">
       <h2 style={{ color: theme.palette.accent }} className="mb-3 text-3xl">
-        Nền Bàn Chơi &amp; Lưng Lá Bài (Ticket 2.4A)
+        Nền Bàn Chơi &amp; Lưng Lá Bài
       </h2>
 
-      {/* 1. Ghép thử sân khấu thực tế: Vực Hạ Giới + 5 ô Đường Mây + Cổng */}
+      {/* 1. Ghép thử sân khấu thực tế: Khu Bị Loại + 5 ô Hàng Chờ + Cổng Ghi Điểm */}
       <div
         style={{
           backgroundColor: theme.palette.panelBg,
@@ -62,33 +66,33 @@ export function BoardPreview({ state }: { state: SpriteState }) {
           className="mb-3 flex flex-wrap items-center justify-between gap-2 text-lg"
         >
           <span>
-            Xem trước sân khấu ghép thật (hướng chạy: Phải → Trái vào{" "}
-            <strong>{theme.zones.gate}</strong>)
+            Xem trước sân khấu ghép thật (hướng chạy: Trái → Phải vào{" "}
+            <strong>{gateTitle}</strong>)
           </span>
           <span className="text-base opacity-80">
-            Kiểm tra độ nổi của nhân vật trên nền đường mây
+            Kiểm tra độ nổi của nhân vật trên nền hàng chờ
           </span>
         </div>
 
         <div className="overflow-x-auto pb-2">
           <div className="mx-auto flex min-w-[740px] items-end justify-between gap-2 rounded border-2 border-black/60 bg-black/35 px-3 py-4">
-            {/* Cuối hàng (Trái): Vực Hạ Giới + Thiên Lôi */}
+            {/* Cuối hàng (Trái): Khu bị loại + NPC giữ cửa sau */}
             <div className="flex w-[160px] shrink-0 flex-col items-center">
               <div className="mb-1 text-base text-rose-300">
-                {theme.zones.banished}
+                {banishedTitle}
               </div>
               <div className="relative flex h-[120px] w-full items-end justify-center">
                 {banishedUrl ? (
                   <img
                     src={banishedUrl}
-                    alt={theme.zones.banished}
+                    alt={banishedTitle}
                     loading="lazy"
                     decoding="async"
                     className="pixelated h-[108px] w-[162px] object-contain"
                   />
                 ) : (
                   <div className="flex h-[96px] w-[144px] items-center justify-center border-2 border-dashed border-rose-400/70 bg-black/40 text-center text-base">
-                    {theme.zones.banished}
+                    {banishedTitle}
                   </div>
                 )}
               </div>
@@ -97,16 +101,16 @@ export function BoardPreview({ state }: { state: SpriteState }) {
               </div>
             </div>
 
-            {/* Giữa sân: Con đường mây 5 ô + đứng thử 3 con giáp tiến về Cổng */}
+            {/* Giữa sân: Hàng chờ 5 ô + đứng thử 3 nhân vật tiến về Cổng */}
             <div className="flex flex-1 flex-col items-center">
               <div className="mb-1 text-base text-amber-200">
-                {theme.zones.queue} (5 ô)
+                {queueTitle}
               </div>
               <div className="relative flex h-[132px] w-full max-w-[440px] items-end justify-center">
                 {queuePathUrl ? (
                   <img
                     src={queuePathUrl}
-                    alt={theme.zones.queue}
+                    alt={queueTitle}
                     loading="lazy"
                     decoding="async"
                     className="pixelated h-[118px] w-full object-fill"
@@ -124,7 +128,7 @@ export function BoardPreview({ state }: { state: SpriteState }) {
                   </div>
                 )}
 
-                {/* Hàng 5 ô đặt nhân vật thử nghiệm đè lên nền đường mây */}
+                {/* Hàng 5 ô đặt nhân vật thử nghiệm đè lên nền hàng chờ */}
                 <div className="pointer-events-none absolute inset-x-0 bottom-3 grid grid-cols-5 place-items-center px-1">
                   <div className="flex h-[52px] w-[52px] items-center justify-center border border-dashed border-amber-300/40 text-xs text-amber-200/70">
                     Ô 5
@@ -153,24 +157,26 @@ export function BoardPreview({ state }: { state: SpriteState }) {
                 </div>
               </div>
               <div className="mt-2 grid w-full max-w-[440px] grid-cols-5 text-center text-sm opacity-80">
-                <span className="text-rose-400">#5 Loại</span>
-                <span>#4 Giữ</span>
-                <span>#3 Giữ</span>
-                <span>#2 Vào</span>
-                <span>#1 Vào</span>
+                <span className="text-rose-400">
+                  {t("zones.slotKickLabel", { pos: 5 })}
+                </span>
+                <span>{t("zones.slotNeutralLabel", { pos: 4 })}</span>
+                <span>{t("zones.slotNeutralLabel", { pos: 3 })}</span>
+                <span>{t("zones.slotEnterLabel", { pos: 2 })}</span>
+                <span>{t("zones.slotEnterLabel", { pos: 1 })}</span>
               </div>
             </div>
 
-            {/* Đầu hàng (Phải): Cổng Nam Thiên Môn + Nam Tào / Bắc Đẩu */}
+            {/* Đầu hàng (Phải): Cổng Ghi Điểm + 2 NPC canh cổng */}
             <div className="flex w-[170px] shrink-0 flex-col items-center">
               <div className="mb-1 text-base text-amber-300">
-                {theme.zones.gate}
+                {gateTitle}
               </div>
               <div className="relative flex h-[120px] w-full items-end justify-center">
                 {gateUrl ? (
                   <img
                     src={gateUrl}
-                    alt={theme.zones.gate}
+                    alt={gateTitle}
                     loading="lazy"
                     decoding="async"
                     className="pixelated h-[108px] w-[162px] object-contain"
@@ -180,7 +186,7 @@ export function BoardPreview({ state }: { state: SpriteState }) {
                     style={{ borderColor: theme.palette.accent }}
                     className="flex h-[96px] w-[144px] items-center justify-center border-2 border-dashed bg-black/40 text-center text-base"
                   >
-                    {theme.zones.gate}
+                    {gateTitle}
                   </div>
                 )}
               </div>
@@ -193,30 +199,30 @@ export function BoardPreview({ state }: { state: SpriteState }) {
         </div>
       </div>
 
-      {/* 2. Soi lẻ từng Asset + Lưng Lá Bài Tết */}
+      {/* 2. Soi lẻ từng Asset + Lưng Lá Bài */}
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           {
-            title: "Cổng Nam Thiên Môn",
-            meta: "gate_heaven.png — 144×96 px",
+            title: gateTitle,
+            meta: theme.boardAssets?.gate ?? "gate asset",
             url: gateUrl,
             imgClass: "h-[96px] w-[144px]",
           },
           {
-            title: "Con Đường Mây (5 Ô)",
-            meta: "queue_path.png — 360×96 px",
+            title: queueTitle,
+            meta: theme.boardAssets?.queuePath ?? "queue path asset",
             url: queuePathUrl,
             imgClass: "h-[72px] w-full object-contain",
           },
           {
-            title: "Vực Hạ Giới",
-            meta: "banished_abyss.png — 144×96 px",
+            title: banishedTitle,
+            meta: theme.boardAssets?.banished ?? "banished asset",
             url: banishedUrl,
             imgClass: "h-[96px] w-[144px]",
           },
           {
-            title: "Lưng Lá Bài Tết",
-            meta: "card_back.png — 72×102 px",
+            title: "Lưng Lá Bài",
+            meta: theme.boardAssets?.cardBack ?? "card back asset",
             url: cardBackUrl,
             imgClass: "h-[102px] w-[72px]",
           },

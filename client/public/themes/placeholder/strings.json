@@ -1,0 +1,145 @@
+{
+  "meta": {
+    "gameTitle": "Beasty Bar · Quán Bar Thú Hoang",
+    "gameSubtitle": "Bản gốc Beasty Bar · Đấu trí trước Cửa Quán Bar VIP",
+    "lobbyTagline": "Đấu trí 2–4 người chơi · Đưa quái thú vào {gateTitle}"
+  },
+  "zones": {
+    "queueTitle": "Hàng Chờ Trước Cổng Bar",
+    "gateTitle": "Cửa Quán Bar VIP",
+    "gateRuleHint": "#1–#2 Vào Quán →",
+    "banishedTitle": "Hẻm Sau (Bị Đuổi)",
+    "banishedRuleHint": "← #5 Ra Hẻm Sau",
+    "slotEnterLabel": "#{pos} Vào Bar",
+    "slotKickLabel": "#5 Đuổi",
+    "slotNeutralLabel": "#{pos}",
+    "slotEmptyLabel": "Trống",
+    "stageHint": "Di chuột lên thẻ để xem chiêu · Bấm \"?\" hoặc chạm {unit} để mở hồ sơ",
+    "unitSingular": "quái thú"
+  },
+  "npcs": {
+    "banishName": "Bảo Vệ Cửa Sau",
+    "gateLeftName": "Bảo Vệ Trái",
+    "gateRightName": "Bảo Vệ Phải"
+  },
+  "stages": {
+    "midEyebrow": "✦ GIỜ CAO ĐIỂM · NHẠC BAR NỔI LÊN ✦",
+    "midTitle": "Khách VIP đang kéo đến quán ngày càng đông!",
+    "midSubtitle": "Cửa Quán Bar VIP bắt đầu chật kín",
+    "lateEyebrow": "⚡ SẮP ĐÓNG CỬA · CHẠY NƯỚC RÚT ⚡",
+    "lateTitle": "Sắp đóng cửa! Hàng chờ trước quán đang cực căng!",
+    "lateSubtitle": "Từng lượt cuối sẽ quyết định ai được vào tiệc VIP"
+  },
+  "events": {
+    "cardPlayed": "{animal} xếp vào cuối hàng trước quán!",
+    "abilityTriggered": "{animal} kích hoạt chiêu {abilityName}!",
+    "enterGate": "{gateTitle} mở cửa! 2 {unit} đầu hàng bước vào quẩy!",
+    "kick": "{banishNpc} mời {animal} ra {banishedTitle}!",
+    "queueSlide": "Hàng chờ dồn lên sát cửa quán!",
+    "swap": "{actor} đổi chỗ với {target}!",
+    "advance": "{actor} chen lên phía trước!",
+    "pushBack": "{actor} đẩy {target} lùi lại!",
+    "banishCard": "{actor} đuổi {count} khách khỏi hàng!",
+    "apexClash": "{actor} thấy đồng loại nên bỏ ra Hẻm Sau!",
+    "reverseQueue": "{actor} làm hàng chờ lộn ngược từ đầu tới cuối!",
+    "sortQueue": "{actor} sắp xếp lại hàng theo cấp độ VIP!",
+    "copyAbility": "{actor} bắt chước chiêu {abilityName} của {target}!",
+    "blocked": "{blocker} chặn cửa trước {actor}!",
+    "gameOver": "Quán Bar đóng cửa! Tổng kết khách VIP!"
+  },
+  "ui": {
+    "cheatsheetTitle": "Sổ Tay Quán Bar Thú Hoang",
+    "timingInstant": "Ra chiêu ngay",
+    "timingRecurring": "Lặp mỗi lượt",
+    "requiresTargetTag": "Chọn mục tiêu",
+    "gameOverEnteredLabel": "{count} {unit} vào {gateTitle}",
+    "gameOverTitleWin": "🎉 Ông Hoàng Tiệc VIP!",
+    "gameOverTitleDraw": "🤝 Hòa Bất Phân Thắng Bại!"
+  },
+  "roles": {
+    "12_apex": {
+      "name": "Sư Tử (#12)",
+      "shortName": "SƯ TỬ",
+      "abilityName": "",
+      "shortDesc": "Đuổi hết Khỉ rồi lên đầu hàng; gặp Sư Tử khác thì tự rời hàng.",
+      "detailDesc": "Đuổi toàn bộ Khỉ khỏi hàng rồi tiến lên đầu hàng; nếu đã có Sư Tử khác thì Sư Tử mới tự ra Hẻm Sau."
+    },
+    "11_charger": {
+      "name": "Hà Mã (#11)",
+      "shortName": "HÀ MÃ",
+      "abilityName": "",
+      "shortDesc": "Mỗi lượt ủi vượt các con yếu hơn; dừng lại khi gặp Ngựa Vằn.",
+      "detailDesc": "Lặp lại mỗi lượt — húc vượt qua mọi quái thú yếu hơn cho đến khi bị Ngựa Vằn hoặc con mạnh hơn chặn."
+    },
+    "10_predator": {
+      "name": "Cá Sấu (#10)",
+      "shortName": "CÁ SẤU",
+      "abilityName": "",
+      "shortDesc": "Mỗi lượt ăn đuổi các con yếu hơn phía trước; dừng khi gặp Ngựa Vằn.",
+      "detailDesc": "Lặp lại mỗi lượt — đuổi hết các quái thú yếu hơn phía trước ra Hẻm Sau; dừng lại khi gặp Ngựa Vằn."
+    },
+    "09_sorter": {
+      "name": "Rắn (#09)",
+      "shortName": "RẮN",
+      "abilityName": "",
+      "shortDesc": "Sắp xếp toàn bộ hàng chờ theo sức mạnh giảm dần.",
+      "detailDesc": "Xếp lại toàn bộ hàng chờ theo thứ tự sức mạnh từ lớn nhất (đầu hàng) tới nhỏ nhất."
+    },
+    "08_stepper": {
+      "name": "Hươu Cao Cổ (#08)",
+      "shortName": "HƯƠU",
+      "abilityName": "",
+      "shortDesc": "Từ lượt sau trở đi, vượt 1 bậc nếu con trước mặt yếu hơn.",
+      "detailDesc": "Không kích hoạt ở lượt vừa đánh; các lượt sau tiến lên 1 ô nếu quái thú ngay trước yếu hơn."
+    },
+    "07_blocker": {
+      "name": "Ngựa Vằn (#07)",
+      "shortName": "NGỰA VẰN",
+      "abilityName": "",
+      "shortDesc": "Nội tại chặn đứng Hà Mã (#11) và Cá Sấu (#10).",
+      "detailDesc": "Đứng chắn cố định, chặn đường tiến công của Hà Mã và Cá Sấu."
+    },
+    "06_reverser": {
+      "name": "Hải Cẩu (#06)",
+      "shortName": "HẢI CẨU",
+      "abilityName": "",
+      "shortDesc": "Đảo ngược hoàn toàn vị trí đầu - đuôi của cả hàng chờ.",
+      "detailDesc": "Xoay ngược thứ tự cả hàng chờ ngay khi vừa đặt xuống."
+    },
+    "05_mimic": {
+      "name": "Tắc Kè (#05)",
+      "shortName": "TẮC KÈ",
+      "abilityName": "",
+      "shortDesc": "Chọn 1 con khác trong hàng để mượn năng lực trong lượt này.",
+      "detailDesc": "Đổi màu bắt chước và kích hoạt ngay chiêu thức của 1 quái thú khác trong hàng."
+    },
+    "04_swarm": {
+      "name": "Khỉ (#04)",
+      "shortName": "KHỈ",
+      "abilityName": "",
+      "shortDesc": "Có từ 2 Khỉ trở lên: đuổi Sư Tử & Hà Mã rồi kéo nhau lên đầu.",
+      "detailDesc": "Khi có từ 2 con Khỉ trở lên trong hàng, cả nhóm đuổi Sư Tử & Hà Mã rồi kéo nhau lên đầu hàng."
+    },
+    "03_jumper": {
+      "name": "Kangaroo (#03)",
+      "shortName": "KANGAROO",
+      "abilityName": "",
+      "shortDesc": "Chọn nhảy vượt qua 1 hoặc 2 con phía trước bất kể sức mạnh.",
+      "detailDesc": "Bật nhảy vượt qua đầu 1 hoặc 2 quái thú đứng phía trước."
+    },
+    "02_banisher": {
+      "name": "Vẹt (#02)",
+      "shortName": "VẸT",
+      "abilityName": "",
+      "shortDesc": "Chọn 1 con bất kỳ trong hàng để đuổi thẳng ra Hẻm Sau.",
+      "detailDesc": "Chọn 1 quái thú bất kỳ trong hàng và đuổi thẳng ra Hẻm Sau."
+    },
+    "01_disruptor": {
+      "name": "Chồn Hôi (#01)",
+      "shortName": "CHỒN HÔI",
+      "abilityName": "",
+      "shortDesc": "Xịt mùi đuổi toàn bộ các con thuộc 2 mức sức mạnh cao nhất.",
+      "detailDesc": "Đuổi tất cả quái thú thuộc 2 bậc sức mạnh cao nhất đang có trong hàng chờ ra Hẻm Sau."
+    }
+  }
+}

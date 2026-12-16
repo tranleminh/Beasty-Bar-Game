@@ -47,7 +47,7 @@ export function OnlineLobbyPage({
   onOpenLocal,
   onOpenGallery,
 }: OnlineLobbyPageProps) {
-  const { theme, themeId, setThemeId } = useTheme();
+  const { theme, themeId, setThemeId, t } = useTheme();
   const { muted, toggleMute } = useSound();
   const gateUrl = useThemeAsset(theme?.boardAssets?.gate);
 
@@ -485,7 +485,7 @@ export function OnlineLobbyPage({
             <button
               type="button"
               onClick={() => setShowCheatsheet(true)}
-              title="Bí Kíp 12 Con Giáp"
+              title={t("ui.cheatsheetTitle")}
               style={{ borderColor: accent, color: accent }}
               className="cursor-pointer border bg-black/55 px-2 py-0.5 font-bold hover:bg-amber-400 hover:text-black"
             >
@@ -494,20 +494,20 @@ export function OnlineLobbyPage({
           </div>
         </div>
 
-        {/* Logo Cổng Nam Thiên Môn + Nam Tào / Bắc Đẩu */}
+        {/* Logo Cổng & 2 NPC */}
         <div className="mt-4 flex flex-col items-center text-center">
           <div className="flex items-end justify-center gap-2">
             <NpcSprite roleId="npc_gate_left" size={48} />
             {gateUrl ? (
               <img
                 src={gateUrl}
-                alt={theme?.zones.gate ?? "Cổng Nam Thiên Môn"}
+                alt={t("zones.gateTitle")}
                 decoding="async"
                 className="pixelated h-[72px] w-[108px] object-contain"
               />
             ) : (
               <div className="flex h-[56px] items-center border-2 border-dashed border-amber-300/60 px-3 text-base text-amber-200">
-                {theme?.zones.gate ?? "Cổng Thiên Đình"}
+                {t("zones.gateTitle")}
               </div>
             )}
             <NpcSprite roleId="npc_gate_right" size={48} />
@@ -517,14 +517,13 @@ export function OnlineLobbyPage({
             style={{ color: accent }}
             className="mt-2 text-3xl leading-none font-bold [text-shadow:2px_2px_0_#000] sm:text-4xl"
           >
-            {theme?.name ?? "12 Con Giáp — Đường Lên Thiên Đình"}
+            {t("meta.gameTitle")}
           </h1>
           <p
             style={{ color: textMuted }}
             className="mt-1 text-base opacity-85 sm:text-lg"
           >
-            Đấu trí 2 người chơi · 12 linh thú tranh suất vào{" "}
-            {theme?.zones.gate ?? "Cổng Nam Thiên Môn"}
+            {t("meta.lobbyTagline", { gateTitle: t("zones.gateTitle") })}
           </p>
         </div>
 

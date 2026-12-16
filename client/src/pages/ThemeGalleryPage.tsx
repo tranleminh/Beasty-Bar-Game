@@ -16,10 +16,19 @@ import { VfxSprite } from "../components/VfxSprite";
 import { BoardPreview } from "../components/BoardPreview";
 import { useSound } from "../audio/SoundContext";
 import { SoundBoardPreview } from "../components/SoundBoardPreview";
+import { AbilityDescription } from "../components/game/AbilityDescription";
 
 export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
-  const { themeId, setThemeId, availableThemes, theme, isLoading, error } =
-    useTheme();
+  const {
+    themeId,
+    setThemeId,
+    availableThemes,
+    theme,
+    isLoading,
+    error,
+    t,
+    getRoleText,
+  } = useTheme();
   const [globalState, setGlobalState] = useState<SpriteState>("idle");
   const [previewOwner, setPreviewOwner] = useState<PlayerId>("p1");
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
@@ -253,7 +262,7 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
         {/* Preview âm thanh */}
         <SoundBoardPreview />
 
-        {/* Danh sách 12 Con Giáp / Thẻ Bài (duyệt theo ANIMAL_ROLE_IDS) */}
+        {/* Danh sách 12 Thẻ Nhân Vật (duyệt theo ANIMAL_ROLE_IDS) */}
         <section className="mt-6">
           <h2 style={{ color: theme.palette.accent }} className="mb-3 text-3xl">
             12 Thẻ Nhân Vật ({ANIMAL_ROLE_IDS.length})
@@ -262,7 +271,7 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {ANIMAL_ROLE_IDS.map((roleId) => {
               const spec = ANIMAL_ROLE_SPECS[roleId];
-              const meta = theme.animals[roleId];
+              const roleText = getRoleText(roleId);
               const cardState: SpriteState =
                 activeCardId === roleId ? "action" : globalState;
 
@@ -293,7 +302,7 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
 
                   <div className="flex-1 text-left">
                     <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="text-2xl leading-tight">{meta.name}</h3>
+                      <h3 className="text-2xl leading-tight">{roleText.name}</h3>
                       <span
                         style={{ color: theme.palette.accent }}
                         className="text-lg"
@@ -308,12 +317,12 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
                       </span>
                       {spec.isRecurring && (
                         <span className="border border-amber-400/60 bg-amber-500/20 px-1.5 text-amber-200">
-                          Lặp mỗi lượt
+                          {t("ui.timingRecurring")}
                         </span>
                       )}
                       {spec.requiresTarget && (
                         <span className="border border-cyan-400/60 bg-cyan-500/20 px-1.5 text-cyan-200">
-                          Chọn mục tiêu
+                          {t("ui.requiresTargetTag")}
                         </span>
                       )}
                     </div>
@@ -322,7 +331,10 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
                       style={{ color: theme.palette.textMuted }}
                       className="mt-2 text-lg leading-snug"
                     >
-                      {meta.abilitySummary}
+                      <AbilityDescription
+                        abilityName={roleText.abilityName}
+                        description={roleText.shortDesc}
+                      />
                     </p>
                   </div>
                 </div>

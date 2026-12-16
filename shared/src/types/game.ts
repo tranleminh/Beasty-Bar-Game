@@ -36,8 +36,8 @@ export interface GameState {
   currentTurn: PlayerId;
   players: Partial<Record<PlayerId, PlayerState>>;
   queue: CardInstance[]; // Hàng chờ 0..5 con (index 0 = đầu hàng sát cổng)
-  gateZone: CardInstance[]; // Các con đã vào Thiên Đình / Bar
-  banishedZone: CardInstance[]; // Các con bị loại / bị Thiên Lôi bế ra
+  gateZone: CardInstance[]; // Khu vực đã qua cổng ghi điểm
+  banishedZone: CardInstance[]; // Khu vực các thẻ bị loại khỏi hàng chờ
   /** Giữ tương thích ngược: 1 người thắng -> PlayerId, >=2 người đồng hạng nhất -> "draw", đang chơi -> null */
   winner: PlayerId | "draw" | null;
   /** Danh sách chính xác những người đồng hạng nhất khi ván kết thúc (hỗ trợ hòa 2/3/4 người) */

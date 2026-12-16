@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   calculateScores,
+  type AnimalRoleId,
   type CardInstance,
   type GameEvent,
   type GameState,
   type NpcRoleId,
 } from "@game/shared";
-import type { SfxId, ThemeConfig, VfxId } from "../../theme/types";
+import { useTheme } from "../../theme/ThemeContext";
+import type { RoleDisplayText, SfxId, ThemeConfig, VfxId } from "../../theme/types";
 import type { PlaybackSpeed } from "./TopBar";
 
 export interface AnimationFxState {
@@ -43,10 +45,11 @@ function cloneState(state: GameState): GameState {
 
 function getCardDisplayName(
   card: CardInstance | undefined,
-  theme: ThemeConfig | null,
+  getRoleText: (roleId: AnimalRoleId) => RoleDisplayText,
+  unitFallback: string,
 ): string {
-  if (!card) return "Linh thú";
-  return theme?.animals[card.roleId]?.name ?? card.roleId;
+  if (!card) return unitFallback;
+  return getRoleText(card.roleId).name;
 }
 
 function findCardInQueue(
@@ -69,6 +72,7 @@ export function useAnimationPlayer({
   theme,
   playSfx,
 }: UseAnimationPlayerOptions) {
+  const { t, getRoleText } = useTheme();
   const [displayState, setDisplayState] = useState<GameState>(initialState);
   const [isAnimating, setIsAnimating] = useState(false);
   const [animFx, setAnimFx] = useState<AnimationFxState>(EMPTY_ANIM_FX);
@@ -78,6 +82,12 @@ export function useAnimationPlayer({
 
   const themeRef = useRef<ThemeConfig | null>(theme);
   themeRef.current = theme;
+
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  const getRoleTextRef = useRef(getRoleText);
+  getRoleTextRef.current = getRoleText;
 
   const playSfxRef = useRef(playSfx);
   playSfxRef.current = playSfx;
@@ -153,7 +163,9 @@ export function useAnimationPlayer({
         for (let i = 0; i < events.length; i++) {
           if (isCancelled()) return;
           const event = events[i];
-          const currentTheme = themeRef.current;
+          const tr = tRef.current;
+          const roleText = getRoleTextRef.current;
+          const unitName = tr("zones.unitSingular");
           const sfx = playSfxRef.current;
 
           switch (event.type) {
@@ -174,7 +186,10 @@ export function useAnimationPlayer({
               setAnimFx({
                 ...EMPTY_ANIM_FX,
                 activeEventType: "CARD_PLAYED",
-                bannerText: `${getCardDisplayName(event.card, currentTheme)} vào hàng chờ`,
+                bannerText: tr("events.cardPlayed", {
+                  animal: getCardDisplayName(event.card, roleText, unitName),
+                  abilityName: roleText(event.card.roleId).abilityName,
+                }),
               });
               await wait(380);
               break;
@@ -193,7 +208,11 @@ export function useAnimationPlayer({
                   [event.targetCardId]: "mask",
                   [event.mimicCardId]: "mask",
                 },
-                bannerText: `${getCardDisplayName(mimicCard, currentTheme)} mượn chiêu ${getCardDisplayName(targetCard, currentTheme)}!`,
+                bannerText: tr("events.copyAbility", {
+                  actor: getCardDisplayName(mimicCard, roleText, unitName),
+                  target: getCardDisplayName(targetCard, roleText, unitName),
+                  abilityName: roleText(event.copiedRoleId).abilityName,
+                }),
               });
               await wait(600);
               break;
@@ -210,13 +229,10 @@ export function useAnimationPlayer({
                 actingCardIds: [event.cardId],
                 screenShake: isCharge,
                 cardVfx: { [event.cardId]: "dust_spark" },
-                bannerText: `${getCardDisplayName(actor, currentTheme)} ${
-                  isCharge
-                    ? "húc mạnh tiến lên!"
-                    : event.style === "fly"
-                      ? "bay thẳng lên đầu hàng!"
-                      : "tiến lên vị trí mới!"
-                }`,
+                bannerText: tr("events.advance", {
+                  actor: getCardDisplayName(actor, roleText, unitName),
+                  abilityName: actor ? roleText(actor.roleId).abilityName : "",
+                }),
               });
               sfx(isCharge ? "impact" : "jump");
               await wait(240);
@@ -254,7 +270,10 @@ export function useAnimationPlayer({
                 actingCardIds: [event.cardId],
                 jumpingCardIds: [event.cardId],
                 cardVfx: { [event.cardId]: "dust_spark" },
-                bannerText: `${getCardDisplayName(actor, currentTheme)} nhảy vọt qua ${event.skippedCardIds.length} con!`,
+                bannerText: tr("events.advance", {
+                  actor: getCardDisplayName(actor, roleText, unitName),
+                  abilityName: actor ? roleText(actor.roleId).abilityName : "",
+                }),
               });
               setDisplayState(cloneState(working));
               await wait(560);
@@ -268,7 +287,10 @@ export function useAnimationPlayer({
                 ...EMPTY_ANIM_FX,
                 activeEventType: "SORT_QUEUE",
                 actingCardIds: [event.actorCardId],
-                bannerText: `${getCardDisplayName(actor, currentTheme)} sắp xếp lại toàn bộ hàng chờ!`,
+                bannerText: tr("events.sortQueue", {
+                  actor: getCardDisplayName(actor, roleText, unitName),
+                  abilityName: actor ? roleText(actor.roleId).abilityName : "",
+                }),
               });
               await wait(280);
               if (isCancelled()) return;
@@ -291,7 +313,10 @@ export function useAnimationPlayer({
                 activeEventType: "REVERSE_QUEUE",
                 actingCardIds: [event.actorCardId],
                 screenShake: true,
-                bannerText: `${getCardDisplayName(actor, currentTheme)} đảo ngược hoàn toàn đầu - đuôi hàng chờ!`,
+                bannerText: tr("events.reverseQueue", {
+                  actor: getCardDisplayName(actor, roleText, unitName),
+                  abilityName: actor ? roleText(actor.roleId).abilityName : "",
+                }),
               });
               await wait(280);
               if (isCancelled()) return;
@@ -318,7 +343,11 @@ export function useAnimationPlayer({
                 actingCardIds: [event.actorCardId, event.blockerCardId],
                 screenShake: true,
                 cardVfx: { [event.blockerCardId]: "blocked" },
-                bannerText: `${getCardDisplayName(blocker, currentTheme)} chặn đứng ${getCardDisplayName(actor, currentTheme)}!`,
+                bannerText: tr("events.blocked", {
+                  blocker: getCardDisplayName(blocker, roleText, unitName),
+                  actor: getCardDisplayName(actor, roleText, unitName),
+                  abilityName: blocker ? roleText(blocker.roleId).abilityName : "",
+                }),
               });
               await wait(560);
               break;
@@ -352,8 +381,15 @@ export function useAnimationPlayer({
                 cardVfx: targetVfx,
                 bannerText:
                   event.style === "apex_clash"
-                    ? `${getCardDisplayName(actor, currentTheme)} gặp đồng loại nên tự rút lui!`
-                    : `${getCardDisplayName(actor, currentTheme)} đuổi ${event.targetCardIds.length} con khỏi hàng!`,
+                    ? tr("events.apexClash", {
+                        actor: getCardDisplayName(actor, roleText, unitName),
+                        abilityName: actor ? roleText(actor.roleId).abilityName : "",
+                      })
+                    : tr("events.banishCard", {
+                        actor: getCardDisplayName(actor, roleText, unitName),
+                        count: event.targetCardIds.length,
+                        abilityName: actor ? roleText(actor.roleId).abilityName : "",
+                      }),
               });
               await wait(560);
               if (isCancelled()) return;
@@ -381,10 +417,10 @@ export function useAnimationPlayer({
             }
 
             case "ENTER_GATE": {
-              const gateName = currentTheme?.zones.gate ?? "Cổng";
+              const gateName = tr("zones.gateTitle");
               const gateIds = [...event.cardIds];
 
-              // Pha 1: 2 con đầu (#1, #2) bay vào Cổng Nam Thiên Môn
+              // Pha 1: 2 con đầu (#1, #2) bay vào Cổng
               sfx("enter_gate");
               setAnimFx({
                 ...EMPTY_ANIM_FX,
@@ -392,7 +428,10 @@ export function useAnimationPlayer({
                 activeNpcIds: [...event.npcIds],
                 enteringGateCardIds: gateIds,
                 hiddenCardIds: [...pendingRemoveIds],
-                bannerText: `Đủ 5 con! 2 linh thú đầu hàng tiến vào ${gateName}!`,
+                bannerText: tr("events.enterGate", {
+                  gateTitle: gateName,
+                  unit: unitName,
+                }),
               });
               await wait(420);
               if (isCancelled()) return;
@@ -444,12 +483,10 @@ export function useAnimationPlayer({
             case "KICK": {
               const kickedId = event.cardId;
               const kickedCard = findCardInQueue(working, kickedId);
-              const enforcerName =
-                currentTheme?.npcs[event.npcId]?.name ?? "Enforcer";
-              const banishedZoneName =
-                currentTheme?.zones.banished ?? "Hạ Giới";
+              const enforcerName = tr("npcs.banishName");
+              const banishedZoneName = tr("zones.banishedTitle");
 
-              // Pha 2: Thiên Lôi giáng sét đuổi con #5 ngay tại ô #5 (khi #3, #4 vẫn đứng yên)
+              // Pha 2: NPC cửa sau đẩy con #5 ngay tại ô #5 (khi #3, #4 vẫn đứng yên)
               sfx("kick_thunder");
               setAnimFx({
                 ...EMPTY_ANIM_FX,
@@ -460,7 +497,11 @@ export function useAnimationPlayer({
                 cardVfx: { [kickedId]: "dust_spark" },
                 screenShake: true,
                 hiddenCardIds: [...pendingRemoveIds],
-                bannerText: `${enforcerName} bế ${getCardDisplayName(kickedCard, currentTheme)} xuống ${banishedZoneName}!`,
+                bannerText: tr("events.kick", {
+                  banishNpc: enforcerName,
+                  animal: getCardDisplayName(kickedCard, roleText, unitName),
+                  banishedTitle: banishedZoneName,
+                }),
               });
               await wait(440);
               if (isCancelled()) return;
@@ -495,7 +536,7 @@ export function useAnimationPlayer({
                 ...prev,
                 hiddenCardIds: [],
                 screenShake: false,
-                bannerText: "Hàng chờ tiến lên!",
+                bannerText: tr("events.queueSlide"),
               }));
               setDisplayState(cloneState(working));
               await wait(380);
@@ -526,7 +567,7 @@ export function useAnimationPlayer({
               setAnimFx({
                 ...EMPTY_ANIM_FX,
                 activeEventType: "GAME_OVER",
-                bannerText: "Ván đấu đã kết thúc!",
+                bannerText: tr("events.gameOver"),
               });
               await wait(500);
               break;

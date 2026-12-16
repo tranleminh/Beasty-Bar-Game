@@ -15,10 +15,12 @@ export function ServerWakeupBanner({
   onRetry,
   onPlayLocal,
 }: ServerWakeupBannerProps) {
-  const { theme } = useTheme();
+  const { theme, t } = useTheme();
   const gateUrl = useThemeAsset(theme?.boardAssets?.gate);
 
   if (!theme) return null;
+
+  const gateTitle = t("zones.gateTitle");
 
   // Thanh tiến trình ước lượng ~30s cho Render free tier cold-start (dừng tối đa 95% cho tới khi thực sự nối xong)
   const progressPct = Math.min(
@@ -36,13 +38,13 @@ export function ServerWakeupBanner({
       }}
       className="mt-4 border-2 p-3.5 text-center shadow-[4px_4px_0_0_#000] sm:p-4"
     >
-      {/* Hoạt ảnh nhỏ Nam Tào - Cổng - Bắc Đẩu đang mở cổng */}
+      {/* Hoạt ảnh nhỏ 2 NPC + Cổng đang mở */}
       <div className="mb-2 flex items-end justify-center gap-2">
         <NpcSprite roleId="npc_gate_left" state="action" size={48} />
         {gateUrl && (
           <img
             src={gateUrl}
-            alt={theme.zones.gate}
+            alt={gateTitle}
             decoding="async"
             className="pixelated h-[52px] w-[78px] object-contain"
           />
@@ -55,8 +57,8 @@ export function ServerWakeupBanner({
         className="text-xl leading-snug font-bold sm:text-2xl"
       >
         {isColdStart
-          ? "Đang đánh thức Cổng Thiên Đình, vui lòng chờ 20-30s..."
-          : "Đang kết nối tới Cổng Thiên Đình..."}
+          ? `Đang đánh thức ${gateTitle}, vui lòng chờ 20-30s...`
+          : `Đang kết nối tới ${gateTitle}...`}
       </div>
 
       <p

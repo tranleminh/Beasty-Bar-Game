@@ -6,6 +6,7 @@ import {
 } from "@game/shared";
 import { useTheme } from "../../theme/ThemeContext";
 import { AnimalSprite, type SpriteState } from "../AnimalSprite";
+import { AbilityDescription } from "./AbilityDescription";
 
 interface CardDetailModalProps {
   roleId: AnimalRoleId | null;
@@ -18,19 +19,19 @@ export function CardDetailModal({
   ownerId,
   onClose,
 }: CardDetailModalProps) {
-  const { theme } = useTheme();
+  const { theme, t, getRoleText } = useTheme();
   const [previewState, setPreviewState] = useState<SpriteState>("idle");
 
   if (!roleId || !theme) return null;
 
   const spec = ANIMAL_ROLE_SPECS[roleId];
-  const meta = theme.animals[roleId];
+  const roleText = getRoleText(roleId);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={meta.name}
+      aria-label={roleText.name}
       onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
     >
@@ -50,7 +51,7 @@ export function CardDetailModal({
               style={{ color: theme.palette.accent }}
               className="text-3xl leading-none"
             >
-              {meta.name}
+              {roleText.name}
             </h2>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-base">
               <span className="border border-amber-400/70 bg-amber-500/20 px-1.5 text-amber-200">
@@ -97,16 +98,16 @@ export function CardDetailModal({
         <div className="mt-3 flex flex-wrap gap-1.5 text-sm">
           {spec.isRecurring ? (
             <span className="border border-amber-400/70 bg-amber-500/20 px-2 py-0.5 text-amber-200">
-              ↻ Lặp lại mỗi lượt
+              ↻ {t("ui.timingRecurring")}
             </span>
           ) : (
             <span className="border border-white/25 bg-black/40 px-2 py-0.5">
-              ⚡ Kích hoạt 1 lần khi ra sân
+              ⚡ {t("ui.timingInstant")}
             </span>
           )}
           {spec.requiresTarget && (
             <span className="border border-cyan-400/70 bg-cyan-500/20 px-2 py-0.5 text-cyan-200">
-              ◎ Cần chọn mục tiêu
+              ◎ {t("ui.requiresTargetTag")}
             </span>
           )}
           {!spec.triggersOnPlayTurn && spec.isRecurring && (
@@ -116,12 +117,15 @@ export function CardDetailModal({
           )}
         </div>
 
-        {/* Mô tả chiêu thức từ theme.json */}
+        {/* Mô tả chiêu thức từ theme/strings */}
         <p
           style={{ color: theme.palette.textMuted }}
           className="mt-3 border-t border-white/15 pt-2 text-xl leading-snug"
         >
-          {meta.abilitySummary}
+          <AbilityDescription
+            abilityName={roleText.abilityName}
+            description={roleText.detailDesc}
+          />
         </p>
 
         <button
