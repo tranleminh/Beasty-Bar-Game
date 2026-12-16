@@ -1,5 +1,8 @@
 import {
-  createGame,
+  ALL_PLAYER_IDS,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  createInitialState,
   playTurn,
   type ActionPayload,
   type GameEvent,
@@ -31,6 +34,8 @@ export interface RoomPlayer {
 export interface Room {
   roomCode: string;
   status: RoomStatus;
+  hostId: PlayerId;
+  startingPlayerIndex: number;
   players: Partial<Record<PlayerId, RoomPlayer>>;
   gameState: GameState | null;
   lastStartingPlayer: PlayerId;
@@ -77,7 +82,7 @@ export class RoomManager {
 
   public toPublicState(room: Room): RoomPublicState {
     const players: RoomPublicState["players"] = {};
-    (["p1", "p2"] as const).forEach((pid) => {
+    for (const pid of ALL_PLAYER_IDS) {
       const p = room.players[pid];
       if (p) {
         players[pid] = {
@@ -88,11 +93,13 @@ export class RoomManager {
           disconnectedAt: p.disconnectedAt,
         };
       }
-    });
+    }
 
     return {
       roomCode: room.roomCode,
       status: room.status,
+      hostId: room.hostId,
+      maxPlayers: MAX_PLAYERS,
       players,
       gameId: room.gameState?.gameId ?? null,
       turnNumber: room.gameState?.turnNumber ?? null,
@@ -100,6 +107,35 @@ export class RoomManager {
       createdAt: room.createdAt,
       lastActivityAt: room.lastActivityAt,
     };
+  }
+
+  private pruneExpiredWaitingPlayers(room: Room, now: number): void {
+    if (room.status !== "waiting") return;
+    for (const pid of ALL_PLAYER_IDS) {
+      const p = room.players[pid];
+      if (
+        p &&
+        !p.connected &&
+        p.disconnectedAt !== null &&
+        now - p.disconnectedAt > RECONNECT_GRACE_MS
+      ) {
+        delete room.players[pid];
+      }
+    }
+    this.ensureValidHost(room);
+  }
+
+  private ensureValidHost(room: Room): void {
+    const currentHost = room.players[room.hostId];
+    if (currentHost && currentHost.connected) return;
+
+    const nextOnline = ALL_PLAYER_IDS.find((pid) => room.players[pid]?.connected);
+    const nextAny = ALL_PLAYER_IDS.find((pid) => Boolean(room.players[pid]));
+    if (nextOnline) {
+      room.hostId = nextOnline;
+    } else if (nextAny) {
+      room.hostId = nextAny;
+    }
   }
 
   public createRoom(
@@ -133,6 +169,8 @@ export class RoomManager {
     const room: Room = {
       roomCode,
       status: "waiting",
+      hostId: "p1",
+      startingPlayerIndex: 0,
       players: { p1: player },
       gameState: null,
       lastStartingPlayer: "p1",
@@ -202,26 +240,33 @@ export class RoomManager {
     }
 
     // Giải phóng ghế trống nếu người ở phòng chờ đã mất mạng quá 60 giây
-    if (room.status === "waiting") {
-      (["p1", "p2"] as const).forEach((pid) => {
-        const p = room.players[pid];
-        if (
-          p &&
-          !p.connected &&
-          p.disconnectedAt !== null &&
-          now - p.disconnectedAt > RECONNECT_GRACE_MS
-        ) {
-          delete room.players[pid];
-        }
-      });
+    this.pruneExpiredWaitingPlayers(room, now);
+
+    const occupiedCount = ALL_PLAYER_IDS.filter((pid) =>
+      Boolean(room.players[pid]),
+    ).length;
+    if (occupiedCount >= MAX_PLAYERS) {
+      return fail(
+        "ROOM_FULL",
+        `Phòng "${roomCode}" đã đủ tối đa ${MAX_PLAYERS} người chơi.`,
+      );
     }
 
-    // Kiểm tra phòng đã đủ 2 người chưa
-    if (room.players.p1 && room.players.p2) {
-      return fail("ROOM_FULL", `Phòng "${roomCode}" đã đủ 2 người chơi.`);
+    if (room.status !== "waiting") {
+      return fail(
+        "INVALID_STATE",
+        "Trận đấu trong phòng này đã bắt đầu.",
+      );
     }
 
-    const assignedId: PlayerId = room.players.p1 ? "p2" : "p1";
+    const assignedId = ALL_PLAYER_IDS.find((pid) => !room.players[pid]);
+    if (!assignedId) {
+      return fail(
+        "ROOM_FULL",
+        `Phòng "${roomCode}" đã đủ tối đa ${MAX_PLAYERS} người chơi.`,
+      );
+    }
+
     const playerToken = randomUUID();
     room.players[assignedId] = {
       playerId: assignedId,
@@ -235,34 +280,95 @@ export class RoomManager {
     room.lastActivityAt = now;
     this.socketToRoom.set(socketId, { roomCode, playerId: assignedId });
 
-    // Đủ 2 người -> tự động khởi tạo ván đấu mới
-    let gameStarted = false;
-    let startingPlayer: PlayerId | null = null;
-
-    if (room.players.p1 && room.players.p2) {
-      startingPlayer = "p1";
-      room.lastStartingPlayer = startingPlayer;
-      room.gameState = createGame({
-        gameId: `${roomCode}_${now}`,
-        player1Name: room.players.p1.name,
-        player2Name: room.players.p2.name,
-        startingPlayer,
-      });
-      room.status = "playing";
-      room.players.p1.wantsRematch = false;
-      room.players.p2.wantsRematch = false;
-      gameStarted = true;
-    }
-
+    // Giữ nguyên trạng thái "waiting" để Chủ phòng chủ động bấm [Bắt đầu trận] khi đủ 2-4 người
     return {
       ok: true,
       data: {
         room,
         playerId: assignedId,
         playerToken,
-        gameStarted,
-        startingPlayer,
+        gameStarted: false,
+        startingPlayer: null,
       },
+    };
+  }
+
+  public startGame(
+    socketId: string,
+    now = Date.now(),
+  ): ManagerResult<{
+    room: Room;
+    playerOrder: PlayerId[];
+    startingPlayer: PlayerId;
+  }> {
+    const membership = this.socketToRoom.get(socketId);
+    if (!membership) {
+      return fail("NOT_IN_ROOM", "Bạn hiện không ở trong phòng nào.");
+    }
+
+    const room = this.rooms.get(membership.roomCode);
+    if (!room) {
+      this.socketToRoom.delete(socketId);
+      return fail("ROOM_NOT_FOUND", "Không tìm thấy phòng chơi.");
+    }
+
+    if (room.status !== "waiting") {
+      return fail("INVALID_STATE", "Trận đấu đã được bắt đầu rồi.");
+    }
+
+    if (membership.playerId !== room.hostId) {
+      return fail(
+        "NOT_HOST",
+        "Chỉ Chủ phòng mới có quyền bắt đầu trận đấu.",
+      );
+    }
+
+    this.pruneExpiredWaitingPlayers(room, now);
+
+    // Chỉ lấy những người chơi đang kết nối trong phòng chờ để vào ván
+    const connectedOrder = ALL_PLAYER_IDS.filter(
+      (pid) => room.players[pid]?.connected,
+    );
+
+    if (connectedOrder.length < MIN_PLAYERS) {
+      return fail(
+        "NOT_ENOUGH_PLAYERS",
+        `Cần ít nhất ${MIN_PLAYERS} người chơi đang sẵn sàng để bắt đầu.`,
+      );
+    }
+
+    // Dọn các ghế offline còn sót trong phòng chờ trước khi khóa danh sách ván
+    for (const pid of ALL_PLAYER_IDS) {
+      const p = room.players[pid];
+      if (p && !p.connected) {
+        delete room.players[pid];
+      }
+    }
+
+    const playerNames: Partial<Record<PlayerId, string>> = {};
+    for (const pid of connectedOrder) {
+      const p = room.players[pid];
+      if (p) {
+        p.wantsRematch = false;
+        playerNames[pid] = p.name;
+      }
+    }
+
+    const startingPlayer = connectedOrder[0];
+    room.startingPlayerIndex = 0;
+    room.lastStartingPlayer = startingPlayer;
+    room.gameState = createInitialState({
+      gameId: `${room.roomCode}_${now}`,
+      playerOrder: connectedOrder,
+      playerNames,
+      startingPlayer,
+    });
+    room.status = "playing";
+    room.lastActivityAt = now;
+
+    return {
+      ok: true,
+      data: { room, playerOrder: connectedOrder, startingPlayer },
     };
   }
 
@@ -345,7 +451,7 @@ export class RoomManager {
     room: Room;
     restarted: boolean;
     startingPlayer: PlayerId | null;
-    votes: Record<PlayerId, boolean>;
+    votes: Partial<Record<PlayerId, boolean>>;
   }> {
     const membership = this.socketToRoom.get(socketId);
     if (!membership) {
@@ -365,17 +471,10 @@ export class RoomManager {
       return fail("ROOM_NOT_FOUND", "Phòng chơi không còn tồn tại.");
     }
 
-    if (!room.players.p1 || !room.players.p2) {
+    if (room.status !== "finished") {
       return fail(
         "INVALID_STATE",
-        "Cần đủ 2 người chơi trong phòng mới có thể đấu lại.",
-      );
-    }
-
-    if (!room.players.p1.connected || !room.players.p2.connected) {
-      return fail(
-        "INVALID_STATE",
-        "Đối thủ đang mất kết nối, chưa thể bắt đầu ván mới.",
+        "Chỉ có thể yêu cầu đấu lại sau khi ván hiện tại kết thúc.",
       );
     }
 
@@ -390,33 +489,61 @@ export class RoomManager {
     currentPlayer.wantsRematch = true;
     room.lastActivityAt = now;
 
-    const votes: Record<PlayerId, boolean> = {
-      p1: room.players.p1.wantsRematch,
-      p2: room.players.p2.wantsRematch,
-    };
+    const onlinePlayers = ALL_PLAYER_IDS.map((pid) => room.players[pid]).filter(
+      (p): p is RoomPlayer => Boolean(p && p.connected),
+    );
 
-    // Cả 2 đều đồng ý -> đổi người đi trước & chia bài ván mới
-    if (votes.p1 && votes.p2) {
-      const nextStarter: PlayerId =
-        room.lastStartingPlayer === "p1" ? "p2" : "p1";
-      room.lastStartingPlayer = nextStarter;
-      room.gameState = createGame({
+    const votes: Partial<Record<PlayerId, boolean>> = {};
+    for (const p of onlinePlayers) {
+      votes[p.playerId] = p.wantsRematch;
+    }
+
+    // Tất cả người chơi đang online (>= 2 người) đều đồng ý -> xoay người đi trước & chia bài ván mới
+    if (
+      onlinePlayers.length >= MIN_PLAYERS &&
+      onlinePlayers.every((p) => p.wantsRematch)
+    ) {
+      const nextOrder = onlinePlayers.map((p) => p.playerId);
+      room.startingPlayerIndex =
+        (room.startingPlayerIndex + 1) % nextOrder.length;
+      const startingPlayer = nextOrder[room.startingPlayerIndex];
+      room.lastStartingPlayer = startingPlayer;
+
+      // Gỡ các ghế đã rời hẳn / mất kết nối không tham gia ván mới
+      for (const pid of ALL_PLAYER_IDS) {
+        if (!nextOrder.includes(pid)) {
+          delete room.players[pid];
+        }
+      }
+
+      const playerNames: Partial<Record<PlayerId, string>> = {};
+      const resetVotes: Partial<Record<PlayerId, boolean>> = {};
+      for (const pid of nextOrder) {
+        const p = room.players[pid];
+        if (p) {
+          p.wantsRematch = false;
+          playerNames[pid] = p.name;
+          resetVotes[pid] = false;
+        }
+      }
+
+      this.ensureValidHost(room);
+
+      room.gameState = createInitialState({
         gameId: `${room.roomCode}_${now}`,
-        player1Name: room.players.p1.name,
-        player2Name: room.players.p2.name,
-        startingPlayer: nextStarter,
+        playerOrder: nextOrder,
+        playerNames,
+        startingPlayer,
       });
       room.status = "playing";
-      room.players.p1.wantsRematch = false;
-      room.players.p2.wantsRematch = false;
 
       return {
         ok: true,
         data: {
           room,
           restarted: true,
-          startingPlayer: nextStarter,
-          votes: { p1: false, p2: false },
+          startingPlayer,
+          votes: resetVotes,
         },
       };
     }
@@ -458,11 +585,10 @@ export class RoomManager {
       );
     }
 
-    const matchedPlayer = (["p1", "p2"] as const)
-      .map((pid) => room.players[pid])
-      .find((p): p is RoomPlayer =>
+    const matchedPlayer = ALL_PLAYER_IDS.map((pid) => room.players[pid]).find(
+      (p): p is RoomPlayer =>
         Boolean(p && p.playerToken && p.playerToken === token),
-      );
+    );
 
     if (!matchedPlayer) {
       return fail(
@@ -548,6 +674,10 @@ export class RoomManager {
       }
     }
 
+    if (room.status === "waiting" || membership.playerId === room.hostId) {
+      this.ensureValidHost(room);
+    }
+
     room.lastActivityAt = now;
     return { room, roomCode: membership.roomCode };
   }
@@ -585,8 +715,8 @@ export class RoomManager {
 
     for (const [code, room] of this.rooms.entries()) {
       const inactiveDuration = now - room.lastActivityAt;
-      const hasConnectedPlayer = Boolean(
-        room.players.p1?.connected || room.players.p2?.connected,
+      const hasConnectedPlayer = ALL_PLAYER_IDS.some((pid) =>
+        Boolean(room.players[pid]?.connected),
       );
 
       // Xóa nếu phòng trống/không còn ai kết nối quá TTL, hoặc bất kỳ phòng nào đứng yên quá TTL

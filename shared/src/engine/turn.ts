@@ -3,13 +3,14 @@ import type {
   GameState,
   PlayCardInput,
   PlayerId,
+  PlayerScore,
   TurnResult,
 } from "../types/game";
 import {
   resolveImmediateAbility,
   resolveRecurringAbilities,
 } from "./abilities";
-import { calculateScores, determineWinner } from "./scoring";
+import { calculateScores, determineWinners } from "./scoring";
 
 export const MAX_QUEUE_SIZE = 5;
 export const MAX_HAND_SIZE = 4;
@@ -18,8 +19,28 @@ function cloneState(state: GameState): GameState {
   return JSON.parse(JSON.stringify(state)) as GameState;
 }
 
-function getOpponentId(playerId: PlayerId): PlayerId {
-  return playerId === "p1" ? "p2" : "p1";
+export function isAllPlayersOutOfCards(state: GameState): boolean {
+  return state.playerOrder.every((pid) => {
+    const p = state.players[pid];
+    return !p || (p.hand.length === 0 && p.deck.length === 0);
+  });
+}
+
+export function getNextTurnPlayer(state: GameState): PlayerId {
+  const order = state.playerOrder;
+  const currentIdx = order.indexOf(state.currentTurn);
+  const startIdx = currentIdx === -1 ? 0 : currentIdx;
+
+  // Tìm người kế tiếp theo vòng tròn vẫn còn bài trên tay để đánh
+  for (let step = 1; step <= order.length; step++) {
+    const candidate = order[(startIdx + step) % order.length];
+    const player = state.players[candidate];
+    if (player && player.hand.length > 0) {
+      return candidate;
+    }
+  }
+
+  return order[(startIdx + 1) % order.length];
 }
 
 /**
@@ -38,7 +59,7 @@ export function resolveQueueLimit(state: GameState, events: GameEvent[]): void {
   state.gateZone.push(...entering);
   state.banishedZone.push(kicked);
   state.queue = remaining;
-  state.scores = calculateScores(state.gateZone);
+  state.scores = calculateScores(state.gateZone, state.playerOrder);
 
   events.push({
     type: "ENTER_GATE",
@@ -54,11 +75,15 @@ export function resolveQueueLimit(state: GameState, events: GameEvent[]): void {
 }
 
 /**
- * Thực thi trọn vẹn 1 lượt chơi theo 4 pha chuẩn Beasty Bar.
+ * Thực thi trọn vẹn 1 lượt chơi theo 4 pha chuẩn Beasty Bar (hỗ trợ 2–4 người chơi).
  */
 export function playTurn(state: GameState, input: PlayCardInput): TurnResult {
   if (state.status !== "playing") {
     throw new Error(`Cannot play card when game status is "${state.status}"`);
+  }
+
+  if (!state.playerOrder.includes(input.playerId)) {
+    throw new Error(`Player "${input.playerId}" is not part of this match`);
   }
 
   if (input.playerId !== state.currentTurn) {
@@ -70,6 +95,9 @@ export function playTurn(state: GameState, input: PlayCardInput): TurnResult {
   const nextState = cloneState(state);
   const events: GameEvent[] = [];
   const player = nextState.players[input.playerId];
+  if (!player) {
+    throw new Error(`Player state for "${input.playerId}" not found`);
+  }
 
   const cardIndex = player.hand.findIndex((c) => c.id === input.cardId);
   if (cardIndex === -1) {
@@ -111,30 +139,37 @@ export function playTurn(state: GameState, input: PlayCardInput): TurnResult {
     }
   }
 
-  const p1Done =
-    nextState.players.p1.hand.length === 0 &&
-    nextState.players.p1.deck.length === 0;
-  const p2Done =
-    nextState.players.p2.hand.length === 0 &&
-    nextState.players.p2.deck.length === 0;
+  nextState.scores = calculateScores(nextState.gateZone, nextState.playerOrder);
 
-  if (p1Done && p2Done) {
-    nextState.scores = calculateScores(nextState.gateZone);
+  if (isAllPlayersOutOfCards(nextState)) {
     nextState.status = "finished";
-    nextState.winner = determineWinner(nextState.scores);
+    nextState.winners = determineWinners(
+      nextState.scores,
+      nextState.playerOrder,
+    );
+    nextState.winner =
+      nextState.winners.length === 1
+        ? nextState.winners[0]
+        : nextState.winners.length > 1
+          ? "draw"
+          : null;
+
+    const clonedScores: Partial<Record<PlayerId, PlayerScore>> = {};
+    for (const pid of nextState.playerOrder) {
+      const s = nextState.scores[pid];
+      if (s) {
+        clonedScores[pid] = { ...s };
+      }
+    }
 
     events.push({
       type: "GAME_OVER",
-      winner: nextState.winner,
-      scores: {
-        p1: { ...nextState.scores.p1 },
-        p2: { ...nextState.scores.p2 },
-      },
+      winner: nextState.winner ?? "draw",
+      winners: [...nextState.winners],
+      scores: clonedScores,
     });
   } else {
-    const opponent = getOpponentId(input.playerId);
-    nextState.currentTurn =
-      nextState.players[opponent].hand.length > 0 ? opponent : input.playerId;
+    nextState.currentTurn = getNextTurnPlayer(nextState);
     nextState.turnNumber += 1;
   }
 

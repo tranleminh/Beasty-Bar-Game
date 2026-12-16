@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
-import type {
-  ActionPayload,
-  GameStartedPayload,
-  PlayerId,
-  RematchUpdatedPayload,
-  RoomErrorPayload,
-  RoomJoinedPayload,
-  RoomPublicState,
-  RoomReconnectedPayload,
-  RoomUpdatedPayload,
-  SanitizedGameState,
-  TurnResolvedPayload,
+import {
+  ALL_PLAYER_IDS,
+  type ActionPayload,
+  type GameStartedPayload,
+  type PlayerId,
+  type RematchUpdatedPayload,
+  type RoomErrorPayload,
+  type RoomJoinedPayload,
+  type RoomPublicState,
+  type RoomReconnectedPayload,
+  type RoomUpdatedPayload,
+  type SanitizedGameState,
+  type TurnResolvedPayload,
 } from "@game/shared";
 import { useTheme } from "../theme/ThemeContext";
 import { useThemeAsset } from "../theme/useThemeAsset";
@@ -32,6 +33,7 @@ import {
   loadOnlineSession,
   saveOnlineSession,
 } from "../utils/session";
+import { getPlayerColor } from "../utils/playerColors";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
 const PLAYER_NAME_STORAGE_KEY = "zodiac_player_name";
@@ -356,6 +358,12 @@ export function OnlineLobbyPage({
     if (!socketRef.current || !connected || !room) return;
     setError(null);
     socketRef.current.emit("rematch", { roomCode: room.roomCode });
+  };
+
+  const handleStartGame = () => {
+    if (!socketRef.current || !connected || !room) return;
+    setError(null);
+    socketRef.current.emit("start_game", { roomCode: room.roomCode });
   };
 
   const handleLeaveRoom = () => {
@@ -732,41 +740,134 @@ export function OnlineLobbyPage({
               </div>
             </div>
 
-            {/* Trạng thái 2 ghế P1 / P2 */}
-            <div className="grid grid-cols-2 gap-3">
-              {(["p1", "p2"] as const).map((pid) => {
-                const p = room.players[pid];
-                const isMe = myPlayerId === pid;
-                return (
-                  <div
-                    key={pid}
-                    className={`border-2 p-3 ${
-                      p
-                        ? isMe
-                          ? "border-amber-300 bg-black/55"
-                          : "border-emerald-400 bg-black/50"
-                        : "border-dashed border-white/25 bg-black/25"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-xs sm:text-sm">
-                      <span className="font-bold uppercase">
-                        {pid} {isMe ? "(Bạn)" : ""}
-                      </span>
-                      {p ? (
-                        <span className="text-emerald-400">● Sẵn sàng</span>
-                      ) : (
-                        <span className="text-amber-300">
-                          ○ Đang chờ...
-                        </span>
+            {/* Trạng thái 4 ghế P1–P4 + Bộ đếm số người */}
+            {(() => {
+              const isHost = myPlayerId === room.hostId;
+              const hostName = room.players[room.hostId]?.name ?? "Chủ phòng";
+              const connectedCount = ALL_PLAYER_IDS.filter(
+                (pid) => room.players[pid]?.connected,
+              ).length;
+              const canStart = isHost && connectedCount >= 2;
+              const maxSeats = room.maxPlayers || 4;
+
+              return (
+                <>
+                  <div className="flex items-center justify-between text-base sm:text-lg">
+                    <span className="font-bold text-amber-200">
+                      Người chơi trong phòng:{" "}
+                      <strong className="text-white">
+                        {connectedCount} / {maxSeats}
+                      </strong>
+                    </span>
+                    <span className="text-xs text-white/70 sm:text-sm">
+                      {isHost ? "Bạn là Chủ phòng" : `Chủ phòng: ${hostName}`}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {ALL_PLAYER_IDS.map((pid) => {
+                      const p = room.players[pid];
+                      const isMe = myPlayerId === pid;
+                      const isSeatHost = pid === room.hostId;
+                      const seatColor = getPlayerColor(pid);
+                      return (
+                        <div
+                          key={pid}
+                          style={{
+                            borderColor: p
+                              ? isMe
+                                ? "#fde047"
+                                : seatColor.border
+                              : undefined,
+                            backgroundColor: p ? seatColor.softBg : undefined,
+                          }}
+                          className={`border-2 p-3 ${
+                            p
+                              ? ""
+                              : "border-dashed border-white/25 bg-black/25"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1 text-xs sm:text-sm">
+                            <span className="flex flex-wrap items-center gap-1.5 font-bold">
+                              <span
+                                style={{
+                                  backgroundColor: seatColor.badgeBg,
+                                  color: seatColor.badgeText,
+                                }}
+                                className="border border-black px-1.5 py-0.5 text-xs leading-none"
+                              >
+                                {seatColor.shortLabel}
+                              </span>
+                              {isMe && (
+                                <span className="text-amber-200">(Bạn)</span>
+                              )}
+                              {p && isSeatHost && (
+                                <span className="border border-amber-300/70 bg-amber-500/20 px-1 text-[11px] leading-tight text-amber-200">
+                                  👑 Chủ phòng
+                                </span>
+                              )}
+                            </span>
+                            {p ? (
+                              p.connected ? (
+                                <span className="text-emerald-400">
+                                  ● Sẵn sàng
+                                </span>
+                              ) : (
+                                <span className="text-amber-300">
+                                  ◌ Đang kết nối lại...
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-white/45">○ Trống</span>
+                            )}
+                          </div>
+                          <div
+                            className={`mt-1 truncate font-bold ${
+                              p
+                                ? "text-xl sm:text-2xl"
+                                : "text-sm font-normal text-white/45 sm:text-base"
+                            }`}
+                          >
+                            {p ? p.name : "Ghế trống — Đang chờ người chơi..."}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Khu vực hành động: Chủ phòng bấm Bắt đầu trận / Khách chờ */}
+                  {isHost ? (
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        disabled={!canStart}
+                        onClick={handleStartGame}
+                        style={
+                          canStart
+                            ? { backgroundColor: accent, color: "#000" }
+                            : undefined
+                        }
+                        className="w-full cursor-pointer border-2 border-black bg-stone-700 py-2.5 text-xl font-bold text-white/60 shadow-[3px_3px_0_0_#000] transition-transform hover:brightness-110 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 sm:text-2xl"
+                      >
+                        ▶ Bắt đầu trận ({connectedCount} người)
+                      </button>
+                      {connectedCount < 2 && (
+                        <p className="text-center text-xs text-amber-200/85 sm:text-sm">
+                          Mời thêm ít nhất 1 người bạn (tối đa {maxSeats} người)
+                          để bắt đầu
+                        </p>
                       )}
                     </div>
-                    <div className="mt-1 truncate text-xl font-bold sm:text-2xl">
-                      {p ? p.name : "Chờ bạn bè vào..."}
+                  ) : (
+                    <div className="border-2 border-cyan-300/60 bg-cyan-950/55 px-3 py-2.5 text-center text-base font-semibold text-cyan-100 sm:text-lg">
+                      Đã vào phòng! Đang chờ Chủ phòng (
+                      <strong className="text-amber-300">{hostName}</strong>)
+                      bấm Bắt đầu...
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  )}
+                </>
+              );
+            })()}
 
             {/* Nút tập trước (Chơi thử 1 mình / Local) & Rời phòng */}
             <div className="flex flex-col gap-2 border-t border-white/15 pt-3 sm:flex-row">

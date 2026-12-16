@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ALL_PLAYER_IDS,
   ANIMAL_ROLE_IDS,
   calculateScores,
   createGame,
@@ -10,6 +11,7 @@ import {
   type GameEvent,
   type GameState,
   type PlayerId,
+  type RoomPlayerSummary,
   type RoomPublicState,
   type SanitizedGameState,
 } from "@game/shared";
@@ -17,6 +19,11 @@ import { useTheme } from "../theme/ThemeContext";
 import { useThemeAsset } from "../theme/useThemeAsset";
 import { useSound } from "../audio/SoundContext";
 import { TopBar, type PlaybackSpeed } from "../components/game/TopBar";
+import {
+  OpponentStrip,
+  type OpponentStripItem,
+} from "../components/game/OpponentStrip";
+import { getPlayerColor } from "../utils/playerColors";
 import { QueueStage } from "../components/game/QueueStage";
 import { HandCard } from "../components/game/HandCard";
 import { CardDetailModal } from "../components/game/CardDetailModal";
@@ -71,11 +78,17 @@ function useResponsiveSpriteSizes() {
   return { queueSprite: 48, handSprite: 48 };
 }
 
-function createLocalMatch(): GameState {
+function createLocalMatch(playerCount: 2 | 3 | 4 = 2): GameState {
+  const playerOrder = ALL_PLAYER_IDS.slice(0, playerCount);
   return createGame({
-    gameId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    player1Name: "Người chơi 1",
-    player2Name: "Người chơi 2",
+    gameId: `local-${playerCount}p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    playerOrder,
+    playerNames: {
+      p1: "Người chơi 1",
+      p2: "Người chơi 2",
+      p3: "Người chơi 3",
+      p4: "Người chơi 4",
+    },
   });
 }
 
@@ -114,6 +127,7 @@ function createSandboxState(
     return {
       gameId: "sandbox-endgame",
       status: "playing",
+      playerOrder: ["p1", "p2"],
       turnNumber: 24,
       currentTurn: "p1",
       players: {
@@ -139,7 +153,8 @@ function createSandboxState(
       gateZone,
       banishedZone,
       winner: null,
-      scores: calculateScores(gateZone),
+      winners: [],
+      scores: calculateScores(gateZone, ["p1", "p2"]),
     };
   }
 
@@ -147,6 +162,7 @@ function createSandboxState(
     return {
       gameId: "sandbox-combo-7",
       status: "playing",
+      playerOrder: ["p1", "p2"],
       turnNumber: 5,
       currentTurn: "p1",
       players: {
@@ -182,6 +198,7 @@ function createSandboxState(
       gateZone: [],
       banishedZone: [],
       winner: null,
+      winners: [],
       scores: {
         p1: { animalCount: 0, totalPoints: 0 },
         p2: { animalCount: 0, totalPoints: 0 },
@@ -193,6 +210,7 @@ function createSandboxState(
     return {
       gameId: "sandbox-combo-tiger",
       status: "playing",
+      playerOrder: ["p1", "p2"],
       turnNumber: 4,
       currentTurn: "p1",
       players: {
@@ -227,6 +245,7 @@ function createSandboxState(
       gateZone: [],
       banishedZone: [],
       winner: null,
+      winners: [],
       scores: {
         p1: { animalCount: 0, totalPoints: 0 },
         p2: { animalCount: 0, totalPoints: 0 },
@@ -255,6 +274,7 @@ function createSandboxState(
   return {
     gameId: "sandbox-12-cards",
     status: "playing",
+    playerOrder: ["p1", "p2"],
     turnNumber: 3,
     currentTurn: "p1",
     players: {
@@ -275,6 +295,7 @@ function createSandboxState(
     gateZone: [],
     banishedZone: [],
     winner: null,
+    winners: [],
     scores: {
       p1: { animalCount: 0, totalPoints: 0 },
       p2: { animalCount: 0, totalPoints: 0 },
@@ -380,36 +401,42 @@ function makeHiddenCards(
 }
 
 function hydrateSanitizedState(sanitized: SanitizedGameState): GameState {
-  const buildPlayer = (pid: PlayerId) => {
+  const players: GameState["players"] = {};
+  const scores: GameState["scores"] = {};
+  const order = sanitized.playerOrder ?? (["p1", "p2"] as PlayerId[]);
+
+  for (const pid of order) {
     const p = sanitized.players[pid];
-    return {
-      id: p.id,
-      name: p.name,
-      hand:
-        pid === sanitized.viewerId && p.hand
-          ? p.hand.map((c) => ({ ...c }))
-          : makeHiddenCards(pid, "hand", p.handCount),
-      deck: makeHiddenCards(pid, "deck", p.deckCount),
-    };
-  };
+    if (p) {
+      players[pid] = {
+        id: p.id,
+        name: p.name,
+        hand:
+          pid === sanitized.viewerId && p.hand
+            ? p.hand.map((c) => ({ ...c }))
+            : makeHiddenCards(pid, "hand", p.handCount),
+        deck: makeHiddenCards(pid, "deck", p.deckCount),
+      };
+    }
+    const s = sanitized.scores[pid];
+    if (s) {
+      scores[pid] = { ...s };
+    }
+  }
 
   return {
     gameId: sanitized.gameId,
     status: sanitized.status,
+    playerOrder: [...order],
     turnNumber: sanitized.turnNumber,
     currentTurn: sanitized.currentTurn,
-    players: {
-      p1: buildPlayer("p1"),
-      p2: buildPlayer("p2"),
-    },
+    players,
     queue: sanitized.queue.map((c) => ({ ...c })),
     gateZone: sanitized.gateZone.map((c) => ({ ...c })),
     banishedZone: sanitized.banishedZone.map((c) => ({ ...c })),
     winner: sanitized.winner,
-    scores: {
-      p1: { ...sanitized.scores.p1 },
-      p2: { ...sanitized.scores.p2 },
-    },
+    winners: [...(sanitized.winners ?? [])],
+    scores,
   };
 }
 
@@ -427,6 +454,7 @@ export function GameBoardPage({
 
   // Mặc định mở thẳng Ván Local để chơi trọn vẹn 12 lá/bên
   const [mode, setMode] = useState<BoardMode>("local");
+  const [localPlayerCount, setLocalPlayerCount] = useState<2 | 3 | 4>(2);
   const [sandboxGroup, setSandboxGroup] = useState<0 | 1 | 2>(2);
   const [sandboxPreset, setSandboxPreset] = useState<SandboxPreset>("endgame");
 
@@ -667,6 +695,43 @@ export function GameBoardPage({
     setHoveredRoleId(roleId);
   }, []);
 
+  const onlineRoom = online?.room;
+  const orderedOpponents: OpponentStripItem[] = useMemo(() => {
+    const order = displayState.playerOrder;
+    const myIdx = order.indexOf(viewerId);
+    const rotated =
+      myIdx === -1
+        ? order.filter((pid) => pid !== viewerId)
+        : [...order.slice(myIdx + 1), ...order.slice(0, myIdx)];
+
+    return rotated.map((pid) => {
+      const pState = displayState.players[pid];
+      const roomPlayer = onlineRoom?.players[pid];
+      return {
+        id: pid,
+        name: roomPlayer?.name ?? pState?.name ?? `Người chơi ${pid.slice(1)}`,
+        handCount: pState?.hand.length ?? 0,
+        deckCount: pState?.deck.length ?? 0,
+        score: displayState.scores[pid] ?? { animalCount: 0, totalPoints: 0 },
+        isCurrentTurn:
+          displayState.status === "playing" &&
+          displayState.currentTurn === pid,
+        connected: roomPlayer ? roomPlayer.connected : true,
+      };
+    });
+  }, [displayState, viewerId, onlineRoom]);
+
+  const gameOverNameMap = useMemo(() => {
+    const map: Partial<Record<PlayerId, string>> = {};
+    for (const pid of gameState.playerOrder) {
+      map[pid] =
+        onlineRoom?.players[pid]?.name ??
+        gameState.players[pid]?.name ??
+        `Người chơi ${pid.slice(1)}`;
+    }
+    return map;
+  }, [gameState.playerOrder, gameState.players, onlineRoom]);
+
   if (!theme) {
     return (
       <div className="flex h-dvh items-center justify-center bg-stone-950 text-2xl text-amber-200">
@@ -675,15 +740,23 @@ export function GameBoardPage({
     );
   }
 
-  const opponentId: PlayerId = viewerId === "p1" ? "p2" : "p1";
-  const myPlayer = displayState.players[viewerId];
-  const opponent = displayState.players[opponentId];
+  const myPlayer = displayState.players[viewerId] ?? {
+    id: viewerId,
+    name: viewerId.toUpperCase(),
+    hand: [],
+    deck: [],
+  };
+  const activeTurnName =
+    online?.room.players[displayState.currentTurn]?.name ??
+    displayState.players[displayState.currentTurn]?.name ??
+    displayState.currentTurn.toUpperCase();
   const isSelfDisconnected = Boolean(online && online.isSocketConnected === false);
-  const isOpponentDisconnected = Boolean(
-    online &&
-      online.room.players[opponentId] &&
-      !online.room.players[opponentId]?.connected,
-  );
+  const isOpponentDisconnected = orderedOpponents.some((o) => !o.connected);
+  const viewerScore = displayState.scores[viewerId] ?? {
+    animalCount: 0,
+    totalPoints: 0,
+  };
+  const viewerColor = getPlayerColor(viewerId);
 
   const cancelSelection = () => {
     setSelection({ phase: "idle" });
@@ -711,8 +784,8 @@ export function GameBoardPage({
     setMode(nextMode);
     if (nextMode === "local") {
       applyFreshState(
-        createLocalMatch(),
-        "Ván mới đã sẵn sàng — Mỗi bên 12 lá (4 trên tay, 8 trong bộ)!",
+        createLocalMatch(localPlayerCount),
+        `Ván mới ${localPlayerCount} người chơi đã sẵn sàng — Mỗi bên 12 lá (4 trên tay, 8 trong bộ)!`,
       );
     } else {
       applyFreshState(
@@ -722,12 +795,21 @@ export function GameBoardPage({
     }
   };
 
+  const switchLocalPlayerCount = (count: 2 | 3 | 4) => {
+    setLocalPlayerCount(count);
+    setMode("local");
+    applyFreshState(
+      createLocalMatch(count),
+      `Ván đấu Local ${count} người chơi (12 lá mỗi bên) — Chúc khai xuân may mắn!`,
+    );
+  };
+
   const handlePlayAgain = () => {
     playSfx("card_play");
     if (mode === "local") {
       applyFreshState(
-        createLocalMatch(),
-        "Ván mới đã sẵn sàng — Xáo lại đủ 12 lá cho cả hai bên!",
+        createLocalMatch(localPlayerCount),
+        `Ván mới ${localPlayerCount} người chơi đã sẵn sàng — Xáo lại đủ 12 lá mỗi bên!`,
       );
     } else {
       applyFreshState(
@@ -874,14 +956,21 @@ export function GameBoardPage({
   const myWantsRematch = Boolean(
     online && online.room.players[online.playerId]?.wantsRematch,
   );
-  const rematchVotes = online
-    ? Number(Boolean(online.room.players.p1?.wantsRematch)) +
-      Number(Boolean(online.room.players.p2?.wantsRematch))
-    : 0;
+  const onlineList = online
+    ? ALL_PLAYER_IDS.map((pid) => online.room.players[pid]).filter(
+        (p): p is RoomPlayerSummary => Boolean(p && p.connected),
+      )
+    : [];
+  const readyCount = onlineList.filter((p) => p.wantsRematch).length;
+  const playAgainDisabled = online
+    ? myWantsRematch || onlineList.length < 2
+    : false;
   const playAgainLabel = online
-    ? myWantsRematch
-      ? `Chờ đối thủ (${rematchVotes}/2)...`
-      : `Đấu lại (${rematchVotes}/2)`
+    ? onlineList.length < 2
+      ? "Chưa đủ người để đấu lại"
+      : myWantsRematch
+        ? `Chờ người chơi khác (${readyCount}/${onlineList.length})...`
+        : `Đấu lại (${readyCount}/${onlineList.length} đã sẵn sàng)`
     : "Chơi lại";
 
   return (
@@ -897,122 +986,123 @@ export function GameBoardPage({
         state={displayState}
         viewerId={viewerId}
         speed={speed}
+        modeLabel={
+          online
+            ? `Online · #${online.roomCode}`
+            : mode === "sandbox"
+              ? "Sandbox"
+              : `Local ${displayState.playerOrder.length}P`
+        }
         onToggleSpeed={() => setSpeed((s) => (s === 1 ? 1.5 : 1))}
         onBack={onBack}
         onOpenCheatsheet={() => setShowCheatsheet(true)}
       />
 
-      {/* Dải Đối thủ cố định chiều cao h-8 sm:h-9 */}
-      <div className="flex h-8 shrink-0 items-center justify-between gap-2 bg-black/25 px-2 text-xs sm:h-9 sm:px-6 sm:text-base">
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-          <span
-            style={{
-              backgroundColor:
-                opponentId === "p1"
-                  ? theme.palette.p1Color
-                  : theme.palette.p2Color,
-            }}
-            className="shrink-0 px-1.5 text-xs text-white"
-          >
-            {opponent.name}
-          </span>
-          <div className="hidden items-center gap-1 sm:flex">
-            {opponent.hand.map((c) =>
-              cardBackUrl ? (
-                <img
-                  key={c.id}
-                  src={cardBackUrl}
-                  alt="Bài úp"
-                  decoding="async"
-                  className="pixelated h-6 w-4 object-contain"
-                />
-              ) : (
-                <div
-                  key={c.id}
-                  className="h-5 w-3.5 border border-amber-300/60 bg-red-900"
-                />
-              ),
-            )}
-          </div>
-          <span className="truncate opacity-80">
-            Tay: <strong>{opponent.hand.length}</strong> · Bộ:{" "}
-            <strong>{opponent.deck.length}</strong>
-          </span>
-        </div>
-
+      {/* Dải điều khiển chế độ (Local 2P/3P/4P & Sandbox) hoặc thông tin Phòng Online */}
+      <div className="flex h-7 shrink-0 items-center justify-between gap-2 bg-black/25 px-2 text-xs sm:px-4 sm:text-sm">
         {online ? (
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span className="border border-amber-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-amber-200 sm:px-2 sm:text-sm">
-              Phòng: <strong>{online.roomCode}</strong>
-            </span>
-            {isOpponentDisconnected ? (
-              <span className="animate-pulse border border-amber-400 bg-amber-950/90 px-1.5 py-0.5 text-xs font-bold text-amber-200 sm:px-2 sm:text-sm">
-                Đang kết nối lại...
+          <>
+            <div className="flex items-center gap-1.5">
+              <span className="border border-amber-400/60 bg-black/50 px-1.5 py-0.5 text-amber-200">
+                Phòng: <strong>#{online.roomCode}</strong>
               </span>
-            ) : (
-              <span className="hidden border border-emerald-400/60 px-1.5 py-0.5 text-xs text-emerald-300 sm:inline sm:text-sm">
-                ● Đối thủ Online
-              </span>
-            )}
+              {isOpponentDisconnected ? (
+                <span className="animate-pulse border border-amber-400 bg-amber-950/90 px-1.5 py-0.5 font-bold text-amber-200">
+                  Có người mất kết nối...
+                </span>
+              ) : (
+                <span className="hidden text-emerald-300 sm:inline">
+                  ● {orderedOpponents.length + 1} người trong trận
+                </span>
+              )}
+            </div>
             <button
               type="button"
               onClick={online.onLeaveRoom}
-              className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
+              className="cursor-pointer border border-white/30 bg-black/50 px-2 py-0.5 hover:bg-white/10"
             >
               Rời phòng
             </button>
-          </div>
+          </>
         ) : (
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => switchMode(mode === "local" ? "sandbox" : "local")}
-              className="cursor-pointer border border-amber-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-amber-200 hover:bg-white/10 sm:px-2 sm:text-sm"
-            >
-              {mode === "local" ? "Chế độ: Ván Local" : "Chế độ: Sandbox"}
-            </button>
+          <>
+            <div className="flex items-center gap-1">
+              {mode === "local" && (
+                <div className="flex items-center overflow-hidden border border-amber-400/50 bg-black/45">
+                  {([2, 3, 4] as const).map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => switchLocalPlayerCount(cnt)}
+                      className={`cursor-pointer px-1.5 py-0.5 font-bold transition-colors sm:px-2 ${
+                        localPlayerCount === cnt
+                          ? "bg-amber-400 text-black"
+                          : "text-amber-200/80 hover:bg-white/10"
+                      }`}
+                    >
+                      {cnt}P
+                    </button>
+                  ))}
+                </div>
+              )}
 
-            {mode === "sandbox" ? (
-              <>
-                <button
-                  type="button"
-                  onClick={cycleSandboxPreset}
-                  title="Đổi kịch bản test (Lượt cuối / Combo 7 bước / Combo Hổ / 4 con / 1 con / Trống)"
-                  className="cursor-pointer border border-emerald-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-emerald-200 hover:bg-white/10 sm:px-2 sm:text-sm"
-                >
-                  {PRESET_LABEL[sandboxPreset]}
-                </button>
-                {!isCustomPreset && (
+              <button
+                type="button"
+                onClick={() =>
+                  switchMode(mode === "local" ? "sandbox" : "local")
+                }
+                className="cursor-pointer border border-amber-400/60 bg-black/50 px-1.5 py-0.5 text-amber-200 hover:bg-white/10 sm:px-2"
+              >
+                {mode === "local" ? "Local" : "Sandbox"}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1">
+              {mode === "sandbox" ? (
+                <>
                   <button
                     type="button"
-                    onClick={cycleSandboxHand}
-                    title="Đổi 4 lá trên tay để test đủ 12 con giáp"
-                    className="cursor-pointer border border-cyan-400/60 bg-black/50 px-1.5 py-0.5 text-xs text-cyan-200 hover:bg-white/10 sm:px-2 sm:text-sm"
+                    onClick={cycleSandboxPreset}
+                    title="Đổi kịch bản test"
+                    className="cursor-pointer border border-emerald-400/60 bg-black/50 px-1.5 py-0.5 text-emerald-200 hover:bg-white/10 sm:px-2"
                   >
-                    Nhóm {sandboxGroup + 1}/3
+                    {PRESET_LABEL[sandboxPreset]}
                   </button>
-                )}
+                  {!isCustomPreset && (
+                    <button
+                      type="button"
+                      onClick={cycleSandboxHand}
+                      title="Đổi 4 lá trên tay để test đủ 12 con giáp"
+                      className="cursor-pointer border border-cyan-400/60 bg-black/50 px-1.5 py-0.5 text-cyan-200 hover:bg-white/10 sm:px-2"
+                    >
+                      Nhóm {sandboxGroup + 1}/3
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handlePlayAgain}
+                    title="Đặt lại kịch bản hiện tại"
+                    className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 hover:bg-white/10 sm:px-2"
+                  >
+                    ↺
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
                   onClick={handlePlayAgain}
-                  title="Đặt lại kịch bản hiện tại"
-                  className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
+                  className="cursor-pointer border border-white/30 bg-black/50 px-2 py-0.5 hover:bg-white/10"
                 >
-                  ↺
+                  Ván mới
                 </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={handlePlayAgain}
-                className="cursor-pointer border border-white/30 bg-black/50 px-1.5 py-0.5 text-xs hover:bg-white/10 sm:px-2 sm:text-sm"
-              >
-                Ván mới
-              </button>
-            )}
-          </div>
+              )}
+            </div>
+          </>
         )}
       </div>
+
+      {/* Dải 1-3 Đối thủ xoay theo vòng chơi từ sau viewerId */}
+      <OpponentStrip opponents={orderedOpponents} />
 
       {/* Thanh thông báo cố định h-6 */}
       <div
@@ -1086,7 +1176,7 @@ export function GameBoardPage({
                   </button>
                   <button
                     type="button"
-                    disabled={myWantsRematch}
+                    disabled={playAgainDisabled}
                     onClick={online ? online.onRematch : handlePlayAgain}
                     style={{
                       backgroundColor: theme.palette.accent,
@@ -1112,11 +1202,22 @@ export function GameBoardPage({
             ) : isOnline && !isMyTurn && displayState.status === "playing" ? (
               <div className="flex h-full w-full items-center justify-between gap-2 border border-white/25 bg-black/55 px-3 text-sm sm:text-base">
                 <span className="truncate text-amber-200">
-                  ⏳ Đang chờ <strong>{opponent.name}</strong> đánh bài...
+                  ⏳ Đang chờ <strong>{activeTurnName}</strong> đánh bài...
                 </span>
-                <span className="shrink-0 opacity-80">
-                  Bộ còn: <strong>{myPlayer.deck.length}</strong>
-                </span>
+                <div className="flex shrink-0 items-center gap-2 text-xs sm:text-sm">
+                  <span
+                    style={{
+                      borderColor: viewerColor.border,
+                      backgroundColor: viewerColor.softBg,
+                    }}
+                    className="hidden border px-1.5 py-0.5 tabular-nums sm:inline"
+                  >
+                    {viewerScore.animalCount} vào · ★{viewerScore.totalPoints}
+                  </span>
+                  <span className="opacity-80">
+                    Bộ còn: <strong>{myPlayer.deck.length}</strong>
+                  </span>
+                </div>
               </div>
             ) : selection.phase !== "idle" &&
               selection.phase !== "choose_jump" ? (
@@ -1128,33 +1229,52 @@ export function GameBoardPage({
                 onCancel={cancelSelection}
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-between gap-2 text-sm sm:text-base">
-                <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
-                  <div className="flex items-center gap-1.5 border border-amber-400/50 bg-black/45 px-2 py-0.5">
+              <div className="flex h-full w-full items-center justify-between gap-2 text-xs sm:text-base">
+                <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap sm:gap-2">
+                  {/* Badge phe & điểm của chính viewerId */}
+                  <div
+                    style={{
+                      borderColor: viewerColor.border,
+                      backgroundColor: viewerColor.softBg,
+                    }}
+                    className="flex items-center gap-1 border px-1.5 py-0.5 tabular-nums sm:px-2"
+                  >
+                    <span
+                      style={{
+                        backgroundColor: viewerColor.badgeBg,
+                        color: viewerColor.badgeText,
+                      }}
+                      className="border border-black px-1 text-[10px] leading-tight font-bold sm:text-xs"
+                    >
+                      {viewerColor.shortLabel}
+                    </span>
+                    <span className="font-bold text-amber-100">
+                      {isOnline ? "Bạn" : myPlayer.name}
+                    </span>
+                    <span className="text-amber-200">
+                      · <strong>{viewerScore.animalCount}</strong> vào · ★
+                      {viewerScore.totalPoints}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1 border border-amber-400/50 bg-black/45 px-1.5 py-0.5 sm:px-2">
                     {cardBackUrl ? (
                       <img
                         src={cardBackUrl}
                         alt="Bộ bài"
                         decoding="async"
-                        className="pixelated h-5 w-3.5 object-contain"
+                        className="pixelated h-4 w-3 object-contain sm:h-5 sm:w-3.5"
                       />
                     ) : (
-                      <span className="inline-block h-4 w-3 border border-amber-300 bg-red-800" />
+                      <span className="inline-block h-3.5 w-2.5 border border-amber-300 bg-red-800 sm:h-4 sm:w-3" />
                     )}
                     <span>
-                      Bộ còn: <strong>{myPlayer.deck.length}</strong>
+                      Bộ: <strong>{myPlayer.deck.length}</strong>
                     </span>
                   </div>
-                  <span className="opacity-80">
-                    <span className="sm:hidden">{viewerId.toUpperCase()}:</span>
-                    <span className="hidden sm:inline">
-                      {myPlayer.name}:
-                    </span>{" "}
-                    <strong>{myPlayer.hand.length}</strong>/4
-                  </span>
                 </div>
 
-                <span className="min-w-0 truncate text-right text-xs opacity-75 sm:text-sm">
+                <span className="hidden min-w-0 truncate text-right text-xs opacity-75 md:inline sm:text-sm">
                   Chạm bài để đánh · Bấm &ldquo;?&rdquo; để xem chiêu
                 </span>
               </div>
@@ -1227,8 +1347,11 @@ export function GameBoardPage({
       {isFinishedAndSettled && !hideGameOverModal && (
         <GameOverModal
           state={gameState}
+          viewerId={viewerId}
+          isOnline={isOnline}
+          playerNames={gameOverNameMap}
           onPlayAgain={online ? online.onRematch : handlePlayAgain}
-          playAgainDisabled={myWantsRematch}
+          playAgainDisabled={playAgainDisabled}
           playAgainLabel={playAgainLabel}
           onInspectBoard={() => setHideGameOverModal(true)}
           onBackHome={online ? online.onLeaveRoom : onBack}

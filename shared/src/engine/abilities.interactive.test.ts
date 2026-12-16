@@ -40,6 +40,7 @@ function makeScenarioState(options: {
   return {
     gameId: "interactive-test",
     status: "playing",
+    playerOrder: ["p1", "p2"],
     turnNumber,
     currentTurn,
     players: {
@@ -50,6 +51,7 @@ function makeScenarioState(options: {
     gateZone: [],
     banishedZone: [],
     winner: null,
+    winners: [],
     scores: {
       p1: { animalCount: 0, totalPoints: 0 },
       p2: { animalCount: 0, totalPoints: 0 },
@@ -273,7 +275,7 @@ describe("Ticket 1.5: Interactive Targeted Abilities (03_jumper, 02_banisher, 05
         players: {
           ...turn1.nextState.players,
           p2: {
-            ...turn1.nextState.players.p2,
+            ...turn1.nextState.players.p2!,
             hand: [makeCard("p2", "06_reverser", null)],
           },
         },
@@ -442,7 +444,7 @@ describe("Ticket 1.5: Interactive Targeted Abilities (03_jumper, 02_banisher, 05
 
         while (state.status === "playing") {
           const pid = state.currentTurn;
-          const hand = state.players[pid].hand;
+          const hand = state.players[pid]!.hand;
           const card = hand[Math.floor(rng() * hand.length)];
           const validActions = getValidActionsForCard(state, card);
           const chosenAction =
@@ -466,10 +468,10 @@ describe("Ticket 1.5: Interactive Targeted Abilities (03_jumper, 02_banisher, 05
           expect(events[0].type).toBe("CARD_PLAYED");
 
           const allCardIds = [
-            ...state.players.p1.hand,
-            ...state.players.p1.deck,
-            ...state.players.p2.hand,
-            ...state.players.p2.deck,
+            ...state.players.p1!.hand,
+            ...state.players.p1!.deck,
+            ...state.players.p2!.hand,
+            ...state.players.p2!.deck,
             ...state.queue,
             ...state.gateZone,
             ...state.banishedZone,

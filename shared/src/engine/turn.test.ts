@@ -24,22 +24,22 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
     expect(state.turnNumber).toBe(1);
     expect(state.currentTurn).toBe("p1");
     expect(state.queue).toHaveLength(0);
-    expect(state.players.p1.hand).toHaveLength(4);
-    expect(state.players.p1.deck).toHaveLength(8);
-    expect(state.players.p2.hand).toHaveLength(4);
-    expect(state.players.p2.deck).toHaveLength(8);
+    expect(state.players.p1!.hand).toHaveLength(4);
+    expect(state.players.p1!.deck).toHaveLength(8);
+    expect(state.players.p2!.hand).toHaveLength(4);
+    expect(state.players.p2!.deck).toHaveLength(8);
 
     // Kiểm tra đủ 12 lá không trùng lặp cho mỗi người
     const p1Roles = new Set([
-      ...state.players.p1.hand.map((c) => c.roleId),
-      ...state.players.p1.deck.map((c) => c.roleId),
+      ...state.players.p1!.hand.map((c) => c.roleId),
+      ...state.players.p1!.deck.map((c) => c.roleId),
     ]);
     expect(p1Roles.size).toBe(12);
   });
 
   it("plays 1 card, draws 1 card, switches turn, and does not mutate old state", () => {
     const initial = createGame({ gameId: "test-2", rng: fixedRng });
-    const cardToPlay = initial.players.p1.hand[0];
+    const cardToPlay = initial.players.p1!.hand[0];
 
     const { nextState, events } = playTurn(initial, {
       playerId: "p1",
@@ -48,14 +48,14 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
 
     // State cũ phải giữ nguyên (pure function)
     expect(initial.queue).toHaveLength(0);
-    expect(initial.players.p1.deck).toHaveLength(8);
+    expect(initial.players.p1!.deck).toHaveLength(8);
 
     // State mới đã cập nhật
     expect(nextState.queue).toHaveLength(1);
     expect(nextState.queue[0].id).toBe(cardToPlay.id);
     expect(nextState.queue[0].playedOnTurn).toBe(1);
-    expect(nextState.players.p1.hand).toHaveLength(4);
-    expect(nextState.players.p1.deck).toHaveLength(7);
+    expect(nextState.players.p1!.hand).toHaveLength(4);
+    expect(nextState.players.p1!.deck).toHaveLength(7);
     expect(nextState.currentTurn).toBe("p2");
     expect(nextState.turnNumber).toBe(2);
 
@@ -69,7 +69,7 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
     expect(() =>
       playTurn(state, {
         playerId: "p2",
-        cardId: state.players.p2.hand[0].id,
+        cardId: state.players.p2!.hand[0].id,
       }),
     ).toThrow(/Not p2's turn/);
 
@@ -103,8 +103,8 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
     const fifthCard = makeCard("p1", "07_blocker", null);
 
     baseState.queue = [q0, q1, q2, q3];
-    baseState.players.p1.hand = [fifthCard];
-    baseState.players.p1.deck = [makeCard("p1", "01_disruptor", null)];
+    baseState.players.p1!.hand = [fifthCard];
+    baseState.players.p1!.deck = [makeCard("p1", "01_disruptor", null)];
     baseState.currentTurn = "p1";
 
     const { nextState, events } = playTurn(baseState, {
@@ -134,8 +134,8 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
       npcId: "npc_enforcer",
     });
 
-    expect(nextState.scores.p1.animalCount).toBe(1);
-    expect(nextState.scores.p2.animalCount).toBe(1);
+    expect(nextState.scores.p1!.animalCount).toBe(1);
+    expect(nextState.scores.p2!.animalCount).toBe(1);
   });
 
   it("finishes the game after all 24 cards are played and preserves card conservation", () => {
@@ -145,7 +145,7 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
 
     while (state.status === "playing") {
       const pid = state.currentTurn;
-      const card = state.players[pid].hand[0];
+      const card = state.players[pid]!.hand[0];
       const validActions = getValidActionsForCard(state, card);
       const res = playTurn(state, {
         playerId: pid,
@@ -160,10 +160,10 @@ describe("Ticket 1.2: Core Turn Flow & 5-Slot Queue Check", () => {
 
     expect(turnCount).toBe(24);
     expect(state.status).toBe("finished");
-    expect(state.players.p1.hand).toHaveLength(0);
-    expect(state.players.p1.deck).toHaveLength(0);
-    expect(state.players.p2.hand).toHaveLength(0);
-    expect(state.players.p2.deck).toHaveLength(0);
+    expect(state.players.p1!.hand).toHaveLength(0);
+    expect(state.players.p1!.deck).toHaveLength(0);
+    expect(state.players.p2!.hand).toHaveLength(0);
+    expect(state.players.p2!.deck).toHaveLength(0);
 
     // Định luật bảo toàn: tổng số lá ở 3 khu vực luôn đúng 24 lá, hàng chờ < 5
     expect(

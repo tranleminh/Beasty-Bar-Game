@@ -1,4 +1,4 @@
-import type { PlayerId } from "@game/shared";
+import { ALL_PLAYER_IDS, type PlayerId } from "@game/shared";
 
 const SESSION_STORAGE_KEY = "zodiac_online_session";
 
@@ -24,12 +24,12 @@ export function loadOnlineSession(): OnlineSession | null {
     if (
       typeof parsed.roomCode === "string" &&
       typeof parsed.playerToken === "string" &&
-      (parsed.playerId === "p1" || parsed.playerId === "p2")
+      ALL_PLAYER_IDS.includes(parsed.playerId as PlayerId)
     ) {
       return {
         roomCode: parsed.roomCode,
         playerToken: parsed.playerToken,
-        playerId: parsed.playerId,
+        playerId: parsed.playerId as PlayerId,
       };
     }
     return null;

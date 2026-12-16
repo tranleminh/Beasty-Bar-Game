@@ -15,11 +15,15 @@ export type RoomErrorCode =
   | "ROOM_NOT_FOUND"
   | "ROOM_FULL"
   | "NOT_IN_ROOM"
+  | "NOT_HOST"
+  | "NOT_ENOUGH_PLAYERS"
   | "INVALID_STATE"
   | "NOT_YOUR_TURN"
   | "INVALID_MOVE"
   | "INVALID_TOKEN"
-  | "RECONNECT_EXPIRED";
+  | "RECONNECT_EXPIRED"
+  | "NOT_HOST"
+  | "NOT_ENOUGH_PLAYERS";
 
 export interface RoomErrorPayload {
   code: RoomErrorCode;
@@ -50,20 +54,24 @@ export interface SanitizedPlayerState {
 export interface SanitizedGameState {
   gameId: string;
   status: GameState["status"];
+  playerOrder: PlayerId[];
   turnNumber: number;
   currentTurn: PlayerId;
   viewerId: PlayerId;
-  players: Record<PlayerId, SanitizedPlayerState>;
+  players: Partial<Record<PlayerId, SanitizedPlayerState>>;
   queue: CardInstance[];
   gateZone: CardInstance[];
   banishedZone: CardInstance[];
   winner: PlayerId | "draw" | null;
-  scores: Record<PlayerId, PlayerScore>;
+  winners: PlayerId[];
+  scores: Partial<Record<PlayerId, PlayerScore>>;
 }
 
 export interface RoomPublicState {
   roomCode: string;
   status: RoomStatus;
+  hostId: PlayerId;
+  maxPlayers: number;
   players: Partial<Record<PlayerId, RoomPlayerSummary>>;
   gameId: string | null;
   turnNumber: number | null;
@@ -94,6 +102,10 @@ export interface RematchPayload {
 
 export interface LeaveRoomPayload {
   roomCode: string;
+}
+
+export interface StartGamePayload {
+  roomCode?: string;
 }
 
 // === Server -> Client payloads ===
@@ -138,5 +150,5 @@ export interface TurnResolvedPayload {
 
 export interface RematchUpdatedPayload {
   roomCode: string;
-  votes: Record<PlayerId, boolean>;
+  votes: Partial<Record<PlayerId, boolean>>;
 }

@@ -6,6 +6,7 @@ import {
   type PlayerId,
 } from "@game/shared";
 import { useTheme } from "../../theme/ThemeContext";
+import { getPlayerColor } from "../../utils/playerColors";
 import { AnimalSprite } from "../AnimalSprite";
 
 interface HandCardProps {
@@ -39,8 +40,7 @@ export const HandCard = memo(function HandCard({
 
   const spec = ANIMAL_ROLE_SPECS[card.roleId];
   const meta = theme.animals[card.roleId];
-  const ownerColor =
-    card.ownerId === "p1" ? theme.palette.p1Color : theme.palette.p2Color;
+  const playerColor = getPlayerColor(card.ownerId);
 
   const clearHold = () => {
     if (holdTimerRef.current !== null) {
@@ -105,7 +105,7 @@ export const HandCard = memo(function HandCard({
       onContextMenu={(e) => e.preventDefault()}
       style={{
         backgroundColor: theme.palette.panelBg,
-        borderColor: selected ? "#fef08a" : ownerColor,
+        borderColor: selected ? "#fef08a" : playerColor.border,
       }}
       className={`touch-card relative flex h-full cursor-pointer flex-col items-center justify-between border-2 p-1 text-center shadow-[3px_3px_0_0_#000] select-none transition-transform sm:p-2 ${
         selected

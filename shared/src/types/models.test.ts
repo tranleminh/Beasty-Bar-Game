@@ -35,6 +35,7 @@ describe("Ticket 1.1: Data Models & Role Definitions", () => {
     const sampleState: GameState = {
       gameId: "room-TET8",
       status: "playing",
+      playerOrder: ["p1", "p2"],
       turnNumber: 1,
       currentTurn: "p1",
       players: {
@@ -45,6 +46,7 @@ describe("Ticket 1.1: Data Models & Role Definitions", () => {
       gateZone: [],
       banishedZone: [],
       winner: null,
+      winners: [],
       scores: {
         p1: { animalCount: 0, totalPoints: 0 },
         p2: { animalCount: 0, totalPoints: 0 },

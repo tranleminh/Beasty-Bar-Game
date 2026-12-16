@@ -6,6 +6,7 @@ import {
   type PlayerId,
 } from "@game/shared";
 import { useTheme } from "../theme/ThemeContext";
+import { getPlayerColor } from "../utils/playerColors";
 
 export type SpriteState = "idle" | "action";
 
@@ -138,12 +139,8 @@ export const AnimalSprite = memo(function AnimalSprite({
 
   const hasSheet = useImageReady(spriteUrl);
 
-  const ringColor =
-    ownerId === "p1"
-      ? theme?.palette.p1Color
-      : ownerId === "p2"
-        ? theme?.palette.p2Color
-        : undefined;
+  const playerColor = ownerId ? getPlayerColor(ownerId) : undefined;
+  const ringColor = playerColor?.border;
 
   // Cộng thêm 4px cho border-2 (2px mỗi cạnh) để khung ảnh bên trong giữ đúng bội số nguyên của 48px
   const outerSize = size + 4;
@@ -217,12 +214,15 @@ export const AnimalSprite = memo(function AnimalSprite({
         </div>
       )}
 
-      {ownerId && (
+      {ownerId && playerColor && (
         <span
-          style={{ backgroundColor: ringColor }}
-          className="absolute -bottom-2 -right-2 z-20 border border-black px-1 text-xs leading-tight text-white"
+          style={{
+            backgroundColor: playerColor.badgeBg,
+            color: playerColor.badgeText,
+          }}
+          className="absolute -bottom-2 -right-2 z-20 border border-black px-1 text-xs leading-tight font-bold"
         >
-          {ownerId.toUpperCase()}
+          {playerColor.shortLabel}
         </span>
       )}
     </div>

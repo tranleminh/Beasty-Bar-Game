@@ -17,7 +17,9 @@ export const STAGE_ORDER: Record<GameStage, number> = {
  * Dùng phép nhân số nguyên để tránh sai số dấu phẩy động (VD: 16/24, 32/48).
  */
 export function getGameStage(state: GameState): GameStage {
-  const players = Object.values(state.players);
+  const players = Object.values(state.players).filter(
+    (p): p is NonNullable<typeof p> => Boolean(p),
+  );
   const remainingCards = players.reduce(
     (sum, p) => sum + p.hand.length + p.deck.length,
     0,

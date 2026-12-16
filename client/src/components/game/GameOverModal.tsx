@@ -4,13 +4,18 @@ import {
   type CardInstance,
   type GameState,
   type PlayerId,
+  type PlayerScore,
 } from "@game/shared";
 import { useTheme } from "../../theme/ThemeContext";
 import { useThemeAsset } from "../../theme/useThemeAsset";
-import { AnimalSprite, NpcSprite } from "../AnimalSprite";
+import { getPlayerColor } from "../../utils/playerColors";
+import { NpcSprite } from "../AnimalSprite";
 
 interface GameOverModalProps {
   state: GameState;
+  viewerId?: PlayerId;
+  isOnline?: boolean;
+  playerNames?: Partial<Record<PlayerId, string>>;
   onPlayAgain: () => void;
   onInspectBoard: () => void;
   onBackHome?: () => void;
@@ -18,128 +23,173 @@ interface GameOverModalProps {
   playAgainDisabled?: boolean;
 }
 
-function getWinReasonText(state: GameState, gateZoneName: string): string {
-  const { p1, p2 } = state.scores;
-
-  if (state.winner === "draw") {
-    return `Hòa tuyệt đối cả số linh thú (${p1.animalCount} vs ${p2.animalCount}) lẫn điểm phụ (★${p1.totalPoints} vs ★${p2.totalPoints}).`;
-  }
-
-  if (p1.animalCount !== p2.animalCount) {
-    const high = Math.max(p1.animalCount, p2.animalCount);
-    const low = Math.min(p1.animalCount, p2.animalCount);
-    return `Thắng nhờ đưa được nhiều linh thú vào ${gateZoneName} hơn (${high} vs ${low}).`;
-  }
-
-  const highPts = Math.max(p1.totalPoints, p2.totalPoints);
-  const lowPts = Math.min(p1.totalPoints, p2.totalPoints);
-  return `Bằng số linh thú (${p1.animalCount} vs ${p2.animalCount}) — Thắng nhờ tổng điểm phụ cao hơn (★${highPts} vs ★${lowPts}).`;
+interface RankedPlayer {
+  id: PlayerId;
+  name: string;
+  rank: number;
+  isWinner: boolean;
+  isMe: boolean;
+  score: PlayerScore;
+  enteredCards: CardInstance[];
 }
 
-function PlayerSummaryColumn({
-  playerId,
-  state,
-  enteredCards,
-  isWinner,
-}: {
-  playerId: PlayerId;
-  state: GameState;
-  enteredCards: CardInstance[];
-  isWinner: boolean;
-}) {
-  const { theme } = useTheme();
-  if (!theme) return null;
+function buildRankings(
+  state: GameState,
+  viewerId: PlayerId,
+  nameMap: Partial<Record<PlayerId, string>>,
+): RankedPlayer[] {
+  const winnerList =
+    state.winners && state.winners.length > 0
+      ? state.winners
+      : state.winner && state.winner !== "draw"
+        ? [state.winner]
+        : [];
+  const winnerSet = new Set(winnerList);
 
-  const player = state.players[playerId];
-  const score = state.scores[playerId];
-  const teamColor =
-    playerId === "p1" ? theme.palette.p1Color : theme.palette.p2Color;
+  const sortedIds = [...state.playerOrder].sort((a, b) => {
+    const sa = state.scores[a] ?? { animalCount: 0, totalPoints: 0 };
+    const sb = state.scores[b] ?? { animalCount: 0, totalPoints: 0 };
+    if (sb.animalCount !== sa.animalCount) {
+      return sb.animalCount - sa.animalCount;
+    }
+    return sb.totalPoints - sa.totalPoints;
+  });
+
+  let currentRank = 1;
+  return sortedIds.map((pid, idx) => {
+    const score = state.scores[pid] ?? { animalCount: 0, totalPoints: 0 };
+    if (idx > 0) {
+      const prevScore = state.scores[sortedIds[idx - 1]] ?? {
+        animalCount: 0,
+        totalPoints: 0,
+      };
+      if (
+        score.animalCount !== prevScore.animalCount ||
+        score.totalPoints !== prevScore.totalPoints
+      ) {
+        currentRank = idx + 1;
+      }
+    }
+
+    return {
+      id: pid,
+      name:
+        nameMap[pid] ??
+        state.players[pid]?.name ??
+        `Người chơi ${pid.slice(1)}`,
+      rank: currentRank,
+      isWinner: winnerSet.has(pid),
+      isMe: pid === viewerId,
+      score,
+      enteredCards: state.gateZone.filter((c) => c.ownerId === pid),
+    };
+  });
+}
+
+function getRankLabel(rank: number): string {
+  if (rank === 1) return "🥇 #1";
+  if (rank === 2) return "🥈 #2";
+  if (rank === 3) return "🥉 #3";
+  return `#${rank}`;
+}
+
+function RankedPlayerCard({
+  ranked,
+  gateName,
+  animalsMeta,
+}: {
+  ranked: RankedPlayer;
+  gateName: string;
+  animalsMeta: Record<CardInstance["roleId"], { name: string; shortLabel: string; color: string }>;
+}) {
+  const playerColor = getPlayerColor(ranked.id);
 
   return (
     <div
       style={{
-        borderColor: isWinner ? theme.palette.accent : teamColor,
-        backgroundColor: "rgba(0, 0, 0, 0.45)",
+        borderColor: ranked.isWinner ? "#FBBF24" : playerColor.border,
+        backgroundColor: ranked.isWinner
+          ? "rgba(120, 53, 15, 0.35)"
+          : playerColor.softBg,
       }}
-      className={`flex flex-col border-2 p-3 ${
-        isWinner ? "shadow-[0_0_16px_rgba(251,191,36,0.35)]" : ""
+      className={`flex min-w-0 flex-col justify-between border-2 p-2 sm:p-3 ${
+        ranked.isWinner ? "ring-1 ring-amber-300/75" : ""
       }`}
     >
-      {/* Tiêu đề từng người chơi + Điểm khớp Engine */}
-      <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span
-            style={{ backgroundColor: teamColor }}
-            className="shrink-0 border border-black px-1.5 text-xs leading-tight font-bold text-white"
-          >
-            {playerId.toUpperCase()}
-          </span>
-          <h3 className="truncate text-xl leading-none font-bold sm:text-2xl">
-            {player.name}
-          </h3>
+      {/* Hàng trên: Huy hiệu thứ hạng + badge phe P1..P4 + Tên */}
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-1 border-b border-white/15 pb-1.5">
+          <div className="flex items-center gap-1">
+            <span
+              className={`px-1 py-0.5 text-xs leading-none font-bold sm:text-sm ${
+                ranked.isWinner
+                  ? "border border-black bg-amber-400 text-black"
+                  : "border border-white/25 bg-black/50 text-amber-100"
+              }`}
+            >
+              {getRankLabel(ranked.rank)}
+            </span>
+            <span
+              style={{
+                backgroundColor: playerColor.badgeBg,
+                color: playerColor.badgeText,
+              }}
+              className="border border-black px-1 py-0.5 text-[11px] leading-none font-bold sm:text-xs"
+            >
+              {playerColor.shortLabel}
+            </span>
+          </div>
+
+          {ranked.isMe && (
+            <span className="border border-amber-300/60 bg-black/50 px-1 text-[10px] leading-tight text-amber-200 sm:text-xs">
+              Bạn
+            </span>
+          )}
         </div>
 
-        {isWinner && (
-          <span className="shrink-0 border border-black bg-amber-400 px-1.5 py-0.5 text-xs leading-none font-bold text-black">
-            ★ THẮNG
-          </span>
-        )}
-      </div>
+        <div className="mt-1 truncate text-base leading-tight font-bold text-amber-50 sm:text-xl">
+          {ranked.name}
+        </div>
 
-      {/* Số con vào Thiên Đình & Tổng điểm phụ */}
-      <div className="mt-2 grid grid-cols-2 gap-2 text-center">
-        <div className="border border-white/15 bg-black/40 px-2 py-1">
-          <div className="text-xs opacity-75">Vào {theme.zones.gate}</div>
-          <div
-            style={{ color: isWinner ? theme.palette.accent : undefined }}
-            className="text-2xl leading-tight font-bold sm:text-3xl"
-          >
-            {score.animalCount}{" "}
-            <span className="text-base font-normal">con</span>
+        {/* Điểm lớn, dễ quét */}
+        <div className="mt-1.5 flex items-baseline justify-between gap-1 border border-white/15 bg-black/45 px-2 py-1 tabular-nums">
+          <div>
+            <span
+              style={{ color: ranked.isWinner ? "#FDE047" : undefined }}
+              className="text-xl leading-none font-bold sm:text-2xl"
+            >
+              {ranked.score.animalCount}
+            </span>{" "}
+            <span className="text-xs opacity-80 sm:text-sm">
+              vào {gateName}
+            </span>
+          </div>
+          <div className="text-sm font-bold text-amber-300 sm:text-lg">
+            ★{ranked.score.totalPoints}
           </div>
         </div>
-        <div className="border border-white/15 bg-black/40 px-2 py-1">
-          <div className="text-xs opacity-75">Tổng điểm phụ</div>
-          <div className="text-2xl leading-tight font-bold text-amber-300 sm:text-3xl">
-            ★{score.totalPoints}
-          </div>
-        </div>
       </div>
 
-      {/* Danh sách các con giáp đã vào được Thiên Đình */}
-      <div className="mt-2.5 flex-1">
-        <div className="mb-1.5 text-left text-sm opacity-80">
-          Danh sách đã vào cổng ({enteredCards.length}):
-        </div>
-
-        {enteredCards.length === 0 ? (
-          <div className="flex min-h-[76px] items-center justify-center border border-dashed border-white/20 bg-black/25 p-2 text-sm opacity-60">
-            Chưa có linh thú nào vào cổng
+      {/* Hàng nhỏ cuối thẻ: liệt kê gọn các linh thú đã vào Cổng */}
+      <div className="mt-2">
+        {ranked.enteredCards.length === 0 ? (
+          <div className="border border-dashed border-white/15 bg-black/25 px-1.5 py-1 text-center text-[11px] opacity-60 sm:text-xs">
+            Chưa có linh thú vào cổng
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-2 md:grid-cols-3">
-            {enteredCards.map((card) => {
+          <div className="flex flex-wrap gap-1">
+            {ranked.enteredCards.map((card) => {
               const spec = ANIMAL_ROLE_SPECS[card.roleId];
-              const meta = theme.animals[card.roleId];
+              const meta = animalsMeta[card.roleId];
               return (
-                <div
+                <span
                   key={card.id}
-                  className="flex flex-col items-center border border-white/15 bg-black/35 p-1 text-center"
-                  title={`${meta.name} — Sức mạnh ${spec.rank}, Điểm phụ ★${spec.points}`}
+                  title={`${meta.name} (Sức mạnh ${spec.rank}, ★${spec.points})`}
+                  className="inline-flex items-center gap-0.5 border border-white/20 bg-black/55 px-1 py-0.5 text-[11px] leading-none text-amber-100 sm:text-xs"
                 >
-                  <AnimalSprite
-                    roleId={card.roleId}
-                    ownerId={card.ownerId}
-                    state={isWinner ? "action" : "idle"}
-                    size={48}
-                  />
-                  <div className="mt-1 w-full truncate text-xs leading-tight font-bold">
-                    {spec.rank}. {meta.shortLabel}
-                  </div>
-                  <div className="text-[11px] leading-none text-amber-300">
-                    +★{spec.points}
-                  </div>
-                </div>
+                  <strong className="text-amber-300">{spec.rank}</strong>
+                  <span>{meta.shortLabel}</span>
+                </span>
               );
             })}
           </div>
@@ -151,6 +201,9 @@ function PlayerSummaryColumn({
 
 export function GameOverModal({
   state,
+  viewerId = "p1",
+  isOnline = false,
+  playerNames = {},
   onPlayAgain,
   onInspectBoard,
   onBackHome,
@@ -162,17 +215,26 @@ export function GameOverModal({
 
   if (!theme || state.status !== "finished") return null;
 
-  const p1Entered = state.gateZone.filter((c) => c.ownerId === "p1");
-  const p2Entered = state.gateZone.filter((c) => c.ownerId === "p2");
+  const rankings = buildRankings(state, viewerId, playerNames);
+  const winners = rankings.filter((r) => r.isWinner);
+  const singleWinner = winners.length === 1 ? winners[0] : null;
+  const headlineColor = singleWinner
+    ? getPlayerColor(singleWinner.id).accentText
+    : theme.palette.accent;
 
-  const headline =
-    state.winner === "draw"
-      ? "HÒA NHÂN DUYÊN!"
-      : state.winner
-        ? `${state.players[state.winner].name.toUpperCase()} ĐẮC THẮNG!`
-        : "KẾT THÚC VÁN ĐẤU";
+  const headline = singleWinner
+    ? isOnline && singleWinner.id === viewerId
+      ? "🎉 BẠN ĐÃ CHIẾN THẮNG!"
+      : `${singleWinner.name.toUpperCase()} CHIẾN THẮNG!`
+    : winners.length >= 2
+      ? `🤝 ĐỒNG HẠNG NHẤT: ${winners.map((w) => w.name).join(", ")}`
+      : "KẾT THÚC VÁN ĐẤU";
 
-  const winReason = getWinReasonText(state, theme.zones.gate);
+  const winReason = singleWinner
+    ? `Dẫn đầu với ${singleWinner.score.animalCount} linh thú vào ${theme.zones.gate} (★${singleWinner.score.totalPoints} điểm phụ).`
+    : winners.length >= 2
+      ? `Cùng đạt ${winners[0].score.animalCount} linh thú vào ${theme.zones.gate} và ★${winners[0].score.totalPoints} điểm phụ.`
+      : `Bảng xếp hạng ${rankings.length} người chơi.`;
 
   return (
     <div
@@ -198,9 +260,8 @@ export function GameOverModal({
             backgroundColor: theme.palette.boardBg,
             borderColor: theme.palette.boardBorder,
           }}
-          className="relative shrink-0 border-b-2 px-4 py-3 text-center"
+          className="relative shrink-0 border-b-2 px-4 py-2.5 text-center sm:py-3"
         >
-          {/* Họa tiết góc kiểu bảng vàng Tết */}
           <span className="pointer-events-none absolute top-1.5 left-2 text-xs text-amber-300/75">
             ❖
           </span>
@@ -209,7 +270,7 @@ export function GameOverModal({
           </span>
 
           {/* Nam Tào - Cổng Thiên Đình - Bắc Đẩu */}
-          <div className="mb-1.5 flex items-end justify-center gap-2">
+          <div className="mb-1 flex items-end justify-center gap-2">
             <NpcSprite roleId="npc_gate_left" state="action" size={48} />
             {gateUrl ? (
               <img
@@ -217,7 +278,7 @@ export function GameOverModal({
                 alt={theme.zones.gate}
                 loading="lazy"
                 decoding="async"
-                className="pixelated h-[64px] w-[96px] object-contain"
+                className="pixelated h-[56px] w-[84px] object-contain sm:h-[64px] sm:w-[96px]"
               />
             ) : (
               <div className="flex h-[52px] items-center border-2 border-dashed border-amber-300/70 px-3 text-base text-amber-200">
@@ -231,60 +292,56 @@ export function GameOverModal({
             Bảng Vàng Tổng Kết · {theme.zones.gate}
           </div>
           <h2
-            style={{ color: theme.palette.accent }}
-            className="mt-0.5 text-3xl leading-none font-bold [text-shadow:2px_2px_0_#000] sm:text-4xl"
+            style={{ color: headlineColor }}
+            className="mt-0.5 text-2xl leading-tight font-bold [text-shadow:2px_2px_0_#000] sm:text-3xl"
           >
             {headline}
           </h2>
           <p
             style={{ color: theme.palette.textMuted }}
-            className="mt-1 text-base leading-snug sm:text-lg"
+            className="mt-1 text-sm leading-snug sm:text-base"
           >
             {winReason}
           </p>
         </div>
 
-        {/* NỘI DUNG THỐNG KÊ (Tự cuộn gọn nếu danh sách dài trên điện thoại nhỏ) */}
-        <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <PlayerSummaryColumn
-              playerId="p1"
-              state={state}
-              enteredCards={p1Entered}
-              isWinner={state.winner === "p1"}
-            />
-            <PlayerSummaryColumn
-              playerId="p2"
-              state={state}
-              enteredCards={p2Entered}
-              isWinner={state.winner === "p2"}
-            />
+        {/* NỘI DUNG XẾP HẠNG LƯỚI 2x2 (Cuộn gọn trên 375x667) */}
+        <div className="min-h-0 flex-1 overflow-y-auto p-2.5 sm:p-4">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3">
+            {rankings.map((ranked) => (
+              <RankedPlayerCard
+                key={ranked.id}
+                ranked={ranked}
+                gateName={theme.zones.gate}
+                animalsMeta={theme.animals}
+              />
+            ))}
           </div>
 
-          {/* Thống kê tổng quan toàn ván (đối chiếu bảo toàn 24 lá) */}
-          <div className="mt-3 grid grid-cols-3 gap-2 border border-white/15 bg-black/35 p-2 text-center text-xs sm:text-sm">
+          {/* Thống kê tổng quan toàn ván */}
+          <div className="mt-2.5 grid grid-cols-3 gap-2 border border-white/15 bg-black/35 p-2 text-center text-xs sm:mt-3 sm:text-sm">
             <div>
               <div className="opacity-70">Đã vào cổng</div>
-              <div className="text-lg font-bold text-amber-300">
+              <div className="text-base font-bold text-amber-300 sm:text-lg">
                 {state.gateZone.length} con
               </div>
             </div>
             <div>
               <div className="opacity-70">Xuống {theme.zones.banished}</div>
-              <div className="text-lg font-bold text-rose-300">
+              <div className="text-base font-bold text-rose-300 sm:text-lg">
                 {state.banishedZone.length} con
               </div>
             </div>
             <div>
               <div className="opacity-70">Còn trên hàng</div>
-              <div className="text-lg font-bold text-cyan-200">
+              <div className="text-base font-bold text-cyan-200 sm:text-lg">
                 {state.queue.length} con
               </div>
             </div>
           </div>
         </div>
 
-        {/* FOOTER NÚT HÀNH ĐỘNG (Luôn cố định ở đáy modal, không bao giờ bị mất trên iPhone SE) */}
+        {/* FOOTER NÚT HÀNH ĐỘNG */}
         <div
           style={{ borderColor: theme.palette.boardBorder }}
           className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-2 bg-black/50 px-3 py-2.5 sm:px-4"
@@ -293,7 +350,7 @@ export function GameOverModal({
             <button
               type="button"
               onClick={onInspectBoard}
-              className="cursor-pointer border border-white/40 bg-black/50 px-3 py-1.5 text-base hover:bg-white/10 sm:text-lg"
+              className="cursor-pointer border border-white/40 bg-black/50 px-3 py-1.5 text-sm hover:bg-white/10 sm:text-base"
             >
               Xem bàn cờ
             </button>
@@ -301,9 +358,9 @@ export function GameOverModal({
               <button
                 type="button"
                 onClick={onBackHome}
-                className="cursor-pointer border border-white/30 bg-black/50 px-3 py-1.5 text-base opacity-85 hover:bg-white/10 sm:text-lg"
+                className="cursor-pointer border border-white/30 bg-black/50 px-3 py-1.5 text-sm opacity-85 hover:bg-white/10 sm:text-base"
               >
-                Trang chính
+                {isOnline ? "Về Sảnh Chờ" : "Trang chính"}
               </button>
             )}
           </div>
@@ -316,7 +373,7 @@ export function GameOverModal({
               backgroundColor: theme.palette.accent,
               color: "#000",
             }}
-            className="flex-1 cursor-pointer border-2 border-black px-5 py-1.5 text-xl font-bold shadow-[3px_3px_0_0_#000] transition-transform hover:brightness-110 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-55 sm:flex-none sm:text-2xl"
+            className="flex-1 cursor-pointer border-2 border-black px-4 py-1.5 text-lg font-bold shadow-[3px_3px_0_0_#000] transition-transform hover:brightness-110 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-55 sm:flex-none sm:text-xl"
           >
             {playAgainLabel ?? "Chơi lại"}
           </button>

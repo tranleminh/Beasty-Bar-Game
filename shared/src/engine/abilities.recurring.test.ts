@@ -38,6 +38,7 @@ function makeScenarioState(options: {
   return {
     gameId: "recurring-test",
     status: "playing",
+    playerOrder: ["p1", "p2"],
     turnNumber,
     currentTurn,
     players: {
@@ -48,6 +49,7 @@ function makeScenarioState(options: {
     gateZone: [],
     banishedZone: [],
     winner: null,
+    winners: [],
     scores: {
       p1: { animalCount: 0, totalPoints: 0 },
       p2: { animalCount: 0, totalPoints: 0 },

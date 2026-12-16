@@ -81,5 +81,6 @@ export type GameEvent =
   | {
       type: "GAME_OVER";
       winner: PlayerId | "draw";
-      scores: Record<PlayerId, PlayerScore>;
+      winners?: PlayerId[];
+      scores: Partial<Record<PlayerId, PlayerScore>>;
     };

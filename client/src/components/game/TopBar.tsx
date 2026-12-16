@@ -1,6 +1,7 @@
 import type { GameState, PlayerId } from "@game/shared";
 import { useTheme } from "../../theme/ThemeContext";
 import { useSound } from "../../audio/SoundContext";
+import { getPlayerColor } from "../../utils/playerColors";
 
 export type PlaybackSpeed = 1 | 1.5;
 
@@ -8,6 +9,7 @@ interface TopBarProps {
   state: GameState;
   viewerId: PlayerId;
   speed: PlaybackSpeed;
+  modeLabel?: string;
   onToggleSpeed: () => void;
   onBack?: () => void;
   onOpenCheatsheet?: () => void;
@@ -17,6 +19,7 @@ export function TopBar({
   state,
   viewerId,
   speed,
+  modeLabel,
   onToggleSpeed,
   onBack,
   onOpenCheatsheet,
@@ -27,7 +30,11 @@ export function TopBar({
   if (!theme) return null;
 
   const isMyTurn = state.currentTurn === viewerId;
-  const activePlayerName = state.players[state.currentTurn].name;
+  const activeColor = getPlayerColor(state.currentTurn);
+  const activePlayerName =
+    state.players[state.currentTurn]?.name ?? activeColor.shortLabel;
+  const resolvedModeLabel =
+    modeLabel ?? `Local ${state.playerOrder.length}P`;
 
   return (
     <header
@@ -35,136 +42,65 @@ export function TopBar({
         backgroundColor: theme.palette.panelBg,
         borderColor: theme.palette.boardBorder,
       }}
-      className="flex shrink-0 items-center justify-between gap-1.5 border-b-2 px-2 py-1.5 shadow-[0_3px_0_0_#000] sm:px-4 sm:py-2"
+      className="flex h-10 shrink-0 items-center justify-between gap-1.5 border-b-2 px-2 shadow-[0_3px_0_0_#000] sm:h-11 sm:px-4"
     >
-      {/* Trái: Nút quay lại + Điểm số 2 bên */}
-      <div className="flex items-center gap-1.5 sm:gap-3">
+      {/* Trái: Nút về sảnh + Nhãn chế độ + Số lượt */}
+      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         {onBack && (
           <button
             type="button"
             onClick={onBack}
             title="Quay về màn hình chính"
-            className="cursor-pointer border border-white/35 bg-black/40 px-2 py-0.5 text-base leading-none hover:bg-white/10 sm:text-lg"
+            className="shrink-0 cursor-pointer border border-white/35 bg-black/40 px-1.5 py-0.5 text-sm leading-none hover:bg-white/10 sm:px-2 sm:text-base"
           >
             ←
           </button>
         )}
 
-        <div className="flex items-center gap-1 sm:gap-2">
-          {/* Điểm P1 */}
-          <div
-            style={{ borderColor: theme.palette.p1Color }}
-            className={`flex items-center gap-1 border-2 bg-black/50 px-1.5 py-0.5 sm:px-2.5 ${
-              state.currentTurn === "p1"
-                ? "ring-1 ring-amber-300"
-                : "opacity-85"
-            }`}
-          >
-            <span
-              style={{ backgroundColor: theme.palette.p1Color }}
-              className="px-1 text-xs leading-tight text-white sm:text-sm"
-            >
-              P1
-            </span>
-            <span className="text-lg leading-none font-bold sm:text-2xl">
-              {state.scores.p1.animalCount}
-            </span>
-            <span className="hidden text-sm text-amber-300 sm:inline">
-              (★{state.scores.p1.totalPoints})
-            </span>
-          </div>
+        <span className="hidden truncate border border-white/25 bg-black/40 px-1.5 py-0.5 text-xs leading-none text-amber-200/90 sm:inline sm:text-sm">
+          {resolvedModeLabel}
+        </span>
 
-          <span className="text-sm opacity-60 sm:text-lg">vs</span>
-
-          {/* Điểm P2 */}
-          <div
-            style={{ borderColor: theme.palette.p2Color }}
-            className={`flex items-center gap-1 border-2 bg-black/50 px-1.5 py-0.5 sm:px-2.5 ${
-              state.currentTurn === "p2"
-                ? "ring-1 ring-amber-300"
-                : "opacity-85"
-            }`}
-          >
-            <span
-              style={{ backgroundColor: theme.palette.p2Color }}
-              className="px-1 text-xs leading-tight text-white sm:text-sm"
-            >
-              P2
-            </span>
-            <span className="text-lg leading-none font-bold sm:text-2xl">
-              {state.scores.p2.animalCount}
-            </span>
-            <span className="hidden text-sm text-amber-300 sm:inline">
-              (★{state.scores.p2.totalPoints})
-            </span>
-          </div>
-        </div>
+        <span className="shrink-0 border border-amber-400/50 bg-black/45 px-1.5 py-0.5 text-xs leading-none font-bold text-amber-100 tabular-nums sm:px-2 sm:text-sm">
+          Lượt {state.turnNumber}
+        </span>
       </div>
 
-      {/* Giữa: Thông báo lượt hiện tại */}
+      {/* Giữa: Chỉ báo lượt hiện tại gọn với màu phe */}
       <div
         style={{
-          borderColor: isMyTurn
-            ? theme.palette.accent
-            : theme.palette.boardBorder,
+          borderColor: isMyTurn ? theme.palette.accent : activeColor.border,
+          backgroundColor: activeColor.softBg,
         }}
-        className="truncate border bg-black/50 px-2 py-0.5 text-center text-sm leading-tight sm:px-3 sm:text-xl"
+        className="flex min-w-0 items-center gap-1.5 truncate border px-2 py-0.5 text-center text-xs leading-none sm:px-3 sm:text-base"
       >
-        <span className="hidden opacity-75 md:inline">
-          Lượt {state.turnNumber} ·{" "}
+        <span
+          style={{
+            backgroundColor: activeColor.badgeBg,
+            color: activeColor.badgeText,
+          }}
+          className="shrink-0 border border-black px-1 py-0.5 text-[10px] leading-none font-bold sm:text-xs"
+        >
+          {activeColor.shortLabel}
         </span>
-        <strong style={{ color: isMyTurn ? theme.palette.accent : undefined }}>
-          {isMyTurn ? "Lượt bạn" : `Lượt ${activePlayerName}`}
+        <strong
+          style={{ color: isMyTurn ? theme.palette.accent : activeColor.accentText }}
+          className="truncate"
+        >
+          {isMyTurn ? "Đến lượt bạn!" : `Lượt ${activePlayerName}`}
         </strong>
       </div>
 
-      {/* Phải: Tốc độ 1x/1.5x, Mute, đổi Theme nhanh */}
-      <div className="flex items-center gap-1 sm:gap-2">
+      {/* Phải: Tốc độ 1x/1.5x, Bí Kíp ?, Loa & Nhạc nền */}
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <button
           type="button"
           onClick={onToggleSpeed}
           title="Đổi tốc độ diễn hoạt (1x / 1.5x)"
           style={{ borderColor: theme.palette.boardBorder }}
-          className="cursor-pointer border bg-black/50 px-1.5 py-0.5 text-sm leading-tight hover:bg-white/10 sm:px-2.5 sm:text-lg"
+          className="cursor-pointer border bg-black/50 px-1.5 py-0.5 text-xs leading-tight hover:bg-white/10 sm:px-2 sm:text-sm"
         >
           {speed}x
-        </button>
-
-        <button
-          type="button"
-          onClick={toggleMute}
-          title={muted ? "Bật âm thanh" : "Tắt âm thanh"}
-          style={{
-            borderColor: muted ? "#f43f5e" : theme.palette.accent,
-          }}
-          className="cursor-pointer border bg-black/50 px-1.5 py-0.5 text-sm leading-tight hover:bg-white/10 sm:px-2.5 sm:text-lg"
-        >
-          {muted ? "🔇" : "🔊"}
-        </button>
-
-        <button
-          type="button"
-          onClick={toggleBgmMute}
-          title={bgmMuted ? "Bật nhạc nền" : "Tắt nhạc nền"}
-          style={{
-            borderColor: bgmMuted || muted ? "#78716c" : theme.palette.accent,
-          }}
-          className={`cursor-pointer border bg-black/50 px-1.5 py-0.5 text-sm leading-tight hover:bg-white/10 sm:px-2 sm:text-lg ${
-            bgmMuted || muted ? "opacity-50 line-through" : ""
-          }`}
-        >
-          ♪
-        </button>
-
-        <button
-          type="button"
-          onClick={() =>
-            setThemeId(themeId === "tet_zodiac" ? "placeholder" : "tet_zodiac")
-          }
-          title="Chuyển nhanh Theme (tet_zodiac / placeholder)"
-          className="hidden cursor-pointer border border-white/30 bg-black/40 px-2 py-0.5 text-sm leading-tight hover:bg-white/10 sm:inline-block sm:text-base"
-        >
-          {themeId === "tet_zodiac" ? "Tết" : "Temp"}
         </button>
 
         {onOpenCheatsheet && (
@@ -177,11 +113,48 @@ export function TopBar({
               borderColor: theme.palette.accent,
               color: theme.palette.accent,
             }}
-            className="cursor-pointer border-2 bg-black/60 px-2 py-0.5 text-sm leading-tight font-bold hover:bg-amber-400 hover:text-black sm:px-2.5 sm:text-lg"
+            className="cursor-pointer border-2 bg-black/60 px-1.5 py-0.5 text-xs leading-none font-bold hover:bg-amber-400 hover:text-black sm:px-2 sm:text-sm"
           >
             ?
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={toggleMute}
+          title={muted ? "Bật âm thanh" : "Tắt âm thanh"}
+          style={{
+            borderColor: muted ? "#f43f5e" : theme.palette.accent,
+          }}
+          className="cursor-pointer border bg-black/50 px-1.5 py-0.5 text-xs leading-tight hover:bg-white/10 sm:px-2 sm:text-sm"
+        >
+          {muted ? "🔇" : "🔊"}
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleBgmMute}
+          title={bgmMuted ? "Bật nhạc nền" : "Tắt nhạc nền"}
+          style={{
+            borderColor: bgmMuted || muted ? "#78716c" : theme.palette.accent,
+          }}
+          className={`hidden cursor-pointer border bg-black/50 px-1.5 py-0.5 text-xs leading-tight hover:bg-white/10 sm:inline-block sm:text-sm ${
+            bgmMuted || muted ? "opacity-50 line-through" : ""
+          }`}
+        >
+          ♪
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setThemeId(themeId === "tet_zodiac" ? "placeholder" : "tet_zodiac")
+          }
+          title="Chuyển nhanh Theme (tet_zodiac / placeholder)"
+          className="hidden cursor-pointer border border-white/30 bg-black/40 px-1.5 py-0.5 text-xs leading-tight hover:bg-white/10 md:inline-block"
+        >
+          {themeId === "tet_zodiac" ? "Tết" : "Temp"}
+        </button>
       </div>
     </header>
   );
