@@ -11,7 +11,16 @@ import {
 import { Howl, Howler } from "howler";
 import { useTheme } from "../theme/ThemeContext";
 import { SFX_IDS, type SfxId, type ThemeId } from "../theme/types";
-import { AdaptiveBgmEngine, type BgmPhase } from "./bgmEngine";
+import {
+  AdaptiveBgmEngine,
+  type BgmPhase,
+  type BgmTrackId,
+} from "./bgmEngine";
+import {
+  DEFAULT_BPM as DOAN_XUAN_CA_DEFAULT_BPM,
+  earlyBars as doanXuanCaEarlyBars,
+  midLateBars as doanXuanCaMidLateBars,
+} from "./tracks/doanXuanCa";
 import {
   TET_ZODIAC_TRACK,
   type AdaptiveBgmTrack,
@@ -43,9 +52,12 @@ interface SoundContextValue {
   toggleBgmMute: () => void;
   bgmPhase: BgmPhase;
   activeBgmPhase: BgmPhase;
+  bgmTrackId: BgmTrackId;
+  bgmTotalBars: number;
   bgmBar: number;
   bgmTempo: number | null;
   bgmDefaultTempo: number;
+  setBgmTrackId: (trackId: BgmTrackId) => void;
   setBgmPhase: (phase: BgmPhase, options?: { immediate?: boolean }) => void;
   setBgmTempo: (bpm: number | null) => void;
   playSfx: (id: SfxId) => boolean;
@@ -82,6 +94,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
 
   const [bgmPhase, setBgmPhaseState] = useState<BgmPhase>("stopped");
   const [activeBgmPhase, setActiveBgmPhase] = useState<BgmPhase>("stopped");
+  const [bgmTrackId, setBgmTrackIdState] = useState<BgmTrackId>("long_phung");
   const [bgmBar, setBgmBar] = useState<number>(0);
   const [bgmTempo, setBgmTempoState] = useState<number | null>(null);
 
@@ -122,7 +135,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     engine.setTrack(track);
 
     if (
-      track &&
+      (track || engine.getTrackId() === "doan_xuan_ca") &&
       desiredPhaseRef.current !== "stopped" &&
       Howler.ctx?.state === "running"
     ) {
@@ -240,6 +253,18 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     };
   }, [theme]);
 
+  const setBgmTrackId = useCallback(
+    (trackId: BgmTrackId) => {
+      setBgmTrackIdState(trackId);
+      setBgmBar(0);
+      if (desiredPhaseRef.current !== "stopped") {
+        unlockAudio();
+      }
+      bgmEngineRef.current?.setTrackId(trackId, Howler.ctx ?? null);
+    },
+    [unlockAudio],
+  );
+
   const setBgmPhase = useCallback(
     (phase: BgmPhase, options?: { immediate?: boolean }) => {
       desiredPhaseRef.current = phase;
@@ -264,11 +289,25 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const bgmDefaultTempo = useMemo(() => {
+    if (bgmTrackId === "doan_xuan_ca") {
+      return DOAN_XUAN_CA_DEFAULT_BPM;
+    }
     const track = BGM_TRACK_BY_THEME[themeId];
     if (!track) return 112;
     const phaseKey = bgmPhase === "stopped" ? "early" : bgmPhase;
     return track.tempoByPhase[phaseKey];
-  }, [themeId, bgmPhase]);
+  }, [bgmTrackId, themeId, bgmPhase]);
+
+  const bgmTotalBars = useMemo(() => {
+    if (bgmTrackId === "doan_xuan_ca") {
+      return bgmPhase === "early" || bgmPhase === "stopped"
+        ? doanXuanCaEarlyBars.length
+        : doanXuanCaMidLateBars.length;
+    }
+    const track = BGM_TRACK_BY_THEME[themeId];
+    if (!track) return 16;
+    return bgmPhase === "late" ? track.chorus.length : track.verse.length;
+  }, [bgmTrackId, themeId, bgmPhase]);
 
   const playSfx = useCallback(
     (id: SfxId): boolean => {
@@ -317,9 +356,12 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       toggleBgmMute,
       bgmPhase,
       activeBgmPhase,
+      bgmTrackId,
+      bgmTotalBars,
       bgmBar,
       bgmTempo,
       bgmDefaultTempo,
+      setBgmTrackId,
       setBgmPhase,
       setBgmTempo,
       playSfx,
@@ -335,9 +377,12 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       toggleBgmMute,
       bgmPhase,
       activeBgmPhase,
+      bgmTrackId,
+      bgmTotalBars,
       bgmBar,
       bgmTempo,
       bgmDefaultTempo,
+      setBgmTrackId,
       setBgmPhase,
       setBgmTempo,
       playSfx,

@@ -1,7 +1,25 @@
 import { useEffect, useState } from "react";
 import { useTheme } from "../theme/ThemeContext";
 import { useSound } from "../audio/SoundContext";
+import type { BgmTrackId } from "../audio/bgmEngine";
 import { SFX_IDS, type SfxId } from "../theme/types";
+
+const TRACK_OPTIONS: Array<{
+  id: BgmTrackId;
+  label: string;
+  subtitle: string;
+}> = [
+  {
+    id: "long_phung",
+    label: "Ngày Tết Long Phụng Sum Vầy",
+    subtitle: "Nhạc nền bàn chơi mặc định (16 ô)",
+  },
+  {
+    id: "doan_xuan_ca",
+    label: "Đoản Xuân Ca — New ✨",
+    subtitle: "Piano Pedal / Clayderman / Full Trống (24 ô · 110 BPM)",
+  },
+];
 
 export function SoundBoardPreview() {
   const { theme } = useTheme();
@@ -11,9 +29,13 @@ export function SoundBoardPreview() {
     playSfx,
     audioUnlocked,
     bgmPhase,
+    activeBgmPhase,
+    bgmTrackId,
+    bgmTotalBars,
     bgmBar,
     bgmMuted,
     toggleBgmMute,
+    setBgmTrackId,
     setBgmPhase,
     bgmTempo,
     bgmDefaultTempo,
@@ -24,14 +46,32 @@ export function SoundBoardPreview() {
   useEffect(() => {
     return () => {
       setBgmPhase("stopped", { immediate: true });
+      setBgmTrackId("long_phung");
       setBgmTempo(null);
     };
-  }, [setBgmPhase, setBgmTempo]);
+  }, [setBgmPhase, setBgmTrackId, setBgmTempo]);
 
   if (!theme?.audio?.sfx) return null;
 
   const currentBpm = bgmTempo ?? bgmDefaultTempo;
-  const isTetTheme = theme.id === "tet_zodiac";
+  const canPlaySelectedTrack =
+    bgmTrackId === "doan_xuan_ca" || theme.id === "tet_zodiac";
+  const selectedTrackMeta =
+    TRACK_OPTIONS.find((item) => item.id === bgmTrackId) ?? TRACK_OPTIONS[0];
+  const phaseButtons =
+    bgmTrackId === "doan_xuan_ca"
+      ? ([
+          ["early", "Early — Piano Pedal"],
+          ["mid", "Mid — Piano Clayderman"],
+          ["late", "Late — Full Piano & Trống"],
+          ["stopped", "■ Dừng"],
+        ] as const)
+      : ([
+          ["early", "Early (Tay trái)"],
+          ["mid", "Mid (Verse 2 tay)"],
+          ["late", "Late (Chorus 2 tay)"],
+          ["stopped", "■ Dừng nhạc"],
+        ] as const);
 
   const handlePlay = (id: SfxId) => {
     const played = playSfx(id);
@@ -74,7 +114,7 @@ export function SoundBoardPreview() {
         </div>
       </div>
 
-      {/* Bảng nghe thử Nhạc Nền Adaptive Synth (Ticket 3.5) */}
+      {/* Phòng Nghe Nhạc (BGM Preview) */}
       <div
         style={{
           backgroundColor: theme.palette.panelBg,
@@ -88,14 +128,14 @@ export function SoundBoardPreview() {
               className="text-xl font-bold"
               style={{ color: theme.palette.accent }}
             >
-              ♪ Nhạc Nền Adaptive Synth — Ngày Xuân Long Phụng Sum Vầy
+              ♪ Phòng Nghe Nhạc (BGM Preview) — {selectedTrackMeta.label}
             </div>
             <div style={{ color: theme.palette.textMuted }} className="text-base">
-              {isTetTheme
+              {canPlaySelectedTrack
                 ? bgmPhase === "stopped"
-                  ? "Bấm 1 trong 3 giai đoạn dưới đây để nghe thử từng lớp nhạc"
-                  : `Đang phát: ${bgmPhase.toUpperCase()} · Ô nhịp ${bgmBar}/16`
-                : "Theme placeholder không bật nhạc nền Tết (chuyển về tet_zodiac để nghe)"}
+                  ? `${selectedTrackMeta.subtitle} — Bấm 1 trong 3 pha dưới đây để nghe thử`
+                  : `Đang phát: ${activeBgmPhase.toUpperCase()} · Ô ${bgmBar} / ${bgmTotalBars}`
+                : "Theme placeholder không bật nhạc nền Tết (chuyển về tet_zodiac hoặc chọn Đoản Xuân Ca để nghe)"}
             </div>
           </div>
 
@@ -108,22 +148,57 @@ export function SoundBoardPreview() {
           </button>
         </div>
 
+        {/* Bộ chọn bài hát */}
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {TRACK_OPTIONS.map((trackOption) => {
+            const isSelected = bgmTrackId === trackOption.id;
+            return (
+              <button
+                key={trackOption.id}
+                type="button"
+                onClick={() => {
+                  if (bgmTrackId === trackOption.id) return;
+                  setBgmTrackId(trackOption.id);
+                  setBgmTempo(null);
+                }}
+                style={
+                  isSelected
+                    ? {
+                        borderColor: theme.palette.accent,
+                        backgroundColor: `${theme.palette.accent}22`,
+                      }
+                    : { borderColor: `${theme.palette.boardBorder}88` }
+                }
+                className="cursor-pointer border-2 bg-black/35 px-3 py-2 text-left transition-colors hover:bg-white/5"
+              >
+                <div
+                  className="text-base font-bold"
+                  style={isSelected ? { color: theme.palette.accent } : undefined}
+                >
+                  {isSelected ? "▶ " : ""}
+                  {trackOption.label}
+                </div>
+                <div className="text-xs opacity-75 sm:text-sm">
+                  {trackOption.subtitle}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {(
-            [
-              ["early", "Early (Tay trái)"],
-              ["mid", "Mid (Verse 2 tay)"],
-              ["late", "Late (Chorus 2 tay)"],
-              ["stopped", "■ Dừng nhạc"],
-            ] as const
-          ).map(([phase, label]) => {
-            const active = bgmPhase === phase && phase !== "stopped";
+          {phaseButtons.map(([phase, label]) => {
+            const active = activeBgmPhase === phase && phase !== "stopped";
             return (
               <button
                 key={phase}
                 type="button"
-                disabled={!isTetTheme}
-                onClick={() => setBgmPhase(phase, { immediate: true })}
+                disabled={!canPlaySelectedTrack}
+                onClick={() =>
+                  setBgmPhase(phase, {
+                    immediate: phase === "stopped" || bgmPhase === "stopped",
+                  })
+                }
                 style={
                   active
                     ? { backgroundColor: theme.palette.accent, color: "#000" }
@@ -149,7 +224,7 @@ export function SoundBoardPreview() {
             </strong>
             <span className="text-sm opacity-70">
               {bgmTempo === null
-                ? `(Mặc định pha ${bgmPhase === "stopped" ? "early" : bgmPhase})`
+                ? `(Mặc định pha ${activeBgmPhase === "stopped" ? "early" : activeBgmPhase})`
                 : "(Đang tùy chỉnh)"}
             </span>
           </div>
@@ -157,7 +232,7 @@ export function SoundBoardPreview() {
           <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
             <button
               type="button"
-              disabled={!isTetTheme || currentBpm <= 60}
+              disabled={!canPlaySelectedTrack || currentBpm <= 60}
               onClick={() => setBgmTempo(currentBpm - 2)}
               className="cursor-pointer border border-white/35 bg-black/50 px-2 py-0.5 text-sm font-bold hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -168,7 +243,7 @@ export function SoundBoardPreview() {
               min={60}
               max={180}
               step={1}
-              disabled={!isTetTheme}
+              disabled={!canPlaySelectedTrack}
               value={currentBpm}
               onChange={(e) => setBgmTempo(Number(e.target.value))}
               aria-label="Chỉnh Tempo BPM"
@@ -176,7 +251,7 @@ export function SoundBoardPreview() {
             />
             <button
               type="button"
-              disabled={!isTetTheme || currentBpm >= 180}
+              disabled={!canPlaySelectedTrack || currentBpm >= 180}
               onClick={() => setBgmTempo(currentBpm + 2)}
               className="cursor-pointer border border-white/35 bg-black/50 px-2 py-0.5 text-sm font-bold hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -184,7 +259,7 @@ export function SoundBoardPreview() {
             </button>
             <button
               type="button"
-              disabled={!isTetTheme || bgmTempo === null}
+              disabled={!canPlaySelectedTrack || bgmTempo === null}
               onClick={() => setBgmTempo(null)}
               className="cursor-pointer border border-amber-400/60 bg-black/50 px-2.5 py-0.5 text-sm text-amber-200 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
             >

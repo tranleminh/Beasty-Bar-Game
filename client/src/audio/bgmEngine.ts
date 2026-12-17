@@ -3,8 +3,17 @@ import type {
   MeasureData,
   NoteEvent,
 } from "./tracks/tetZodiacTrack";
+import {
+  DEFAULT_BPM as DOAN_XUAN_CA_BPM,
+  earlyBars as doanXuanCaEarlyBars,
+  midLateBars as doanXuanCaMidLateBars,
+  type DoanXuanCaNote,
+  type DrumHit,
+  type DrumKind,
+} from "./tracks/doanXuanCa";
 
 export type BgmPhase = "stopped" | "early" | "mid" | "late";
+export type BgmTrackId = "long_phung" | "doan_xuan_ca";
 
 const SEMITONE_MAP: Record<string, number> = {
   C: 0,
@@ -28,21 +37,36 @@ function noteToFreq(note: string): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+function midiToFreq(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
 const LOOKAHEAD_SEC = 0.18;
 const SCHEDULER_INTERVAL_MS = 60;
-const PHASE_VOLUME: Record<Exclude<BgmPhase, "stopped">, number> = {
+const PHASE_VOLUME_LONG_PHUNG: Record<Exclude<BgmPhase, "stopped">, number> = {
   early: 0.48, // Đẩy rõ tay trái ở Early Game để nghe đầy đặn trên cả loa điện thoại
   mid: 0.29, // Nhích nhẹ so với mức 0.24 cũ
   late: 0.3, // Nhích nhẹ, giữ cân bằng khi tay trái rải móc đơn dày
 };
+
+const PHASE_VOLUME_DOAN_XUAN_CA: Record<Exclude<BgmPhase, "stopped">, number> = {
+  early: 0.34, // Cân bằng cho piano 2 tay ngân pedal dịu
+  mid: 0.34, // Piano 2 tay kiểu Clayderman
+  late: 0.34, // Piano 2 tay + bộ trống tinh tế
+};
+
+const DOAN_XUAN_CA_ARP_STEP_SEC = 0.028;
 
 export class AdaptiveBgmEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private rhFilter: BiquadFilterNode | null = null;
   private lhFilter: BiquadFilterNode | null = null;
+  private drumGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
 
   private track: AdaptiveBgmTrack | null = null;
+  private trackId: BgmTrackId = "long_phung";
   private activePhase: BgmPhase = "stopped";
   private pendingPhase: BgmPhase | null = null;
   private tempoOverride: number | null = null;
@@ -76,9 +100,45 @@ export class AdaptiveBgmEngine {
   public setTrack(track: AdaptiveBgmTrack | null): void {
     if (this.track?.id === track?.id) return;
     this.track = track;
-    if (!track) {
+    if (!track && this.trackId === "long_phung") {
       this.stop(true);
     }
+  }
+
+  public setTrackId(trackId: BgmTrackId, ctx?: AudioContext | null): void {
+    if (this.trackId === trackId) return;
+    this.trackId = trackId;
+    this.barIndex = 0;
+    this.pendingPhase = null;
+
+    if (trackId === "long_phung" && !this.track) {
+      this.stop(true);
+      return;
+    }
+
+    if (this.activePhase !== "stopped") {
+      this.syncTrackFilters(this.activePhase);
+      this.syncMasterGain();
+      const targetCtx = ctx ?? this.ctx;
+      if (
+        targetCtx &&
+        targetCtx.state === "running" &&
+        !this.isMuted &&
+        !this.isPausedByVisibility
+      ) {
+        this.ensureAudioGraph(targetCtx);
+        this.nextBarTime = targetCtx.currentTime + 0.06;
+        this.startLoop();
+      }
+    }
+  }
+
+  public getTrackId(): BgmTrackId {
+    return this.trackId;
+  }
+
+  private hasActiveTrackSource(): boolean {
+    return this.trackId === "doan_xuan_ca" || Boolean(this.track);
   }
 
   public setMuted(
@@ -131,7 +191,7 @@ export class AdaptiveBgmEngine {
   /**
    * Đổi giai đoạn nhạc (early / mid / late / stopped).
    * - `immediate = false` (mặc định khi đang chơi): đợi hết ô nhịp đang phát rồi chuyển pha mượt.
-   * - `immediate = true` (khi bấm nút nghe thử trên /dev/gallery): đổi ngay lập tức.
+   * - `immediate = true` (khi bấm nút nghe thử từ trạng thái dừng): đổi ngay lập tức.
    */
   public setPhase(
     phase: BgmPhase,
@@ -143,7 +203,7 @@ export class AdaptiveBgmEngine {
       return;
     }
 
-    if (!this.track || !ctx) {
+    if (!this.hasActiveTrackSource() || !ctx) {
       this.pendingPhase = phase;
       this.emitPhaseChange(phase);
       return;
@@ -181,6 +241,7 @@ export class AdaptiveBgmEngine {
     if (!this.isMuted && !this.isPausedByVisibility) {
       this.resumeContextIfNeeded();
     }
+    this.syncTrackFilters(this.activePhase);
     this.syncMasterGain();
     this.emitPhaseChange(this.activePhase);
     if (!this.isMuted && !this.isPausedByVisibility) {
@@ -225,9 +286,12 @@ export class AdaptiveBgmEngine {
     this.masterGain?.disconnect();
     this.rhFilter?.disconnect();
     this.lhFilter?.disconnect();
+    this.drumGain?.disconnect();
     this.masterGain = null;
     this.rhFilter = null;
     this.lhFilter = null;
+    this.drumGain = null;
+    this.noiseBuffer = null;
     this.ctx = null;
   }
 
@@ -239,17 +303,44 @@ export class AdaptiveBgmEngine {
     ) {
       return 0.0001;
     }
-    return PHASE_VOLUME[this.activePhase];
+    const table =
+      this.trackId === "doan_xuan_ca"
+        ? PHASE_VOLUME_DOAN_XUAN_CA
+        : PHASE_VOLUME_LONG_PHUNG;
+    return table[this.activePhase];
+  }
+
+  private syncTrackFilters(phase: BgmPhase): void {
+    if (!this.ctx || !this.rhFilter || !this.lhFilter) return;
+    const now = this.ctx.currentTime;
+
+    if (this.trackId === "doan_xuan_ca") {
+      this.rhFilter.frequency.setTargetAtTime(3000, now, 0.04);
+      const lhCutoff =
+        phase === "mid" ? 1250 : phase === "late" ? 1450 : 1650;
+      this.lhFilter.frequency.setTargetAtTime(lhCutoff, now, 0.04);
+    } else {
+      this.rhFilter.frequency.setTargetAtTime(2800, now, 0.04);
+      this.lhFilter.frequency.setTargetAtTime(1600, now, 0.04);
+    }
   }
 
   private ensureAudioGraph(ctx: AudioContext): void {
-    if (this.ctx === ctx && this.masterGain && this.rhFilter && this.lhFilter) {
+    if (
+      this.ctx === ctx &&
+      this.masterGain &&
+      this.rhFilter &&
+      this.lhFilter &&
+      this.drumGain
+    ) {
       return;
     }
 
     this.masterGain?.disconnect();
     this.rhFilter?.disconnect();
     this.lhFilter?.disconnect();
+    this.drumGain?.disconnect();
+    this.noiseBuffer = null;
 
     this.ctx = ctx;
 
@@ -272,6 +363,29 @@ export class AdaptiveBgmEngine {
     this.lhFilter.type = "lowpass";
     this.lhFilter.frequency.setValueAtTime(1600, ctx.currentTime);
     this.lhFilter.connect(this.masterGain);
+
+    // Kênh trống riêng cho Đoàn Xuân Ca (Late phase)
+    this.drumGain = ctx.createGain();
+    this.drumGain.gain.setValueAtTime(1.45, ctx.currentTime);
+    this.drumGain.connect(this.masterGain);
+
+    this.syncTrackFilters(this.activePhase);
+  }
+
+  /** Tái sử dụng 1 AudioBuffer white noise duy nhất cho toàn bộ snare/hihat/crash */
+  private ensureNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.ctx === ctx) {
+      return this.noiseBuffer;
+    }
+    const sampleRate = ctx.sampleRate;
+    const length = Math.floor(sampleRate * 0.8);
+    const buffer = ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buffer;
+    return buffer;
   }
 
   private syncMasterGain(): void {
@@ -327,7 +441,7 @@ export class AdaptiveBgmEngine {
   private tick(): void {
     if (
       !this.ctx ||
-      !this.track ||
+      !this.hasActiveTrackSource() ||
       this.activePhase === "stopped" ||
       this.isPausedByVisibility ||
       this.ctx.state !== "running"
@@ -348,6 +462,7 @@ export class AdaptiveBgmEngine {
         this.activePhase = this.pendingPhase;
         this.pendingPhase = null;
         this.barIndex = 0;
+        this.syncTrackFilters(this.activePhase);
         this.syncMasterGain();
         this.emitPhaseChange(this.activePhase);
       }
@@ -355,31 +470,362 @@ export class AdaptiveBgmEngine {
       if (this.activePhase === "stopped") break;
 
       const phase = this.activePhase;
-      const measures = phase === "late" ? this.track.chorus : this.track.verse;
-      const currentMeasure: MeasureData =
-        measures[this.barIndex % measures.length];
-      const bpm = this.tempoOverride ?? this.track.tempoByPhase[phase];
-      const secPerBeat = 60 / bpm;
 
-      // Phát tay trái cho cả 3 pha; chỉ phát tay phải ở Mid & Late
-      this.scheduleHand(currentMeasure.lh, this.nextBarTime, secPerBeat, "lh");
-      if (phase === "mid" || phase === "late") {
-        this.scheduleHand(
-          currentMeasure.rh,
-          this.nextBarTime,
-          secPerBeat,
-          "rh",
-        );
+      if (this.trackId === "doan_xuan_ca") {
+        this.scheduleDoanXuanCaCycle(phase);
+      } else if (this.track) {
+        const measures = phase === "late" ? this.track.chorus : this.track.verse;
+        const currentMeasure: MeasureData =
+          measures[this.barIndex % measures.length];
+        const bpm = this.tempoOverride ?? this.track.tempoByPhase[phase];
+        const secPerBeat = 60 / bpm;
+
+        // Phát tay trái cho cả 3 pha; chỉ phát tay phải ở Mid & Late
+        this.scheduleHand(currentMeasure.lh, this.nextBarTime, secPerBeat, "lh");
+        if (phase === "mid" || phase === "late") {
+          this.scheduleHand(
+            currentMeasure.rh,
+            this.nextBarTime,
+            secPerBeat,
+            "rh",
+          );
+        }
+
+        this.onBarChange?.({
+          phase,
+          bar: (this.barIndex % measures.length) + 1,
+        });
+
+        this.barIndex = (this.barIndex + 1) % measures.length;
+        this.nextBarTime += this.track.beatsPerBar * secPerBeat;
+      }
+    }
+  }
+
+  private scheduleDoanXuanCaCycle(phase: Exclude<BgmPhase, "stopped">): void {
+    const isEarly = phase === "early";
+    const measures = isEarly ? doanXuanCaEarlyBars : doanXuanCaMidLateBars;
+    const barIdx = this.barIndex % measures.length;
+    const bpm = this.tempoOverride ?? DOAN_XUAN_CA_BPM;
+    const secPerBeat = 60 / bpm;
+    const secPerStep = secPerBeat / 4;
+
+    if (isEarly) {
+      const bar = doanXuanCaEarlyBars[barIdx];
+      this.schedulePianoNotes(bar.lh, this.nextBarTime, secPerStep, "lh", phase);
+      this.schedulePianoNotes(bar.rh, this.nextBarTime, secPerStep, "rh", phase);
+    } else {
+      const bar = doanXuanCaMidLateBars[barIdx];
+      this.schedulePianoNotes(bar.lh, this.nextBarTime, secPerStep, "lh", phase);
+      this.schedulePianoNotes(bar.rh, this.nextBarTime, secPerStep, "rh", phase);
+      // Mid: KHÔNG phát drums; Late: FULL đàn + drums
+      if (phase === "late") {
+        this.scheduleDoanXuanCaDrums(bar.drums, this.nextBarTime, secPerStep);
+      }
+    }
+
+    this.onBarChange?.({
+      phase,
+      bar: barIdx + 1,
+    });
+
+    this.barIndex = (this.barIndex + 1) % measures.length;
+    this.nextBarTime += 4 * secPerBeat;
+  }
+
+  private schedulePianoNotes(
+    notes: DoanXuanCaNote[],
+    barStartTime: number,
+    secPerStep: number,
+    hand: "rh" | "lh",
+    phase: Exclude<BgmPhase, "stopped">,
+  ): void {
+    // Gom nhóm theo step để tính hệ số chia biên độ hợp âm và thứ tự rải arpeggiate
+    const stepCounts = new Map<number, number>();
+    const arpCounters = new Map<number, number>();
+    for (const n of notes) {
+      stepCounts.set(n.step, (stepCounts.get(n.step) ?? 0) + 1);
+    }
+
+    for (const n of notes) {
+      const chordCount = stepCounts.get(n.step) ?? 1;
+      const chordScale = chordCount > 1 ? 1 / Math.sqrt(chordCount) : 1;
+
+      let arpOffset = 0;
+      if (n.arpeggiate) {
+        const arpIdx = arpCounters.get(n.step) ?? 0;
+        arpCounters.set(n.step, arpIdx + 1);
+        arpOffset = arpIdx * DOAN_XUAN_CA_ARP_STEP_SEC;
       }
 
-      this.onBarChange?.({
-        phase,
-        bar: (this.barIndex % measures.length) + 1,
-      });
+      const startTime = barStartTime + n.step * secPerStep + arpOffset;
+      const holdDur = Math.max(0.06, n.durationSteps * secPerStep * 0.92 - arpOffset);
 
-      this.barIndex = (this.barIndex + 1) % measures.length;
-      this.nextBarTime += this.track.beatsPerBar * secPerBeat;
+      this.triggerPianoVoice(
+        midiToFreq(n.midi),
+        startTime,
+        holdDur,
+        chordScale,
+        hand,
+        phase,
+      );
     }
+  }
+
+  private triggerPianoVoice(
+    freq: number,
+    startTime: number,
+    holdDur: number,
+    chordScale: number,
+    hand: "rh" | "lh",
+    phase: Exclude<BgmPhase, "stopped">,
+  ): void {
+    if (!this.ctx || !this.rhFilter || !this.lhFilter) return;
+
+    const ctx = this.ctx;
+    const env = ctx.createGain();
+
+    let baseGain: number;
+    let attack: number;
+    let releaseTail: number;
+    let maxTotalDur: number;
+
+    if (phase === "early") {
+      baseGain = hand === "rh" ? 0.3 : 0.21;
+      attack = 0.012;
+      releaseTail = 0.72;
+      maxTotalDur = 1.85;
+    } else if (phase === "mid") {
+      // Mid: tay phải ngân mượt để hát giai điệu, tay trái nhẹ kiểu Clayderman kèm đuôi ngân ấm vừa đủ
+      baseGain = hand === "rh" ? 0.32 : 0.2;
+      attack = hand === "lh" ? 0.014 : 0.01;
+      releaseTail = hand === "rh" ? 0.68 : 0.5;
+      maxTotalDur = hand === "rh" ? 1.95 : 1.45;
+    } else {
+      // Late: tay phải vẫn giữ độ ngân vang nổi trên nền trống, tay trái thêm chút ngân nhẹ đỡ khô
+      baseGain = hand === "rh" ? 0.33 : 0.22;
+      attack = hand === "lh" ? 0.01 : 0.008;
+      releaseTail = hand === "rh" ? 0.54 : 0.36;
+      maxTotalDur = hand === "rh" ? 1.65 : 1.25;
+    }
+
+    const peakGain = baseGain * chordScale;
+    const sustainGain = peakGain * (hand === "rh" ? 0.46 : 0.36);
+    const totalDur = Math.min(holdDur + releaseTail, maxTotalDur);
+    const decayPoint = startTime + Math.min(holdDur * 0.6, 0.28);
+    const stopTime = startTime + totalDur + 0.03;
+
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(peakGain, startTime + attack);
+    env.gain.exponentialRampToValueAtTime(
+      Math.max(0.0002, sustainGain),
+      Math.max(startTime + attack + 0.01, decayPoint),
+    );
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + totalDur);
+
+    const oscMain = ctx.createOscillator();
+    oscMain.type = "triangle";
+    oscMain.frequency.setValueAtTime(freq, startTime);
+
+    const oscHarmonic = ctx.createOscillator();
+    oscHarmonic.type = "sine";
+    oscHarmonic.frequency.setValueAtTime(freq * 2, startTime);
+
+    const harmonicGain = ctx.createGain();
+    harmonicGain.gain.setValueAtTime(hand === "rh" ? 0.16 : 0.1, startTime);
+
+    oscMain.connect(env);
+    oscHarmonic.connect(harmonicGain);
+    harmonicGain.connect(env);
+    env.connect(hand === "rh" ? this.rhFilter : this.lhFilter);
+
+    oscMain.onended = () => {
+      try {
+        oscMain.disconnect();
+        env.disconnect();
+      } catch {
+        // Node đã được dọn trước đó
+      }
+    };
+    oscHarmonic.onended = () => {
+      try {
+        oscHarmonic.disconnect();
+        harmonicGain.disconnect();
+      } catch {
+        // Node đã được dọn trước đó
+      }
+    };
+
+    oscMain.start(startTime);
+    oscHarmonic.start(startTime);
+    oscMain.stop(stopTime);
+    oscHarmonic.stop(stopTime);
+  }
+
+  private scheduleDoanXuanCaDrums(
+    hits: DrumHit[],
+    barStartTime: number,
+    secPerStep: number,
+  ): void {
+    for (const hit of hits) {
+      const startTime = barStartTime + hit.step * secPerStep;
+      this.triggerDrumHit(hit.drum, startTime);
+    }
+  }
+
+  private triggerDrumHit(drum: DrumKind, startTime: number): void {
+    if (!this.ctx || !this.drumGain) return;
+    const ctx = this.ctx;
+    const dest = this.drumGain;
+
+    if (drum === "kick") {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(135, startTime);
+      osc.frequency.exponentialRampToValueAtTime(46, startTime + 0.085);
+
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.linearRampToValueAtTime(0.32, startTime + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.16);
+
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // Node đã được dọn trước đó
+        }
+      };
+      osc.start(startTime);
+      osc.stop(startTime + 0.18);
+      return;
+    }
+
+    if (drum === "tomLow" || drum === "tomMid" || drum === "tomHigh") {
+      const [startFreq, endFreq, dur, peak] =
+        drum === "tomLow"
+          ? [115, 68, 0.14, 0.2]
+          : drum === "tomMid"
+            ? [155, 95, 0.13, 0.19]
+            : [205, 130, 0.11, 0.18];
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(startFreq, startTime);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, startTime + dur * 0.7);
+
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.linearRampToValueAtTime(peak, startTime + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // Node đã được dọn trước đó
+        }
+      };
+      osc.start(startTime);
+      osc.stop(startTime + dur + 0.02);
+      return;
+    }
+
+    if (drum === "snare") {
+      // Thân trống ngắn + noise lọc bandpass
+      const osc = ctx.createOscillator();
+      const bodyGain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(185, startTime);
+      osc.frequency.exponentialRampToValueAtTime(110, startTime + 0.065);
+
+      bodyGain.gain.setValueAtTime(0.0001, startTime);
+      bodyGain.gain.linearRampToValueAtTime(0.11, startTime + 0.003);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.08);
+
+      osc.connect(bodyGain);
+      bodyGain.connect(dest);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          bodyGain.disconnect();
+        } catch {
+          // Node đã được dọn trước đó
+        }
+      };
+      osc.start(startTime);
+      osc.stop(startTime + 0.095);
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.ensureNoiseBuffer(ctx);
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(1950, startTime);
+      filter.Q.setValueAtTime(1.1, startTime);
+
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.0001, startTime);
+      noiseGain.gain.linearRampToValueAtTime(0.16, startTime + 0.003);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.11);
+
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(dest);
+      noise.onended = () => {
+        try {
+          noise.disconnect();
+          filter.disconnect();
+          noiseGain.disconnect();
+        } catch {
+          // Node đã được dọn trước đó
+        }
+      };
+      noise.start(startTime);
+      noise.stop(startTime + 0.125);
+      return;
+    }
+
+    // hihat / crash1 / crash2 dùng chung 1 noiseBuffer với highpass gọn sạch
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.ensureNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = "highpass";
+
+    const [cutoff, q, peak, decay] =
+      drum === "hihat"
+        ? [7500, 1.2, 0.055, 0.042]
+        : drum === "crash1"
+          ? [4200, 0.8, 0.1, 0.42]
+          : [5200, 0.9, 0.11, 0.5];
+
+    filter.frequency.setValueAtTime(cutoff, startTime);
+    filter.Q.setValueAtTime(q, startTime);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(peak, startTime + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + decay);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    noise.onended = () => {
+      try {
+        noise.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      } catch {
+        // Node đã được dọn trước đó
+      }
+    };
+    noise.start(startTime);
+    noise.stop(startTime + decay + 0.03);
   }
 
   private scheduleHand(
