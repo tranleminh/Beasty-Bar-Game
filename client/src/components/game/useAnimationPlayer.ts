@@ -101,7 +101,9 @@ export function useAnimationPlayer({
   }, []);
 
   const wait = useCallback((baseMs: number) => {
-    const scaledMs = Math.max(60, Math.round(baseMs / speedRef.current));
+    // UX-01: Làm chậm nhịp mặc định 1x (hệ số 1.40) để dễ quan sát diễn biến; giữ nguyên tốc độ 1.5x cho người chơi nhanh
+    const factor = speedRef.current === 1 ? 1.4 : 1 / speedRef.current;
+    const scaledMs = Math.max(60, Math.round(baseMs * factor));
     return new Promise<void>((resolve) => {
       const id = window.setTimeout(() => {
         timersRef.current.delete(id);
@@ -287,7 +289,6 @@ export function useAnimationPlayer({
 
             case "SORT_QUEUE": {
               const actor = findCardInQueue(working, event.actorCardId);
-              sfx("jump");
               setAnimFx({
                 ...EMPTY_ANIM_FX,
                 activeEventType: "SORT_QUEUE",
@@ -305,6 +306,8 @@ export function useAnimationPlayer({
                 .map((id) => byId.get(id))
                 .filter((c): c is CardInstance => Boolean(c));
 
+              // Phát tiếng jump đúng thời điểm các thẻ bắt đầu đổi vị trí sắp xếp
+              sfx("jump");
               setDisplayState(cloneState(working));
               await wait(560);
               break;

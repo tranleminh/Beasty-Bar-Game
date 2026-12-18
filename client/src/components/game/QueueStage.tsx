@@ -121,15 +121,16 @@ const QueueSlotCard = memo(function QueueSlotCard({
     : isBanishing
       ? { x: -12, y: 42, scale: 0.72, opacity: 0.15, rotate: -22 }
       : isJumping
-        ? { x: 0, y: [0, -34, 0], scale: 1.08, opacity: 1, rotate: 0 }
+        ? { x: 0, y: [0, -28, 0], scale: 1.06, opacity: 1, rotate: 0 }
         : isValidTarget
           ? { x: 0, y: -6, scale: 1.05, opacity: 1, rotate: 0 }
           : isSelectedTarget
             ? { x: 0, y: -6, scale: 1, opacity: 1, rotate: 0 }
             : { x: 0, y: 0, scale: 1, opacity: 1, rotate: 0 };
 
-  const fxDuration = 0.34 / speed;
-  const layoutDuration = 0.24 / speed;
+  // UX-01: Làm mượt tốc độ chuyển động ở mốc 1x để đỡ chóng mặt, giữ nguyên độ nhanh ở 1.5x
+  const fxDuration = speed === 1 ? 0.48 : 0.34 / speed;
+  const layoutDuration = speed === 1 ? 0.38 : 0.24 / speed;
 
   return (
     <motion.div
@@ -269,7 +270,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
             <VfxSprite
               vfxId={vfxId}
               size={spriteSize}
-              intervalMs={Math.round(115 / speed)}
+              intervalMs={speed === 1 ? 160 : Math.round(115 / speed)}
               bare
             />
           </div>
@@ -412,9 +413,12 @@ export function QueueStage({
       {/* === SÂN KHẤU CHÍNH (có hiệu ứng rung màn hình khi chiêu mạnh / NPC đẩy khỏi hàng) === */}
       <motion.div
         animate={
-          animFx.screenShake ? { x: [0, -6, 6, -4, 4, 0] } : { x: 0 }
+          animFx.screenShake ? { x: [0, -4, 4, -2, 2, 0] } : { x: 0 }
         }
-        transition={{ duration: 0.2 / speed, ease: "easeInOut" }}
+        transition={{
+          duration: speed === 1 ? 0.24 : 0.2 / speed,
+          ease: "easeInOut",
+        }}
         style={{
           backgroundColor: `${theme.palette.panelBg}cc`,
           borderColor: targetSelectionActive

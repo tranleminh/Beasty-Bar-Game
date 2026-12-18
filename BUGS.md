@@ -67,7 +67,7 @@
 
 ## Nhóm C — Trải Nghiệm Trận Đấu (UX / QoL)
 
-- [ ] **UX-01** `[P1]` `[ux]` **Làm chậm lại animation mặc định một chút**
+- [x] **UX-01** `[P1]` `[ux]` **Làm chậm lại animation mặc định một chút**
   - **Mô tả:** Tốc độ `1x` hiện tại hơi nhanh, khó theo dõi các chuỗi combo dài.
   - **Hướng xử lý:** Tăng nhẹ duration các bước diễn hoạt ở mốc `1x` thêm khoảng `15%–25%`, giữ nguyên chế độ `1.5x` cho người chơi muốn đánh nhanh.
 
