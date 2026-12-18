@@ -15,6 +15,7 @@ import { AnimalSprite, NpcSprite } from "../AnimalSprite";
 import { VfxSprite } from "../VfxSprite";
 import { AbilityDescription } from "./AbilityDescription";
 import type { PlaybackSpeed } from "./TopBar";
+import type { InspectableZone } from "./ZoneCardsModal";
 import { EMPTY_ANIM_FX, type AnimationFxState } from "./useAnimationPlayer";
 
 interface QueueStageProps {
@@ -32,6 +33,8 @@ interface QueueStageProps {
   onInspect: (roleId: AnimalRoleId, ownerId?: PlayerId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
   stageBoxRef?: RefObject<HTMLDivElement | null>;
+  debugMode?: boolean;
+  onInspectZone?: (zone: InspectableZone) => void;
 }
 
 const VISUAL_SLOTS = [
@@ -80,6 +83,8 @@ const QueueSlotCard = memo(function QueueSlotCard({
   onInspect: (roleId: AnimalRoleId, ownerId?: PlayerId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
   stageBoxRef?: RefObject<HTMLDivElement | null>;
+  debugMode?: boolean;
+  onInspectZone?: (zone: InspectableZone) => void;
 }) {
   const { theme, t, getRoleText } = useTheme();
   const holdTimerRef = useRef<number | null>(null);
@@ -303,6 +308,8 @@ export function QueueStage({
   onInspect,
   onHoverRole,
   stageBoxRef,
+  debugMode = false,
+  onInspectZone,
 }: QueueStageProps) {
   const { theme, t, getRoleText } = useTheme();
   const gateUrl = useThemeAsset(theme?.boardAssets?.gate);
@@ -356,11 +363,31 @@ export function QueueStage({
       {/* === Dải Cổng & Vực gọn phía trên dành riêng cho MOBILE (< 768px) === */}
       <div className="flex w-full max-w-md items-center justify-between gap-2 md:hidden">
         <div
+          role={debugMode ? "button" : undefined}
+          tabIndex={debugMode ? 0 : undefined}
+          onClick={debugMode ? () => onInspectZone?.("banished") : undefined}
+          onKeyDown={
+            debugMode
+              ? (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onInspectZone?.("banished");
+                  }
+                }
+              : undefined
+          }
+          title={
+            debugMode
+              ? `Debug: Bấm để xem các lá trong ${banishedTitle}`
+              : undefined
+          }
           style={{ backgroundColor: theme.palette.panelBg }}
           className={`relative flex items-center gap-1.5 border-2 px-2 py-1 transition-shadow ${
             enforcerActive
               ? "border-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.85)]"
-              : "border-rose-500/70"
+              : debugMode
+                ? "cursor-pointer border-rose-400 hover:brightness-115"
+                : "border-rose-500/70"
           }`}
         >
           <NpcSprite
@@ -369,7 +396,10 @@ export function QueueStage({
             size={36}
           />
           <div className="text-left leading-tight">
-            <div className="text-sm text-rose-300">{banishedTitle}</div>
+            <div className="text-sm text-rose-300">
+              {banishedTitle}
+              {debugMode ? " 🔍" : ""}
+            </div>
             <div className="text-xs opacity-80">
               Đã loại: <strong>{state.banishedZone.length}</strong>
             </div>
@@ -385,15 +415,38 @@ export function QueueStage({
         </div>
 
         <div
+          role={debugMode ? "button" : undefined}
+          tabIndex={debugMode ? 0 : undefined}
+          onClick={debugMode ? () => onInspectZone?.("gate") : undefined}
+          onKeyDown={
+            debugMode
+              ? (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onInspectZone?.("gate");
+                  }
+                }
+              : undefined
+          }
+          title={
+            debugMode
+              ? `Debug: Bấm để xem các lá trong ${gateTitle}`
+              : undefined
+          }
           style={{ backgroundColor: theme.palette.panelBg }}
           className={`flex items-center gap-1.5 border-2 px-2 py-1 transition-shadow ${
             gateGlowing
               ? "border-yellow-200 shadow-[0_0_16px_rgba(254,240,138,0.9)]"
-              : "border-amber-400/80"
+              : debugMode
+                ? "cursor-pointer border-amber-300 hover:brightness-115"
+                : "border-amber-400/80"
           }`}
         >
           <div className="text-right leading-tight">
-            <div className="text-sm text-amber-300">{gateTitle}</div>
+            <div className="text-sm text-amber-300">
+              {debugMode ? "🔍 " : ""}
+              {gateTitle}
+            </div>
             <div className="text-xs opacity-80">
               Đã vào: <strong>{state.gateZone.length}</strong>
             </div>
@@ -432,9 +485,34 @@ export function QueueStage({
         className="flex w-full max-w-6xl items-end justify-between gap-2 border-2 p-2 shadow-[4px_4px_0_0_#000] transition-colors sm:p-3 md:gap-4 md:border-4 md:p-4"
       >
         {/* Cột Trái (Desktop): Khu bị loại + NPC giữ cửa sau */}
-        <div className="hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px]">
+        <div
+          role={debugMode ? "button" : undefined}
+          tabIndex={debugMode ? 0 : undefined}
+          onClick={debugMode ? () => onInspectZone?.("banished") : undefined}
+          onKeyDown={
+            debugMode
+              ? (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onInspectZone?.("banished");
+                  }
+                }
+              : undefined
+          }
+          title={
+            debugMode
+              ? `Debug: Bấm để xem các lá trong ${banishedTitle}`
+              : undefined
+          }
+          className={`hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px] ${
+            debugMode
+              ? "cursor-pointer border border-dashed border-rose-400/60 bg-rose-950/20 p-1 transition-colors hover:border-rose-300 hover:bg-rose-950/40"
+              : ""
+          }`}
+        >
           <div className="mb-1 text-center text-lg leading-none text-rose-300">
             {banishedTitle} ({state.banishedZone.length})
+            {debugMode ? " 🔍" : ""}
           </div>
           <div className="relative flex h-[96px] w-full items-end justify-center lg:h-[112px]">
             {banishedUrl ? (
@@ -584,9 +662,34 @@ export function QueueStage({
         </div>
 
         {/* Cột Phải (Desktop): Cổng ghi điểm + 2 NPC canh cổng */}
-        <div className="hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px]">
+        <div
+          role={debugMode ? "button" : undefined}
+          tabIndex={debugMode ? 0 : undefined}
+          onClick={debugMode ? () => onInspectZone?.("gate") : undefined}
+          onKeyDown={
+            debugMode
+              ? (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onInspectZone?.("gate");
+                  }
+                }
+              : undefined
+          }
+          title={
+            debugMode
+              ? `Debug: Bấm để xem các lá trong ${gateTitle}`
+              : undefined
+          }
+          className={`hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px] ${
+            debugMode
+              ? "cursor-pointer border border-dashed border-amber-300/60 bg-amber-950/20 p-1 transition-colors hover:border-amber-200 hover:bg-amber-950/40"
+              : ""
+          }`}
+        >
           <div className="mb-1 text-center text-lg leading-none text-amber-300">
             {gateTitle} ({state.gateZone.length})
+            {debugMode ? " 🔍" : ""}
           </div>
           <div className="relative flex h-[96px] w-full items-end justify-center lg:h-[112px]">
             {gateUrl ? (

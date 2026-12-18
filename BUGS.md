@@ -74,7 +74,7 @@
 - [x] **UX-02** `[P1]` `[ux]` `[audio]` **Thông báo + âm thanh khi đến lượt người chơi**
   - **Mô tả:** Phát âm thanh chuông/ting nhẹ (tôn trọng Mute) kèm hiệu ứng thông báo rõ (`"Đến lượt bạn!"`) mỗi khi `currentTurn` chuyển sang `viewerId`, đặc biệt hữu ích trong ván 3–4 người.
 
-- [ ] **UX-03** `[P2]` `[ux]` **Click vào Hạ Giới và Cổng Nam Thiên Môn để xem danh sách các lá bên trong**
+- [x] **UX-03** `[P2]` `[ux]` **Click vào Hạ Giới và Cổng Nam Thiên Môn để xem danh sách các lá bên trong**
   - **Mô tả:** Cho phép bấm vào 2 khu vực `Hạ Giới` và `Cổng Nam Thiên Môn` trên `QueueStage.tsx` để mở popup liệt kê toàn bộ các lá bài đã vào/bị loại (kèm màu phe, sức mạnh, điểm `★`) hỗ trợ đếm bài.
 
 ---
@@ -84,5 +84,5 @@
 - [x] **DEV-01** `[P1]` `[dev-tool]` **Thêm Battle Log (nhật ký sự kiện) ngay trong trận**
   - **Mô tả:** Thêm nút mở bảng nhật ký ghi lại chi tiết từng lượt và từng hiệu ứng đã xảy ra trong ván (dùng chung Display Keys `t("events.*")`) để người chơi dễ xem lại và dev dễ đối chiếu khi có bug.
 
-- [ ] **DEV-02** `[P1]` `[dev-tool]` **Bổ sung In-game Debug Mode**
+- [x] **DEV-02** `[P1]` `[dev-tool]` **Bổ sung In-game Debug Mode**
   - **Mô tả:** Bật bằng query `?debug=1` (hoặc nút ẩn trong Dev/Local) để hiển thị thanh thông tin gọn: `gameId`, `currentStage` vs `activeBgmPhase`, `remaining/total`, ID từng lá trên hàng chờ, và nút **Copy Debug Snapshot (JSON + Battle Log)** để gửi nhanh khi gặp lỗi.

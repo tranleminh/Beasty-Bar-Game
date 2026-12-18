@@ -34,6 +34,10 @@ import { getPlayerColor } from "../utils/playerColors";
 import { QueueStage } from "../components/game/QueueStage";
 import { HandCard } from "../components/game/HandCard";
 import { CardDetailModal } from "../components/game/CardDetailModal";
+import {
+  ZoneCardsModal,
+  type InspectableZone,
+} from "../components/game/ZoneCardsModal";
 import { ActionBar } from "../components/game/ActionBar";
 import { JumpChoiceModal } from "../components/game/JumpChoiceModal";
 import { GameOverModal } from "../components/game/GameOverModal";
@@ -501,6 +505,10 @@ export function GameBoardPage({
   } | null>(null);
   const [showCheatsheet, setShowCheatsheet] = useState(false);
   const [hoveredRoleId, setHoveredRoleId] = useState<AnimalRoleId | null>(null);
+  const [debugMode, setDebugMode] = useState(false);
+  const [inspectedZone, setInspectedZone] = useState<InspectableZone | null>(
+    null,
+  );
   const [showBattleLog, setShowBattleLog] = useState(false);
   const [logTabCenterY, setLogTabCenterY] = useState<number | null>(null);
   const frameContainerRef = useRef<HTMLDivElement | null>(null);
@@ -565,6 +573,7 @@ export function GameBoardPage({
     setHideGameOverModal(false);
     setInspectedRole(null);
     setHoveredRoleId(null);
+    setInspectedZone(null);
     setBattleLogEntries([]);
     setUnreadLogCount(0);
     setLastTurnLog(
@@ -980,6 +989,7 @@ export function GameBoardPage({
     setHideGameOverModal(false);
     setInspectedRole(null);
     setHoveredRoleId(null);
+    setInspectedZone(null);
     setBattleLogEntries([]);
     setUnreadLogCount(0);
     const nextStage = getGameStage(next);
@@ -1193,6 +1203,33 @@ export function GameBoardPage({
         : `Đấu lại (${readyCount}/${onlineList.length} đã sẵn sàng)`
     : "Chơi lại";
 
+  const debugToggleButton = (
+    <button
+      type="button"
+      onClick={() => {
+        setDebugMode((prev) => {
+          const next = !prev;
+          if (!next) setInspectedZone(null);
+          return next;
+        });
+      }}
+      aria-pressed={debugMode}
+      title={
+        debugMode
+          ? "Tắt Debug Mode (tắt bấm xem Hạ Giới & Cổng Nam Thiên Môn)"
+          : "Bật Debug Mode (cho phép bấm vào Hạ Giới & Cổng Nam Thiên Môn để xem các lá bên trong)"
+      }
+      className={`cursor-pointer border px-1.5 py-0.5 font-bold transition-colors sm:px-2 ${
+        debugMode
+          ? "border-cyan-300 bg-cyan-500/25 text-cyan-200 shadow-[0_0_8px_rgba(34,211,238,0.35)]"
+          : "border-white/25 bg-black/50 text-amber-100/75 hover:bg-white/10"
+      }`}
+    >
+      <span>Debug</span>
+      <span className="hidden sm:inline">{debugMode ? ": Bật" : ": Tắt"}</span>
+    </button>
+  );
+
   return (
     <div
       style={{
@@ -1249,13 +1286,16 @@ export function GameBoardPage({
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              onClick={online.onLeaveRoom}
-              className="cursor-pointer border border-white/30 bg-black/50 px-2 py-0.5 hover:bg-white/10"
-            >
-              Rời phòng
-            </button>
+            <div className="flex items-center gap-1.5">
+              {debugToggleButton}
+              <button
+                type="button"
+                onClick={online.onLeaveRoom}
+                className="cursor-pointer border border-white/30 bg-black/50 px-2 py-0.5 hover:bg-white/10"
+              >
+                Rời phòng
+              </button>
+            </div>
           </>
         ) : (
           <>
@@ -1291,6 +1331,7 @@ export function GameBoardPage({
             </div>
 
             <div className="flex items-center gap-1">
+              {debugToggleButton}
               {mode === "sandbox" ? (
                 <>
                   <button
@@ -1376,6 +1417,10 @@ export function GameBoardPage({
         animFx={animFx}
         isAnimating={isAnimating}
         hoveredRoleId={hoveredRoleId}
+        debugMode={debugMode}
+        onInspectZone={(zone) => {
+          if (debugMode) setInspectedZone(zone);
+        }}
         targetSelectionActive={targetSelectionActive}
         validTargetIds={validTargetIds}
         selectedTargetId={selectedTargetId}
@@ -1600,6 +1645,21 @@ export function GameBoardPage({
         roleId={inspectedRole?.roleId ?? null}
         ownerId={inspectedRole?.ownerId}
         onClose={() => setInspectedRole(null)}
+      />
+
+      {/* Popup xem danh sách các lá trong Hạ Giới / Cổng Nam Thiên Môn (UX-03, bật qua Debug Mode DEV-02) */}
+      <ZoneCardsModal
+        zone={debugMode ? inspectedZone : null}
+        cards={
+          inspectedZone === "gate"
+            ? displayState.gateZone
+            : inspectedZone === "banished"
+              ? displayState.banishedZone
+              : []
+        }
+        playerOrder={displayState.playerOrder}
+        playerNames={gameOverNameMap}
+        onClose={() => setInspectedZone(null)}
       />
 
       {/* Bảng Tổng Kết Phong Cách Tết (Ticket 3.4) */}
