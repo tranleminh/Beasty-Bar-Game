@@ -47,7 +47,7 @@
 - [ ] **UI-01** `[P1]` `[ui/ux]` **Bảng tên người chơi rõ ràng hơn**
   - **Mô tả:** Bảng tên ở `OpponentStrip`, `TopBar` và phòng chờ hiện tại hơi bé, khó đọc nhanh trên điện thoại.
 
-- [ ] **UI-02** `[P1]` `[ui/ux]` **Chữ bị loá trên nền mây trắng dưới chân hàng chờ**
+- [x] **UI-02** `[P1]` `[ui/ux]` **Chữ bị loá trên nền mây trắng dưới chân hàng chờ**
   - **Mô tả:** 5 nhãn `#5 Loại`, `#4`, `#3`, `#2 Vào`, `#1 Vào` trong `QueueStage.tsx` bị chìm/loá trên dải mây trắng.
   - **Hướng xử lý:** Đổi sang màu mực đậm tương phản cao hoặc đặt trong dải nền tối bán trong suốt gọn dưới chân ô.
 

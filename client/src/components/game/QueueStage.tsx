@@ -481,7 +481,7 @@ export function QueueStage({
             )}
 
             <LayoutGroup id={`queue-stage-${state.gameId}`}>
-              <div className="relative z-10 grid w-full grid-cols-5 items-end gap-1 px-0.5 pb-2 sm:gap-2 sm:px-2 sm:pb-3">
+              <div className="relative z-10 grid w-full grid-cols-5 items-end gap-1 px-0.5 pb-1.5 sm:gap-2 sm:px-2 sm:pb-2">
                 {VISUAL_SLOTS.map(({ queueIndex, slotPos, isDanger, isGate }) => {
                   const rawCard = state.queue[queueIndex];
                   const card =
@@ -546,12 +546,12 @@ export function QueueStage({
                       )}
 
                       <span
-                        className={`mt-1 text-center text-xs leading-none sm:text-sm ${
+                        className={`mt-1 inline-block border px-1.5 py-0.5 text-center text-xs leading-none shadow-[1px_1px_0_#000] sm:text-sm ${
                           isDanger
-                            ? "font-bold text-rose-400"
+                            ? "border-rose-400/75 bg-[#24100B]/90 font-bold text-rose-300"
                             : isGate
-                              ? "font-bold text-amber-300"
-                              : "opacity-80"
+                              ? "border-amber-300/75 bg-[#24100B]/90 font-bold text-amber-300"
+                              : "border-white/25 bg-[#24100B]/85 font-semibold text-amber-100"
                         }`}
                       >
                         {slotLabel}
