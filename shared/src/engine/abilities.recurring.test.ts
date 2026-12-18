@@ -277,13 +277,13 @@ describe("Ticket 1.4: Recurring Abilities (11_charger, 10_predator, 08_stepper)"
   });
 
   describe("08_stepper (Mùi)", () => {
-    it("does NOT step on its play turn, then steps 1 slot on opponent's next turn (including over 07_blocker)", () => {
+    it("BUG-05: steps 1 slot immediately on its play turn (once, not twice in Phase 2), then steps again on opponent's next turn", () => {
       const stepper = makeCard("p1", "08_stepper", null);
       const opponentCard = makeCard("p2", "04_swarm", null);
 
       const state = makeScenarioState({
         queue: [
-          makeCard("p2", "02_banisher", 1),
+          makeCard("p2", "02_banisher", 1), // rank 2 < 8
           makeCard("p2", "07_blocker", 2), // rank 7 < 8
         ],
         p1Hand: [stepper, makeCard("p1", "04_swarm", null)],
@@ -292,23 +292,33 @@ describe("Ticket 1.4: Recurring Abilities (11_charger, 10_predator, 08_stepper)"
         turnNumber: 3,
       });
 
-      // Lượt 3 (p1 đánh Mùi): phải đứng yên ở cuối hàng
+      // Lượt 3 (p1 đánh Mùi): nhảy 1 bậc ngay qua 07_blocker trong Pha 1, không nhảy thêm lần nữa ở Pha 2
       const turn1 = playTurn(state, { playerId: "p1", cardId: stepper.id });
       expect(turn1.nextState.queue.map((c) => c.id)).toEqual([
         "p2_02_banisher",
-        "p2_07_blocker",
         "p1_08_stepper",
+        "p2_07_blocker",
       ]);
-      expect(turn1.events.map((e) => e.type)).toEqual(["CARD_PLAYED"]);
+      expect(turn1.events).toEqual([
+        expect.objectContaining({ type: "CARD_PLAYED", toIndex: 2 }),
+        {
+          type: "SKIP_OVER",
+          cardId: "p1_08_stepper",
+          fromIndex: 2,
+          toIndex: 1,
+          skippedCardIds: ["p2_07_blocker"],
+          style: "step",
+        },
+      ]);
 
-      // Lượt 4 (p2 đánh bài): Mùi kích hoạt ở Pha 2, nhảy đúng 1 bậc qua 07_blocker
+      // Lượt 4 (p2 đánh bài): Mùi kích hoạt tiếp ở Pha 2, nhảy 1 bậc qua 02_banisher
       const turn2 = playTurn(turn1.nextState, {
         playerId: "p2",
         cardId: opponentCard.id,
       });
       expect(turn2.nextState.queue.map((c) => c.id)).toEqual([
-        "p2_02_banisher",
         "p1_08_stepper",
+        "p2_02_banisher",
         "p2_07_blocker",
         "p2_04_swarm",
       ]);
@@ -317,9 +327,9 @@ describe("Ticket 1.4: Recurring Abilities (11_charger, 10_predator, 08_stepper)"
         {
           type: "SKIP_OVER",
           cardId: "p1_08_stepper",
-          fromIndex: 2,
-          toIndex: 1,
-          skippedCardIds: ["p2_07_blocker"],
+          fromIndex: 1,
+          toIndex: 0,
+          skippedCardIds: ["p2_02_banisher"],
           style: "step",
         },
       ]);

@@ -349,6 +349,56 @@ describe("Ticket 1.3: Immediate Non-Targeted Abilities (6 Roles)", () => {
         },
       ]);
     });
+
+    it("BUG-03: reverses existing monkeys behind the newly played monkey when 3+ monkeys swarm", () => {
+      // Hàng đang có [B, A, Ngọ]; khi C vào -> [C, A, B, Ngọ]
+      const monkeyA = makeCard("p1", "04_swarm", 1);
+      monkeyA.id = "monkey_A";
+      const monkeyB = makeCard("p2", "04_swarm", 2);
+      monkeyB.id = "monkey_B";
+      const monkeyC = makeCard("p1", "04_swarm", null);
+      monkeyC.id = "monkey_C";
+      const monkeyD = makeCard("p2", "04_swarm", null);
+      monkeyD.id = "monkey_D";
+      const blocker = makeCard("p2", "07_blocker", 2);
+
+      const stateAfterB = makeScenarioState({
+        queue: [monkeyB, monkeyA, blocker],
+        p1Hand: [monkeyC],
+        p2Hand: [monkeyD],
+        currentTurn: "p1",
+      });
+
+      const turnC = playTurn(stateAfterB, {
+        playerId: "p1",
+        cardId: monkeyC.id,
+      });
+
+      expect(turnC.nextState.queue.map((c) => c.id)).toEqual([
+        "monkey_C",
+        "monkey_A",
+        "monkey_B",
+        blocker.id,
+      ]);
+
+      // Thêm Khỉ D -> 4 con đảo ngược [C, A, B] thành [D, B, A, C] (hàng 5 con -> Pha 3 chạy: D & B vào cổng, blocker bị loại, còn [A, C])
+      const turnD = playTurn(turnC.nextState, {
+        playerId: "p2",
+        cardId: monkeyD.id,
+      });
+
+      expect(turnD.nextState.gateZone.map((c) => c.id)).toEqual([
+        "monkey_D",
+        "monkey_B",
+      ]);
+      expect(turnD.nextState.banishedZone.map((c) => c.id)).toEqual([
+        blocker.id,
+      ]);
+      expect(turnD.nextState.queue.map((c) => c.id)).toEqual([
+        "monkey_A",
+        "monkey_C",
+      ]);
+    });
   });
 
   describe("01_disruptor (Tí)", () => {

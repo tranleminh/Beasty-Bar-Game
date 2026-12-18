@@ -28,15 +28,15 @@
   - **Nghi ngờ nguyên nhân:** Trình duyệt tiết kiệm pin/ngủ nền đưa `AudioContext` về `suspended` hoặc throttle `setInterval` làm `nextNoteTime` tụt xa `audioCtx.currentTime`.
   - **Hướng xử lý:** Trong `bgmEngine.ts`, nếu `nextNoteTime` tụt quá `0.5s` so với `audioCtx.currentTime` thì reset lại nhịp; đồng thời tự động gọi `audioCtx.resume()` ở thao tác `pointerdown`/`touchstart` kế tiếp khi `!isMuted`.
 
-- [ ] **BUG-03** `[P1]` `[bug]` `[rule]` **Sửa thứ tự gom bầy của Thân (Khỉ) khi có từ 3 con trở lên**
+- [x] **BUG-03** `[P1]` `[bug]` `[rule]` **Sửa thứ tự gom bầy của Thân (Khỉ) khi có từ 3 con trở lên**
   - **Mô tả:** Khi Khỉ A đang đứng trong hàng → Khỉ B vào thì thành `[B, A]`. Khi Khỉ C vào tiếp, thứ tự đúng theo luật chơi ngoài đời phải là **`[C, A, B]`** (con mới nhất lên đầu, các con trước đó bị đảo ngược theo thứ tự từ sau ra trước), tương tự cho con thứ 4.
   - **Hướng xử lý:** Trong `@game/shared`, lọc toàn bộ các lá Khỉ theo thứ tự từ đầu hàng đến cuối hàng rồi **đảo ngược cả mảng** đặt lên đầu hàng; bổ sung unit test riêng cho kịch bản 3 con Khỉ.
 
-- [ ] **BUG-04** `[P1]` `[rule-change]` **Mão (Mèo) chỉ copy kỹ năng, không copy sức mạnh**
+- [x] **BUG-04** `[P1]` `[rule-change]` **Mão (Mèo) chỉ copy kỹ năng, không copy sức mạnh**
   - **Mô tả:** Mão giữ nguyên sức mạnh gốc (`5`) khi đứng trên hàng chờ (ảnh hưởng tới Tí, Tị, Dần, Sửu, Mùi khi so sánh sức mạnh với Mão).
-  - **Điểm cần chốt trước khi code:** Khi Mão (`5`) copy chiêu của Dần (`10`), Sửu (`11`) hoặc Mùi (`8`), ngưỡng so sánh *"linh thú yếu hơn"* sẽ tính theo sức mạnh gốc `5` của Mão hay theo sức mạnh của con bị copy?
+  - **Quyết định đã chốt:** Ngưỡng so sánh *"linh thú yếu hơn"* khi Mão copy Dần (`10`), Sửu (`11`), Mùi (`8`) hoặc xếp hàng theo Tị (`9`) đều tính theo sức mạnh gốc `5` của Mão.
 
-- [ ] **BUG-05** `[P1]` `[rule-change]` **Mùi (Dê) được nhảy vượt ngay từ lượt đầu tiên đánh ra**
+- [x] **BUG-05** `[P1]` `[rule-change]` **Mùi (Dê) được nhảy vượt ngay từ lượt đầu tiên đánh ra**
   - **Mô tả:** Cho phép Mùi kích hoạt kỹ năng vượt lên ngay trong lượt vừa được đánh vào hàng thay vì phải đợi từ lượt sau.
   - **Hướng xử lý:** Bỏ điều kiện chờ lượt sau trong engine `@game/shared`, cập nhật unit test Mùi và đồng bộ lại câu chữ trong `client/public/themes/tet_zodiac/strings.json`.
 

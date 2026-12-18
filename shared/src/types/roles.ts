@@ -111,7 +111,7 @@ export const ANIMAL_ROLE_SPECS: Record<AnimalRoleId, AnimalRoleSpec> = {
     rank: 8,
     points: 3,
     isRecurring: true,
-    triggersOnPlayTurn: false, // Luật gốc: không nhảy ở lượt vừa đánh xuống
+    triggersOnPlayTurn: true, // Kích hoạt ngay ở lượt vừa đánh xuống và lặp lại các lượt sau
     requiresTarget: false,
   }),
   "07_blocker": makeRoleSpec({

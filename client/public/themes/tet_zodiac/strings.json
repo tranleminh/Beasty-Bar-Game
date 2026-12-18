@@ -90,8 +90,8 @@
       "name": "Mùi (Dê)",
       "shortName": "MÙI",
       "abilityName": "Nhanh Nhẹn",
-      "shortDesc": "Mỗi lượt (từ lượt sau): vượt lên trước 1 linh thú yếu hơn (dưới 8) ngay phía trước.",
-      "detailDesc": "Kích hoạt mỗi lượt (từ lượt sau) - Nếu linh thú đứng ngay phía trước có sức mạnh nhỏ hơn 8, Mùi nhảy vượt lên đứng trước nó."
+      "shortDesc": "Mỗi lượt (kể cả lượt vừa đánh): vượt lên trước 1 linh thú yếu hơn (dưới 8) ngay phía trước.",
+      "detailDesc": "Kích hoạt mỗi lượt (ngay từ lượt vừa đánh vào hàng) - Nếu linh thú đứng ngay phía trước có sức mạnh nhỏ hơn 8, Mùi nhảy vượt lên đứng trước nó."
     },
     "07_blocker": {
       "name": "Ngọ (Ngựa)",
@@ -111,8 +111,8 @@
       "name": "Mão (Mèo)",
       "shortName": "MÃO",
       "abilityName": "Tinh Ranh",
-      "shortDesc": "Chọn 1 linh thú khác trong hàng để mượn sức mạnh và dùng ngay chiêu của nó.",
-      "detailDesc": "Chọn mục tiêu - Mượn Sức Mạnh và kích hoạt ngay lập tức kỹ năng của 1 linh thú khác đang có mặt trên hàng chờ (chỉ áp dụng 1 lần lúc mới vào hàng)."
+      "shortDesc": "Chọn 1 linh thú khác trong hàng để mượn chiêu của nó (giữ sức mạnh 5).",
+      "detailDesc": "Chọn mục tiêu - Sao chép và kích hoạt ngay lập tức kỹ năng của 1 linh thú khác đang có mặt trên hàng chờ (chỉ áp dụng 1 lần lúc mới vào hàng; mọi mốc so sánh vẫn tính theo sức mạnh 5 của Mão)."
     },
     "04_swarm": {
       "name": "Thân (Khỉ)",

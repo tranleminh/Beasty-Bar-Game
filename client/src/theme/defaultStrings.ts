@@ -102,9 +102,9 @@ export const DEFAULT_DISPLAY_STRINGS: ThemeStrings = {
       name: "Nhân Vật #08",
       shortName: "#08",
       abilityName: "",
-      shortDesc: "Từ lượt sau trở đi, vượt 1 bậc nếu thẻ trước mặt yếu hơn.",
+      shortDesc: "Mỗi lượt (kể cả lượt vừa đánh): vượt 1 bậc nếu thẻ trước mặt yếu hơn.",
       detailDesc:
-        "Không kích hoạt ở lượt vừa đặt xuống; từ lượt sau, mỗi lượt tiến lên 1 vị trí nếu thẻ phía trước yếu hơn.",
+        "Kích hoạt ngay ở lượt vừa đặt xuống và mỗi lượt sau: tiến lên 1 vị trí nếu thẻ phía trước yếu hơn.",
     },
     "07_blocker": {
       name: "Nhân Vật #07",
@@ -126,9 +126,9 @@ export const DEFAULT_DISPLAY_STRINGS: ThemeStrings = {
       name: "Nhân Vật #05",
       shortName: "#05",
       abilityName: "",
-      shortDesc: "Chọn 1 thẻ trong hàng để sao chép chiêu ngay lượt này.",
+      shortDesc: "Chọn 1 thẻ trong hàng để sao chép chiêu (giữ sức mạnh 5).",
       detailDesc:
-        "Chọn 1 nhân vật khác đang đứng trong hàng để mượn năng lực của nó trong lượt vừa đánh.",
+        "Chọn 1 nhân vật khác đang đứng trong hàng để mượn kỹ năng của nó trong lượt vừa đánh (vẫn giữ sức mạnh 5).",
     },
     "04_swarm": {
       name: "Nhân Vật #04",

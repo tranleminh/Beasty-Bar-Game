@@ -90,8 +90,8 @@
       "name": "Hươu Cao Cổ (#08)",
       "shortName": "HƯƠU",
       "abilityName": "",
-      "shortDesc": "Từ lượt sau trở đi, vượt 1 bậc nếu con trước mặt yếu hơn.",
-      "detailDesc": "Không kích hoạt ở lượt vừa đánh; các lượt sau tiến lên 1 ô nếu quái thú ngay trước yếu hơn."
+      "shortDesc": "Mỗi lượt (kể cả lượt vừa đánh): vượt 1 bậc nếu con trước mặt yếu hơn.",
+      "detailDesc": "Kích hoạt ngay từ lượt vừa đánh và mỗi lượt sau — tiến lên 1 ô nếu quái thú ngay trước yếu hơn."
     },
     "07_blocker": {
       "name": "Ngựa Vằn (#07)",
@@ -111,8 +111,8 @@
       "name": "Tắc Kè (#05)",
       "shortName": "TẮC KÈ",
       "abilityName": "",
-      "shortDesc": "Chọn 1 con khác trong hàng để mượn năng lực trong lượt này.",
-      "detailDesc": "Đổi màu bắt chước và kích hoạt ngay chiêu thức của 1 quái thú khác trong hàng."
+      "shortDesc": "Chọn 1 con khác trong hàng để mượn chiêu (vẫn giữ sức mạnh 5).",
+      "detailDesc": "Sao chép và kích hoạt ngay chiêu thức của 1 quái thú khác trong hàng (vẫn giữ nguyên sức mạnh gốc 5)."
     },
     "04_swarm": {
       "name": "Khỉ (#04)",

@@ -234,14 +234,14 @@ describe("Ticket 1.5: Interactive Targeted Abilities (03_jumper, 02_banisher, 05
       ]);
     });
 
-    it("mimics 10_predator (Dần) -> banishes animals weaker than rank 10 immediately, then reverts to rank 5 and does NOT recur", () => {
+    it("BUG-04: mimics 10_predator (Dần) -> uses Mão base rank 5 (banishes < 5, stops at >= 5), and does NOT recur later", () => {
       const mimic = makeCard("p1", "05_mimic", null);
       const p2Card = makeCard("p2", "04_swarm", null);
       const state = makeScenarioState({
         queue: [
           makeCard("p2", "10_predator", 1),
-          makeCard("p2", "08_stepper", 1), // rank 8 (> 5 nhưng < 10 -> bị Mão đuổi!)
-          makeCard("p1", "06_reverser", 2), // rank 6 (< 10 -> bị Mão đuổi!)
+          makeCard("p2", "06_reverser", 1), // rank 6 (> 5 -> chặn Mão!)
+          makeCard("p1", "03_jumper", 2), // rank 3 (< 5 -> bị Mão đuổi!)
         ],
         p1Hand: [mimic, makeCard("p1", "07_blocker", null)],
         p2Hand: [p2Card],
@@ -256,11 +256,11 @@ describe("Ticket 1.5: Interactive Targeted Abilities (03_jumper, 02_banisher, 05
       });
 
       expect(turn1.nextState.banishedZone.map((c) => c.id)).toEqual([
-        "p2_08_stepper",
-        "p1_06_reverser",
+        "p1_03_jumper",
       ]);
       expect(turn1.nextState.queue.map((c) => c.id)).toEqual([
         "p2_10_predator",
+        "p2_06_reverser",
         "p1_05_mimic",
       ]);
       expect(turn1.events.map((e) => e.type)).toEqual([
@@ -270,23 +270,25 @@ describe("Ticket 1.5: Interactive Targeted Abilities (03_jumper, 02_banisher, 05
       ]);
 
       // Lượt tiếp theo: p2 đánh 06_reverser đảo ngược để kiểm tra Mão KHÔNG lặp lại chiêu Dần nữa
+      const reverser = makeCard("p2", "06_reverser", null);
+      reverser.id = "p2_06_reverser_new";
       const reverserState: GameState = {
         ...turn1.nextState,
         players: {
           ...turn1.nextState.players,
           p2: {
             ...turn1.nextState.players.p2!,
-            hand: [makeCard("p2", "06_reverser", null)],
+            hand: [reverser],
           },
         },
       };
       const turn2 = playTurn(reverserState, {
         playerId: "p2",
-        cardId: "p2_06_reverser",
+        cardId: reverser.id,
       });
 
-      // Sau khi đảo ngược: [p2_06_reverser, p1_05_mimic, p2_10_predator]
-      // Pha 2: p1_05_mimic đã về rank 5 (không lặp chiêu Dần), nên bị p2_10_predator phía sau đuổi cùng p2_06_reverser!
+      // Sau khi đảo ngược: [p2_06_reverser_new, p1_05_mimic, p2_06_reverser, p2_10_predator]
+      // Pha 2: p1_05_mimic không lặp chiêu Dần; p2_10_predator phía sau đuổi hết rank < 10 (kể cả Mão rank 5)
       expect(turn2.nextState.banishedZone.map((c) => c.id)).toContain(
         "p1_05_mimic",
       );
@@ -295,12 +297,12 @@ describe("Ticket 1.5: Interactive Targeted Abilities (03_jumper, 02_banisher, 05
       ]);
     });
 
-    it("mimics 08_stepper (Mùi) -> steps immediately on play turn using rank 8, does not recur later", () => {
+    it("BUG-04: mimics 08_stepper (Mùi) -> steps using Mão base rank 5 (over < 5, blocked by >= 5) and does not recur later", () => {
       const mimic = makeCard("p1", "05_mimic", null);
       const state = makeScenarioState({
         queue: [
           makeCard("p2", "08_stepper", 1),
-          makeCard("p2", "07_blocker", 2), // rank 7 (< 8, > 5)
+          makeCard("p2", "04_swarm", 2), // rank 4 < 5 -> bị Mão vượt
         ],
         p1Hand: [mimic],
       });
@@ -314,7 +316,7 @@ describe("Ticket 1.5: Interactive Targeted Abilities (03_jumper, 02_banisher, 05
       expect(nextState.queue.map((c) => c.id)).toEqual([
         "p2_08_stepper",
         "p1_05_mimic",
-        "p2_07_blocker",
+        "p2_04_swarm",
       ]);
       expect(events).toEqual([
         expect.objectContaining({ type: "CARD_PLAYED", toIndex: 2 }),
@@ -329,9 +331,56 @@ describe("Ticket 1.5: Interactive Targeted Abilities (03_jumper, 02_banisher, 05
           cardId: "p1_05_mimic",
           fromIndex: 2,
           toIndex: 1,
-          skippedCardIds: ["p2_07_blocker"],
+          skippedCardIds: ["p2_04_swarm"],
           style: "step",
         },
+      ]);
+
+      // Nếu đứng sau rank 7 (>= 5) thì Mão giữ rank 5 nên KHÔNG nhảy qua được
+      const mimic2 = makeCard("p1", "05_mimic", null);
+      mimic2.id = "p1_05_mimic_blocked";
+      const blockedState = makeScenarioState({
+        queue: [
+          makeCard("p2", "08_stepper", 1),
+          makeCard("p2", "07_blocker", 2),
+        ],
+        p1Hand: [mimic2],
+      });
+      const blockedTurn = playTurn(blockedState, {
+        playerId: "p1",
+        cardId: mimic2.id,
+        action: { kind: "mimic", targetCardId: "p2_08_stepper" },
+      });
+      expect(blockedTurn.nextState.queue.map((c) => c.id)).toEqual([
+        "p2_08_stepper",
+        "p2_07_blocker",
+        "p1_05_mimic_blocked",
+      ]);
+    });
+
+    it("BUG-04: mimics 09_sorter (Tị) -> sorts queue while Mão keeps base rank 5", () => {
+      const mimic = makeCard("p1", "05_mimic", null);
+      const state = makeScenarioState({
+        queue: [
+          makeCard("p2", "02_banisher", 1), // rank 2
+          makeCard("p2", "07_blocker", 1), // rank 7
+          makeCard("p2", "09_sorter", 2), // rank 9
+        ],
+        p1Hand: [mimic],
+      });
+
+      const { nextState } = playTurn(state, {
+        playerId: "p1",
+        cardId: mimic.id,
+        action: { kind: "mimic", targetCardId: "p2_09_sorter" },
+      });
+
+      // Mão rank 5 phải đứng sau 09_sorter (9) và 07_blocker (7), trước 02_banisher (2)
+      expect(nextState.queue.map((c) => c.id)).toEqual([
+        "p2_09_sorter",
+        "p2_07_blocker",
+        "p1_05_mimic",
+        "p2_02_banisher",
       ]);
     });
 

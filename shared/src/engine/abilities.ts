@@ -83,17 +83,6 @@ export function getValidActionsForCard(
   }
 }
 
-function getEffectiveRank(
-  card: CardInstance,
-  actorCardId?: string,
-  effectiveRoleId?: AnimalRoleId,
-): number {
-  if (actorCardId && effectiveRoleId && card.id === actorCardId) {
-    return ANIMAL_ROLE_SPECS[effectiveRoleId].rank;
-  }
-  return ANIMAL_ROLE_SPECS[card.roleId].rank;
-}
-
 function moveCardInQueue(
   state: GameState,
   cardId: string,
@@ -280,12 +269,11 @@ function resolvePredator(
 
 /**
  * 09_sorter (Tị / Rắn):
- * Sắp xếp toàn bộ hàng chờ theo sức mạnh giảm dần (stable sort).
+ * Sắp xếp toàn bộ hàng chờ theo sức mạnh gốc giảm dần (stable sort).
  */
 function resolveSorter(
   state: GameState,
   actorCard: CardInstance,
-  effectiveRoleId: AnimalRoleId,
   events: GameEvent[],
 ): void {
   if (state.queue.length <= 1) {
@@ -296,8 +284,7 @@ function resolveSorter(
 
   state.queue.sort(
     (a, b) =>
-      getEffectiveRank(b, actorCard.id, effectiveRoleId) -
-      getEffectiveRank(a, actorCard.id, effectiveRoleId),
+      ANIMAL_ROLE_SPECS[b.roleId].rank - ANIMAL_ROLE_SPECS[a.roleId].rank,
   );
 
   const afterOrder = state.queue.map((c) => c.id);
@@ -371,8 +358,8 @@ function resolveReverser(
 /**
  * 05_mimic (Mão / Mèo):
  * Chọn 1 con khác trong hàng (không phải 05_mimic) để mượn chiêu ngay trong lượt này.
- * Nếu mượn chiêu recurring (Sửu/Dần/Mùi), thực hiện ngay theo sức mạnh con bị mượn,
- * sau đó trở về rank 5 và không lặp lại ở các lượt sau.
+ * Mão chỉ copy kỹ năng, giữ nguyên sức mạnh gốc (5) cho mọi phép so sánh,
+ * sau đó không lặp lại ở các lượt sau.
  */
 function resolveMimic(
   state: GameState,
@@ -437,7 +424,8 @@ function resolveMimic(
 /**
  * 04_swarm (Thân / Khỉ):
  * Nếu có >= 2 con 04_swarm -> đuổi hết 12_apex & 11_charger,
- * rồi các con 04_swarm kéo lên đầu hàng (con mới đánh đứng đầu nhất).
+ * sau đó đặt con mới nhất lên đầu hàng, các con trước đó bị đảo ngược thứ tự từ sau ra trước
+ * (VD: [B, A] + C -> [C, A, B]).
  */
 function resolveSwarm(
   state: GameState,
@@ -458,8 +446,9 @@ function resolveSwarm(
 
   banishCardsFromQueue(state, actorCard.id, scaredIds, "swarm_scare", events);
 
+  const reversedOtherSwarmIds = [...otherSwarmIds].reverse();
   moveCardInQueue(state, actorCard.id, 0, "swarm", events);
-  otherSwarmIds.forEach((swarmId, idx) => {
+  reversedOtherSwarmIds.forEach((swarmId, idx) => {
     moveCardInQueue(state, swarmId, idx + 1, "swarm", events);
   });
 }
@@ -598,17 +587,18 @@ export function executeRecurringRoleAbility(
   effectiveRoleId: AnimalRoleId,
   events: GameEvent[],
 ): void {
-  const effectiveRank = ANIMAL_ROLE_SPECS[effectiveRoleId].rank;
+  // Dùng sức mạnh gốc của lá đang hành động (Mão giữ rank 5 khi mượn chiêu)
+  const actorRank = ANIMAL_ROLE_SPECS[actorCard.roleId].rank;
 
   switch (effectiveRoleId) {
     case "11_charger":
-      resolveCharger(state, actorCard, effectiveRank, events);
+      resolveCharger(state, actorCard, actorRank, events);
       break;
     case "10_predator":
-      resolvePredator(state, actorCard, effectiveRank, events);
+      resolvePredator(state, actorCard, actorRank, events);
       break;
     case "08_stepper":
-      resolveStepper(state, actorCard, effectiveRank, events);
+      resolveStepper(state, actorCard, actorRank, events);
       break;
     default:
       break;
@@ -625,31 +615,23 @@ export function executeImmediateRoleAbility(
   action: ActionPayload | undefined,
   events: GameEvent[],
 ): void {
+  const actorRank = ANIMAL_ROLE_SPECS[actorCard.roleId].rank;
+
   switch (effectiveRoleId) {
     case "12_apex":
       resolveApex(state, actorCard, events);
       break;
     case "11_charger":
-      resolveCharger(
-        state,
-        actorCard,
-        ANIMAL_ROLE_SPECS[effectiveRoleId].rank,
-        events,
-      );
+      resolveCharger(state, actorCard, actorRank, events);
       break;
     case "10_predator":
-      resolvePredator(
-        state,
-        actorCard,
-        ANIMAL_ROLE_SPECS[effectiveRoleId].rank,
-        events,
-      );
+      resolvePredator(state, actorCard, actorRank, events);
       break;
     case "09_sorter":
-      resolveSorter(state, actorCard, effectiveRoleId, events);
+      resolveSorter(state, actorCard, events);
       break;
     case "08_stepper":
-      // Luật gốc: Mùi KHÔNG kích hoạt ở lượt tự đánh xuống
+      resolveStepper(state, actorCard, actorRank, events);
       break;
     case "07_blocker":
       // Nội tại đứng chặn 11_charger & 10_predator
