@@ -79,7 +79,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
   onInspect: (roleId: AnimalRoleId, ownerId?: PlayerId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
 }) {
-  const { theme, getRoleText } = useTheme();
+  const { theme, t, getRoleText } = useTheme();
   const holdTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -251,6 +251,17 @@ const QueueSlotCard = memo(function QueueSlotCard({
           }
           size={spriteSize}
         />
+
+        {/* Biểu tượng kỹ năng lặp mỗi lượt (Sửu, Dần, Mùi) */}
+        {spec.timing === "recurring" && (
+          <span
+            title={t("ui.timingRecurring")}
+            aria-label={t("ui.timingRecurring")}
+            className="pointer-events-none absolute -bottom-2 -left-2 z-20 inline-flex h-4 min-w-[16px] items-center justify-center border border-black bg-amber-300 px-0.5 text-[11px] leading-none font-bold text-black shadow-[1px_1px_0_#000] sm:h-[18px] sm:min-w-[18px] sm:text-xs"
+          >
+            ↻
+          </span>
+        )}
 
         {/* Lớp phủ VFX pixel art (pháo nổ / bụi sét / dấu X chặn / mặt nạ) */}
         {vfxId && (

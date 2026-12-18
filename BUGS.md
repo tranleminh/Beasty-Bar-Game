@@ -54,7 +54,7 @@
 - [x] **UI-03** `[P1]` `[ui/ux]` **Đồng bộ màu số sức mạnh theo màu phe người chơi**
   - **Mô tả:** Thay vì để màu huy hiệu số `1–12` theo từng loài/điểm riêng lẻ gây rối mắt, đồng bộ màu nền/viền của số theo đúng màu phe (`playerColors.ts`) để nhìn lướt biết ngay cả số sức mạnh lẫn chủ sở hữu.
 
-- [ ] **UI-04** `[P2]` `[ui/ux]` **Thêm icon Recurring cho linh thú có kỹ năng lặp mỗi lượt trên hàng chờ**
+- [x] **UI-04** `[P2]` `[ui/ux]` **Thêm icon Recurring cho linh thú có kỹ năng lặp mỗi lượt trên hàng chờ**
   - **Mô tả:** Gắn biểu tượng `↻` nhỏ gọn lên thẻ linh thú đang đứng ở hàng chờ nếu `timing === "recurring"` (Sửu, Dần, Mùi).
 
 - [x] **UI-05** `[P2]` `[ui/ux]` **Mở rộng khung hàng chờ để thú không bị che đèn lồng**
