@@ -36,6 +36,7 @@ import {
   type BannerStage,
 } from "../components/game/StageTransitionBanner";
 import {
+  clampStageForward,
   getGameStage,
   STAGE_ORDER,
   type GameStage,
@@ -555,12 +556,19 @@ export function GameBoardPage({
     lastHandledSeqRef.current = online.lastTurn?.seq ?? 0;
 
     const syncedState = hydrateSanitizedState(online.sanitizedState);
+    const syncedStage = getGameStage(syncedState);
+    const isSameMatch = trackedGameIdRef.current === syncedState.gameId;
+    trackedGameIdRef.current = syncedState.gameId;
+    maxStageRef.current = isSameMatch
+      ? clampStageForward(maxStageRef.current, syncedStage)
+      : syncedStage;
+    announcedStageRef.current = maxStageRef.current;
+
     cancelAnimation(syncedState);
     setGameState(syncedState);
     setAwaitingServer(false);
     setSelection({ phase: "idle" });
     setErrorMsg(null);
-    announcedStageRef.current = getGameStage(syncedState);
     setStageBanner(null);
     setLastTurnLog("Đã đồng bộ lại trạng thái bàn chơi mới nhất.");
   }, [online?.syncVersion, online?.sanitizedState, online?.lastTurn, cancelAnimation]);
@@ -572,8 +580,40 @@ export function GameBoardPage({
     setErrorMsg(online.serverError);
   }, [online?.serverError]);
 
-  // Tự động đổi 3 giai đoạn nhạc nền theo tỷ lệ số bài còn lại (early -> mid -> late)
-  const currentStage: GameStage = getGameStage(displayState);
+  const [stageBanner, setStageBanner] = useState<{
+    stage: BannerStage;
+    key: number;
+  } | null>(null);
+  const initialStage = getGameStage(gameState);
+  const maxStageRef = useRef<GameStage>(initialStage);
+  const announcedStageRef = useRef<GameStage>(initialStage);
+  const trackedGameIdRef = useRef<string>(gameState.gameId);
+  const bannerTimerRef = useRef<number | null>(null);
+
+  // Tự động đổi 3 giai đoạn nhạc nền theo tỷ lệ số bài còn lại — khóa chỉ tiến lên (early -> mid -> late) trong cùng 1 ván
+  const rawStage: GameStage = getGameStage(displayState);
+  const isNewTrackedGame = trackedGameIdRef.current !== displayState.gameId;
+  const currentStage: GameStage = isNewTrackedGame
+    ? rawStage
+    : clampStageForward(maxStageRef.current, rawStage);
+
+  useEffect(() => {
+    if (trackedGameIdRef.current !== displayState.gameId) {
+      trackedGameIdRef.current = displayState.gameId;
+      maxStageRef.current = rawStage;
+      announcedStageRef.current = rawStage;
+      setStageBanner(null);
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+        bannerTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (STAGE_ORDER[currentStage] > STAGE_ORDER[maxStageRef.current]) {
+      maxStageRef.current = currentStage;
+    }
+  }, [displayState.gameId, rawStage, currentStage]);
 
   useEffect(() => {
     if (displayState.status === "finished") {
@@ -582,27 +622,6 @@ export function GameBoardPage({
     }
     setBgmPhase(currentStage);
   }, [currentStage, displayState.status, setBgmPhase]);
-
-  const [stageBanner, setStageBanner] = useState<{
-    stage: BannerStage;
-    key: number;
-  } | null>(null);
-  const announcedStageRef = useRef<GameStage>(getGameStage(gameState));
-  const trackedGameIdRef = useRef<string>(gameState.gameId);
-  const bannerTimerRef = useRef<number | null>(null);
-
-  // Khi sang ván mới / đổi preset Sandbox / vừa reconnect từ giữa trận: đồng bộ mốc hiện tại để không bật banner giả
-  useEffect(() => {
-    if (trackedGameIdRef.current !== displayState.gameId) {
-      trackedGameIdRef.current = displayState.gameId;
-      announcedStageRef.current = getGameStage(displayState);
-      setStageBanner(null);
-      if (bannerTimerRef.current !== null) {
-        window.clearTimeout(bannerTimerRef.current);
-        bannerTimerRef.current = null;
-      }
-    }
-  }, [displayState]);
 
   // Kích hoạt banner đúng nhịp nhạc nền vừa chuyển sang Mid hoặc Late
   useEffect(() => {
@@ -774,7 +793,9 @@ export function GameBoardPage({
     setHideGameOverModal(false);
     setInspectedRole(null);
     setHoveredRoleId(null);
-    announcedStageRef.current = getGameStage(next);
+    const nextStage = getGameStage(next);
+    maxStageRef.current = nextStage;
+    announcedStageRef.current = nextStage;
     setStageBanner(null);
     if (bannerTimerRef.current !== null) {
       window.clearTimeout(bannerTimerRef.current);

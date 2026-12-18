@@ -18,7 +18,7 @@
 
 ## Nhóm A — Bug Kỹ Thuật & Điều Chỉnh Luật Chơi
 
-- [ ] **BUG-01** `[P0]` `[bug]` `[audio]` **Nhạc nền trận 3 người tự revert về phase cũ rồi mới nhảy lại**
+- [x] **BUG-01** `[P0]` `[bug]` `[audio]` **Nhạc nền trận 3 người tự revert về phase cũ rồi mới nhảy lại**
   - **Mô tả:** Trong ván 3 người, sau khi hiện banner chuyển phase (VD: sang Mid Game), nhạc đổi sang phase mới một lúc ngắn rồi tự động lùi lại phase trước; sau khi đánh thêm vài lá nữa mới nhảy lại phase hiện tại.
   - **Nghi ngờ nguyên nhân:** `getGameStage()` tính `totalCards` động bằng tổng các mảng (`remaining + queue + gate + banished`), có thể bị lệch tạm thời trong lúc diễn hoạt/hydrate làm tụt ngưỡng tỷ lệ `<= 2/3`.
   - **Hướng xử lý:** Cố định `totalCards = playerOrder.length * 12` (trừ Sandbox) và khóa trạng thái pha nhạc **chỉ được tiến lên** (`early → mid → late`) trong cùng một `gameId`.
