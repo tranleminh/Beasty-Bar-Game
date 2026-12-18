@@ -194,65 +194,66 @@ function drawHeavenGate() {
 }
 
 // ============================================================================
-// 2. CON ĐƯỜNG MÂY & ĐÈN LỒNG — 5 Ô HÀNG CHỜ (120x32 -> 360x96 px)
+// 2. CON ĐƯỜNG MÂY & ĐÈN LỒNG — 5 Ô HÀNG CHỜ (120x44 -> 360x132 px)
+//    Đẩy dây đèn lồng sát mép trên và chừa khoảng trời thoáng ở giữa cho linh thú
 // ============================================================================
 function drawQueuePath() {
-  const g = new PixelCanvas(120, 32);
+  const g = new PixelCanvas(120, 44);
 
-  // Dây treo đèn lồng uốn nhẹ ngang 5 khoang (mỗi khoang 24px)
+  // Dây treo đèn lồng uốn nhẹ sát mép trên ngang 5 khoang (mỗi khoang 24px)
   for (let i = 0; i < 5; i++) {
     const base = i * 24;
-    // Dây võng vàng-nâu
+    // Dây võng vàng-nâu sát trên cùng
     for (let dx = 0; dx < 24; dx++) {
-      const sag = Math.round(Math.sin((dx / 23) * Math.PI) * 2.2);
-      g.px(base + dx, 1 + sag, "G");
+      const sag = Math.round(Math.sin((dx / 23) * Math.PI) * 1.6);
+      g.px(base + dx, sag, "G");
     }
-    // Đèn lồng đỏ treo giữa từng khoang
+    // Đèn lồng đỏ treo gọn ngay sát dây trên (y = 2..9)
     const cx = base + 12;
-    g.px(cx, 4, "G");
-    g.rect(cx - 2, 5, 5, 4, "R");
-    g.rect(cx - 1, 6, 3, 2, "F");
-    g.px(cx, 6, "Y");
-    g.rect(cx - 1, 5, 3, 1, "G");
-    g.rect(cx - 1, 9, 3, 1, "G");
-    g.px(cx, 10, "R").px(cx, 11, "Y"); // Tua rua đèn lồng
+    g.px(cx, 2, "G");
+    g.rect(cx - 2, 3, 5, 4, "R");
+    g.rect(cx - 1, 4, 3, 2, "F");
+    g.px(cx, 4, "Y");
+    g.rect(cx - 1, 3, 3, 1, "G");
+    g.rect(cx - 1, 7, 3, 1, "G");
+    g.px(cx, 8, "R").px(cx, 9, "Y"); // Tua rua đèn lồng ngắn gọn
   }
 
-  // Hoa mai rơi lác đác giữa không trung tạo chiều sâu
+  // Hoa mai rơi lác đác giữa khoảng trời thoáng
   const petals = [
-    [5, 13, "Y"],
-    [22, 10, "G"],
-    [45, 14, "Y"],
-    [68, 11, "Y"],
-    [94, 13, "G"],
-    [114, 11, "Y"],
+    [5, 16, "Y"],
+    [22, 13, "G"],
+    [45, 18, "Y"],
+    [68, 14, "Y"],
+    [94, 17, "G"],
+    [114, 15, "Y"],
   ];
   for (const [x, y, ch] of petals) {
     g.px(x, y, ch);
   }
 
-  // Dải mây trắng chạy dọc nâng đỡ toàn bộ 5 ô
+  // Dải mây trắng chạy dọc nâng đỡ toàn bộ 5 ô ở sát đáy
   for (let cx = 4; cx < 118; cx += 9) {
-    g.cloudPuff(cx, 28, 3, "W", "C");
+    g.cloudPuff(cx, 40, 3, "W", "C");
   }
-  g.rect(2, 24, 116, 4, "W");
-  g.rect(2, 28, 116, 2, "C");
+  g.rect(2, 36, 116, 4, "W");
+  g.rect(2, 40, 116, 2, "C");
 
   // 5 bệ thảm đỏ viền vàng cho 5 ô hàng chờ
   for (let i = 0; i < 5; i++) {
     const x0 = i * 24 + 2;
     // Khung bệ vàng-đỏ
-    g.rect(x0, 20, 20, 6, "G");
-    g.rect(x0 + 1, 21, 18, 4, "R");
-    g.rect(x0 + 2, 22, 16, 2, "Q");
+    g.rect(x0, 32, 20, 6, "G");
+    g.rect(x0 + 1, 33, 18, 4, "R");
+    g.rect(x0 + 2, 34, 16, 2, "Q");
     // Chấm vàng đánh dấu tâm đứng của nhân vật
-    g.rect(x0 + 9, 22, 2, 2, "Y");
+    g.rect(x0 + 9, 34, 2, 2, "Y");
 
     // Mũi tên vàng nhỏ chỉ hướng sang PHẢI (về phía Cổng Nam Thiên Môn) giữa các ô
     if (i > 0) {
       const ax = i * 24 - 1;
-      g.px(ax + 1, 22, "Y");
-      g.px(ax, 21, "G").px(ax, 22, "Y").px(ax, 23, "G");
+      g.px(ax + 1, 34, "Y");
+      g.px(ax, 33, "G").px(ax, 34, "Y").px(ax, 35, "G");
     }
   }
 

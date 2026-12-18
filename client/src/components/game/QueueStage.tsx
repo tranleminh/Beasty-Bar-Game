@@ -468,16 +468,16 @@ export function QueueStage({
             <span className="text-emerald-300">{t("zones.gateRuleHint")}</span>
           </div>
 
-          <div className="relative flex h-[132px] w-full items-end justify-center sm:h-[154px] lg:h-[190px]">
+          <div className="relative flex h-[140px] w-full items-end justify-center sm:h-[172px] md:h-[196px] lg:h-[204px] xl:h-[248px]">
             {queuePathUrl ? (
               <img
                 src={queuePathUrl}
                 alt={queueTitle}
                 decoding="async"
-                className="pixelated pointer-events-none absolute inset-x-0 bottom-0 h-[108px] w-full object-fill sm:h-[126px] lg:h-[154px]"
+                className="pixelated pointer-events-none absolute inset-x-0 bottom-0 h-[132px] w-full object-fill sm:h-[164px] md:h-[188px] lg:h-[196px] xl:h-[240px]"
               />
             ) : (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 grid h-[96px] w-full grid-cols-5 gap-1 border-2 border-dashed border-white/25 bg-black/30 p-1.5 sm:h-[114px]" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 grid h-[108px] w-full grid-cols-5 gap-1 border-2 border-dashed border-white/25 bg-black/30 p-1.5 sm:h-[132px] xl:h-[168px]" />
             )}
 
             <LayoutGroup id={`queue-stage-${state.gameId}`}>
@@ -519,20 +519,29 @@ export function QueueStage({
                           onHoverRole={onHoverRole}
                         />
                       ) : (
-                        <div
-                          style={{
-                            width: spriteSize + 4,
-                            height: spriteSize + 4,
-                          }}
-                          className={`flex items-center justify-center border-2 border-dashed text-xs sm:text-sm ${
-                            isDanger
-                              ? "border-rose-400/60 bg-rose-950/35 text-rose-200/80"
-                              : isGate
-                                ? "border-amber-300/60 bg-amber-950/30 text-amber-200/80"
-                                : "border-white/30 bg-black/30 text-white/55"
-                          }`}
-                        >
-                          {t("zones.slotEmptyLabel")}
+                        <div className="flex flex-col items-center">
+                          <div
+                            style={{
+                              width: spriteSize + 4,
+                              height: spriteSize + 4,
+                            }}
+                            className={`flex items-center justify-center border-2 border-dashed text-xs sm:text-sm ${
+                              isDanger
+                                ? "border-rose-400/60 bg-rose-950/35 text-rose-200/80"
+                                : isGate
+                                  ? "border-amber-300/60 bg-amber-950/30 text-amber-200/80"
+                                  : "border-white/30 bg-black/30 text-white/55"
+                            }`}
+                          >
+                            {t("zones.slotEmptyLabel")}
+                          </div>
+                          {/* Chừa đúng dòng đệm chiều cao bằng tên ngắn ở QueueSlotCard để 5 ô luôn thẳng hàng */}
+                          <span
+                            aria-hidden="true"
+                            className="mt-1 hidden px-1 text-xs leading-tight opacity-0 select-none sm:inline-block lg:text-sm"
+                          >
+                            &nbsp;
+                          </span>
                         </div>
                       )}
 

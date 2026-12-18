@@ -57,7 +57,7 @@
 - [ ] **UI-04** `[P2]` `[ui/ux]` **Thêm icon Recurring cho linh thú có kỹ năng lặp mỗi lượt trên hàng chờ**
   - **Mô tả:** Gắn biểu tượng `↻` nhỏ gọn lên thẻ linh thú đang đứng ở hàng chờ nếu `timing === "recurring"` (Sửu, Dần, Mùi).
 
-- [ ] **UI-05** `[P2]` `[ui/ux]` **Mở rộng khung hàng chờ để thú không bị che đèn lồng**
+- [x] **UI-05** `[P2]` `[ui/ux]` **Mở rộng khung hàng chờ để thú không bị che đèn lồng**
   - **Mô tả:** Tăng khoảng thoáng phía trên dãy 5 ô trong `QueueStage.tsx` (hoặc đẩy dải đèn lồng lên sát mép trên) mà vẫn đảm bảo toàn bộ bàn chơi nằm gọn trong `100dvh`.
 
 - [ ] **UI-06** `[P2]` `[ui/ux]` **Gallery: Tách màu chữ khác màu khung**

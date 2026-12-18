@@ -106,14 +106,14 @@ export function BoardPreview({ state }: { state: SpriteState }) {
               <div className="mb-1 text-base text-amber-200">
                 {queueTitle}
               </div>
-              <div className="relative flex h-[132px] w-full max-w-[440px] items-end justify-center">
+              <div className="relative flex h-[156px] w-full max-w-[440px] items-end justify-center">
                 {queuePathUrl ? (
                   <img
                     src={queuePathUrl}
                     alt={queueTitle}
                     loading="lazy"
                     decoding="async"
-                    className="pixelated h-[118px] w-full object-fill"
+                    className="pixelated h-[146px] w-full object-fill"
                   />
                 ) : (
                   <div className="grid h-[100px] w-full grid-cols-5 gap-1.5 border-2 border-dashed border-white/30 bg-black/30 p-2">
