@@ -81,7 +81,7 @@
 
 ## Nhóm D — Công Cụ Debug Trong Trận
 
-- [ ] **DEV-01** `[P1]` `[dev-tool]` **Thêm Battle Log (nhật ký sự kiện) ngay trong trận**
+- [x] **DEV-01** `[P1]` `[dev-tool]` **Thêm Battle Log (nhật ký sự kiện) ngay trong trận**
   - **Mô tả:** Thêm nút mở bảng nhật ký ghi lại chi tiết từng lượt và từng hiệu ứng đã xảy ra trong ván (dùng chung Display Keys `t("events.*")`) để người chơi dễ xem lại và dev dễ đối chiếu khi có bug.
 
 - [ ] **DEV-02** `[P1]` `[dev-tool]` **Bổ sung In-game Debug Mode**

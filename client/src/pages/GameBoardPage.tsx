@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ALL_PLAYER_IDS,
   ANIMAL_ROLE_IDS,
@@ -36,6 +43,11 @@ import {
   type BannerStage,
 } from "../components/game/StageTransitionBanner";
 import { TurnNoticeBanner } from "../components/game/TurnNoticeBanner";
+import { BattleLogDrawer } from "../components/game/BattleLogDrawer";
+import {
+  createBattleLogRecord,
+  type BattleLogTurnRecord,
+} from "../utils/battleLog";
 import {
   clampStageForward,
   getGameStage,
@@ -72,12 +84,12 @@ function useResponsiveSpriteSizes() {
   }, []);
 
   if (width >= 1280) {
-    return { queueSprite: 96, handSprite: 64 };
+    return { queueSprite: 96, handSprite: 64, isWideDesktop: width >= 1400 };
   }
   if (width >= 768) {
-    return { queueSprite: 64, handSprite: 48 };
+    return { queueSprite: 64, handSprite: 48, isWideDesktop: false };
   }
-  return { queueSprite: 48, handSprite: 48 };
+  return { queueSprite: 48, handSprite: 48, isWideDesktop: false };
 }
 
 function createLocalMatch(playerCount: 2 | 3 | 4 = 2): GameState {
@@ -455,7 +467,7 @@ export function GameBoardPage({
   const { theme, getRoleText } = useTheme();
   const { playSfx, playTurnCue, setBgmPhase, activeBgmPhase } = useSound();
   const cardBackUrl = useThemeAsset(theme?.boardAssets?.cardBack);
-  const { queueSprite, handSprite } = useResponsiveSpriteSizes();
+  const { queueSprite, handSprite, isWideDesktop } = useResponsiveSpriteSizes();
 
   // Mặc định mở thẳng Ván Local để chơi trọn vẹn 12 lá/bên
   const [mode, setMode] = useState<BoardMode>("local");
@@ -489,6 +501,39 @@ export function GameBoardPage({
   } | null>(null);
   const [showCheatsheet, setShowCheatsheet] = useState(false);
   const [hoveredRoleId, setHoveredRoleId] = useState<AnimalRoleId | null>(null);
+  const [showBattleLog, setShowBattleLog] = useState(false);
+  const [logTabCenterY, setLogTabCenterY] = useState<number | null>(null);
+  const frameContainerRef = useRef<HTMLDivElement | null>(null);
+  const mainBoardRef = useRef<HTMLDivElement | null>(null);
+  const logBarRef = useRef<HTMLDivElement | null>(null);
+  const stageBoxRef = useRef<HTMLDivElement | null>(null);
+  const [battleLogEntries, setBattleLogEntries] = useState<
+    BattleLogTurnRecord[]
+  >([]);
+  const [unreadLogCount, setUnreadLogCount] = useState(0);
+  const battleLogSeqRef = useRef(0);
+  const showBattleLogRef = useRef(showBattleLog);
+  showBattleLogRef.current = showBattleLog;
+
+  const appendBattleLog = useCallback(
+    (prevState: GameState, events: readonly GameEvent[]) => {
+      if (events.length === 0) return;
+      const names: Partial<Record<PlayerId, string>> = {};
+      for (const pid of prevState.playerOrder) {
+        names[pid] =
+          online?.room.players[pid]?.name ??
+          prevState.players[pid]?.name ??
+          `Người chơi ${pid.slice(1)}`;
+      }
+      const seq = ++battleLogSeqRef.current;
+      const record = createBattleLogRecord(prevState, events, names, seq);
+      setBattleLogEntries((prev) => [...prev, record]);
+      if (!showBattleLogRef.current) {
+        setUnreadLogCount((c) => c + 1);
+      }
+    },
+    [online?.room.players],
+  );
 
   const {
     displayState,
@@ -520,6 +565,8 @@ export function GameBoardPage({
     setHideGameOverModal(false);
     setInspectedRole(null);
     setHoveredRoleId(null);
+    setBattleLogEntries([]);
+    setUnreadLogCount(0);
     setLastTurnLog(
       `Ván mới (${online.sanitizedState.gameId}) đã bắt đầu — Chúc bạn chơi vui vẻ!`,
     );
@@ -540,11 +587,12 @@ export function GameBoardPage({
     setErrorMsg(null);
     setHideGameOverModal(false);
     setGameState(nextState);
+    appendBattleLog(prevState, events);
 
     void playTurnSequence(prevState, nextState, events, () => {
       setLastTurnLog(summarizeEvents(events));
     });
-  }, [online?.lastTurn, playTurnSequence]);
+  }, [online?.lastTurn, playTurnSequence, appendBattleLog]);
 
   // Đồng bộ lại trạng thái khi người chơi F5 hoặc mở lại điện thoại (room_reconnected)
   const lastSyncVersionRef = useRef<number>(online?.syncVersion ?? 0);
@@ -661,6 +709,20 @@ export function GameBoardPage({
   } | null>(null);
   const turnNoticeTimerRef = useRef<number | null>(null);
   const lastNotifiedTurnKeyRef = useRef<string | null>(null);
+
+  // Xóa bộ đếm chưa đọc khi mở Nhật kí & hỗ trợ phím Esc để trượt đóng nhanh
+  useEffect(() => {
+    if (!showBattleLog) return;
+    setUnreadLogCount(0);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !inspectedRole && !showCheatsheet) {
+        setShowBattleLog(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showBattleLog, inspectedRole, showCheatsheet]);
 
   // Dọn timer khi unmount
   useEffect(() => {
@@ -815,6 +877,70 @@ export function GameBoardPage({
     return map;
   }, [gameState.playerOrder, gameState.players, onlineRoom]);
 
+  const hasTheme = Boolean(theme);
+
+  // Đo vị trí nút dọc "Nhật kí":
+  // - Đủ chỗ bên phải khung hàng chờ -> căn giữa đúng chiều dọc khung hàng chờ
+  // - Màn hình hẹp -> đặt vào khoảng trống phía trên khung hàng chờ, tránh tì lên banner trên
+  const updateLogTabPosition = useCallback(() => {
+    const frameEl = frameContainerRef.current;
+    const boardEl = mainBoardRef.current;
+    const logEl = logBarRef.current;
+    const stageEl = stageBoxRef.current;
+    if (!frameEl || !boardEl || !logEl || !stageEl) return;
+
+    const frameRect = frameEl.getBoundingClientRect();
+    const boardRect = boardEl.getBoundingClientRect();
+    const logRect = logEl.getBoundingClientRect();
+    const stageRect = stageEl.getBoundingClientRect();
+
+    const rightMargin = boardRect.right - stageRect.right;
+    if (rightMargin >= 36) {
+      const stageCenterY = stageRect.top + stageRect.height / 2 - frameRect.top;
+      setLogTabCenterY(Math.round(stageCenterY));
+      return;
+    }
+
+    const headerBottom = logRect.bottom - frameRect.top;
+    const mobileHeaderOffset = window.innerWidth < 768 ? 58 : 0;
+    const stageTop = stageRect.top - mobileHeaderOffset - frameRect.top;
+    const halfTabH = 42;
+    const minCenterY = headerBottom + halfTabH + 6;
+    const maxCenterY = Math.max(minCenterY, stageTop - halfTabH - 6);
+    const gapMid = (headerBottom + stageTop) / 2;
+    const clampedCenterY = Math.min(maxCenterY, Math.max(minCenterY, gapMid));
+    setLogTabCenterY(Math.round(clampedCenterY));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!hasTheme) return;
+    updateLogTabPosition();
+
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => updateLogTabPosition())
+        : null;
+
+    if (ro) {
+      if (frameContainerRef.current) ro.observe(frameContainerRef.current);
+      if (mainBoardRef.current) ro.observe(mainBoardRef.current);
+      if (stageBoxRef.current) ro.observe(stageBoxRef.current);
+      if (logBarRef.current) ro.observe(logBarRef.current);
+    }
+    window.addEventListener("resize", updateLogTabPosition);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", updateLogTabPosition);
+    };
+  }, [
+    hasTheme,
+    updateLogTabPosition,
+    orderedOpponents.length,
+    isWideDesktop,
+    mode,
+    showBattleLog,
+  ]);
+
   if (!theme) {
     return (
       <div className="flex h-dvh items-center justify-center bg-stone-950 text-2xl text-amber-200">
@@ -854,6 +980,8 @@ export function GameBoardPage({
     setHideGameOverModal(false);
     setInspectedRole(null);
     setHoveredRoleId(null);
+    setBattleLogEntries([]);
+    setUnreadLogCount(0);
     const nextStage = getGameStage(next);
     maxStageRef.current = nextStage;
     announcedStageRef.current = nextStage;
@@ -991,6 +1119,7 @@ export function GameBoardPage({
       setErrorMsg(null);
       setHideGameOverModal(false);
       setGameState(nextState);
+      appendBattleLog(prevState, events);
 
       void playTurnSequence(prevState, nextState, events, () => {
         setLastTurnLog(summarizeEvents(events));
@@ -1070,9 +1199,22 @@ export function GameBoardPage({
         backgroundColor: theme.palette.boardBg,
         color: theme.palette.textPrimary,
       }}
-      className="app-screen-locked safe-top fixed inset-0 flex flex-col select-none"
+      className="app-screen-locked safe-top fixed inset-0 overflow-hidden select-none"
     >
-      {/* KHU VỰC 1: Thanh trên */}
+      <div
+        ref={frameContainerRef}
+        className="relative flex h-full w-full overflow-x-clip overflow-y-hidden"
+      >
+        {/* Khung bàn chơi chính:
+            - PC màn lớn (isWideDesktop): co flex-1 mượt sát mép bảng Nhật kí (không tạo khoảng hở, thao tác song song).
+            - Cửa sổ nhỏ / Mobile (!isWideDesktop): giữ nguyên vị trí và làm mờ nhẹ khi Nhật kí trượt đè lên. */}
+        <div
+          ref={mainBoardRef}
+          className={`relative flex h-full min-w-0 flex-1 flex-col transition-[filter] duration-300 ease-out ${
+            showBattleLog && !isWideDesktop ? "blur-[3px] brightness-75" : ""
+          }`}
+        >
+          {/* KHU VỰC 1: Thanh trên */}
       <TopBar
         state={displayState}
         viewerId={viewerId}
@@ -1197,6 +1339,7 @@ export function GameBoardPage({
 
       {/* Thanh thông báo cố định h-6 */}
       <div
+        ref={logBarRef}
         className={`flex h-6 shrink-0 items-center justify-center truncate px-3 text-center text-xs transition-colors sm:text-sm ${
           errorMsg
             ? "bg-rose-950/90 text-rose-200"
@@ -1226,6 +1369,7 @@ export function GameBoardPage({
 
       {/* KHU VỰC 2: Sân khấu trung tâm */}
       <QueueStage
+        stageBoxRef={stageBoxRef}
         state={displayState}
         spriteSize={queueSprite}
         speed={speed}
@@ -1407,8 +1551,32 @@ export function GameBoardPage({
               })
             )}
           </div>
+          </div>
+        </footer>
+
+          {/* Lớp phủ mờ phần bàn chơi khi Nhật kí trượt đè lên ở màn hình nhỏ/vừa: chạm để đóng */}
+          {showBattleLog && !isWideDesktop && (
+            <button
+              type="button"
+              aria-label="Đóng Nhật kí trận đấu"
+              onClick={() => setShowBattleLog(false)}
+              className="absolute inset-0 z-30 cursor-pointer bg-black/35"
+            />
+          )}
         </div>
-      </footer>
+
+        {/* Slide Drawer Nhật kí trận đấu (DEV-01) */}
+        <BattleLogDrawer
+          open={showBattleLog}
+          isWideDesktop={isWideDesktop}
+          tabCenterY={logTabCenterY}
+          entries={battleLogEntries}
+          unreadCount={unreadLogCount}
+          playerNames={gameOverNameMap}
+          onToggle={() => setShowBattleLog((v) => !v)}
+          onClose={() => setShowBattleLog(false)}
+        />
+      </div>
 
       {/* Popup chọn bước nhảy */}
       <JumpChoiceModal

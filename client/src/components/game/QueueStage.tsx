@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, type PointerEvent } from "react";
+import { memo, useMemo, useRef, type PointerEvent, type RefObject } from "react";
 import { LayoutGroup, motion } from "framer-motion";
 import {
   ANIMAL_ROLE_SPECS,
@@ -31,6 +31,7 @@ interface QueueStageProps {
   onSelectTarget?: (card: CardInstance) => void;
   onInspect: (roleId: AnimalRoleId, ownerId?: PlayerId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
+  stageBoxRef?: RefObject<HTMLDivElement | null>;
 }
 
 const VISUAL_SLOTS = [
@@ -78,6 +79,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
   onSelectTarget?: (card: CardInstance) => void;
   onInspect: (roleId: AnimalRoleId, ownerId?: PlayerId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
+  stageBoxRef?: RefObject<HTMLDivElement | null>;
 }) {
   const { theme, t, getRoleText } = useTheme();
   const holdTimerRef = useRef<number | null>(null);
@@ -300,6 +302,7 @@ export function QueueStage({
   onSelectTarget,
   onInspect,
   onHoverRole,
+  stageBoxRef,
 }: QueueStageProps) {
   const { theme, t, getRoleText } = useTheme();
   const gateUrl = useThemeAsset(theme?.boardAssets?.gate);
@@ -412,6 +415,7 @@ export function QueueStage({
 
       {/* === SÂN KHẤU CHÍNH (có hiệu ứng rung màn hình khi chiêu mạnh / NPC đẩy khỏi hàng) === */}
       <motion.div
+        ref={stageBoxRef}
         animate={
           animFx.screenShake ? { x: [0, -4, 4, -2, 2, 0] } : { x: 0 }
         }
