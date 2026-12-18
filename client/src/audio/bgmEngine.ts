@@ -211,9 +211,16 @@ export class AdaptiveBgmEngine {
 
     this.ensureAudioGraph(ctx);
 
-    // Đang ở đúng pha cần phát -> giữ nguyên
+    // Đang ở đúng pha cần phát -> giữ nguyên (vẫn đảm bảo AudioContext được resume nếu vừa bị OS tạm dừng)
     if (this.activePhase === phase && this.timerId !== null) {
       this.pendingPhase = null;
+      if (!this.isMuted && !this.isPausedByVisibility) {
+        this.resumeContextIfNeeded();
+        if (this.nextBarTime < ctx.currentTime - 0.5) {
+          this.nextBarTime = ctx.currentTime + 0.05;
+        }
+        this.syncMasterGain();
+      }
       return;
     }
 
@@ -254,6 +261,27 @@ export class AdaptiveBgmEngine {
       const target = this.pendingPhase;
       this.pendingPhase = null;
       this.setPhase(target, ctx, { immediate: true });
+    }
+  }
+
+  public ensurePlayingIfActive(ctx: AudioContext | null): void {
+    if (
+      !ctx ||
+      !this.hasActiveTrackSource() ||
+      this.activePhase === "stopped" ||
+      this.isMuted ||
+      this.isPausedByVisibility
+    ) {
+      return;
+    }
+    this.ensureAudioGraph(ctx);
+    this.syncTrackFilters(this.activePhase);
+    this.syncMasterGain();
+    if (this.nextBarTime < ctx.currentTime - 0.5) {
+      this.nextBarTime = ctx.currentTime + 0.05;
+    }
+    if (this.timerId === null) {
+      this.startLoop();
     }
   }
 
@@ -427,7 +455,7 @@ export class AdaptiveBgmEngine {
 
   private resumeContextIfNeeded(): void {
     this.cancelPendingSuspend();
-    if (this.ctx && this.ctx.state === "suspended") {
+    if (this.ctx && this.ctx.state !== "running") {
       this.ctx.resume().catch(() => {});
     }
   }

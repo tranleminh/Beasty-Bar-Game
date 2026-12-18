@@ -91,6 +91,17 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       return false;
     }
   });
+  const bgmMutedRef = useRef(bgmMuted);
+  bgmMutedRef.current = bgmMuted;
+
+  const syncHowlerAutoSuspend = useCallback(() => {
+    const bgmShouldKeepAwake =
+      desiredPhaseRef.current !== "stopped" &&
+      !mutedRef.current &&
+      !bgmMutedRef.current;
+    // Chặn Howler tự động suspend Howler.ctx sau 30s không có SFX khi BGM vẫn đang chạy (BUG-02)
+    Howler.autoSuspend = !bgmShouldKeepAwake;
+  }, []);
 
   const [bgmPhase, setBgmPhaseState] = useState<BgmPhase>("stopped");
   const [activeBgmPhase, setActiveBgmPhase] = useState<BgmPhase>("stopped");
@@ -146,6 +157,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   // Đồng bộ Mute tổng & Mute riêng BGM
   useEffect(() => {
     Howler.mute(muted);
+    syncHowlerAutoSuspend();
     bgmEngineRef.current?.setMuted(muted || bgmMuted, {
       suspendContext: muted,
     });
@@ -155,29 +167,20 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     } catch {
       // Bỏ qua nếu trình duyệt chặn localStorage
     }
-  }, [muted, bgmMuted]);
+  }, [muted, bgmMuted, syncHowlerAutoSuspend]);
 
-  // Tự tạm dừng BGM khi ẩn tab / khóa màn hình điện thoại
-  useEffect(() => {
-    const handleVisibility = () => {
-      bgmEngineRef.current?.setVisibilityPaused(document.hidden);
-    };
-    document.addEventListener("visibilitychange", handleVisibility);
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibility);
-    };
-  }, []);
-
-  // Mở khóa Web AudioContext ngay sau cú chạm đầu tiên và khởi động BGM đang chờ
+  // Mở khóa Web AudioContext ngay sau cú chạm đầu tiên và phục hồi nếu OS vừa tạm dừng
   const unlockAudio = useCallback(() => {
     const ctx = Howler.ctx;
     if (!ctx) return;
 
     const onRunning = () => {
       setAudioUnlocked(true);
+      syncHowlerAutoSuspend();
       if (desiredPhaseRef.current !== "stopped") {
         bgmEngineRef.current?.tryStartPending(ctx);
         bgmEngineRef.current?.setPhase(desiredPhaseRef.current, ctx);
+        bgmEngineRef.current?.ensurePlayingIfActive(ctx);
       }
     };
 
@@ -186,19 +189,36 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    if (ctx.state === "suspended") {
-      ctx
-        .resume()
-        .then(() => {
-          if (Howler.ctx?.state === "running") {
-            onRunning();
-          }
-        })
-        .catch(() => {
-          // Chờ cú chạm hợp lệ tiếp theo
-        });
-    }
-  }, []);
+    // Xử lý cả "suspended" lẫn "interrupted" trên iOS Safari
+    ctx
+      .resume()
+      .then(() => {
+        if (Howler.ctx?.state === "running") {
+          onRunning();
+        }
+      })
+      .catch(() => {
+        // Chờ cú chạm hợp lệ tiếp theo
+      });
+  }, [syncHowlerAutoSuspend]);
+
+  // Tự tạm dừng BGM khi ẩn tab / khóa màn hình điện thoại và phục hồi khi mở lại
+  useEffect(() => {
+    const handleVisibility = () => {
+      bgmEngineRef.current?.setVisibilityPaused(document.hidden);
+      if (
+        !document.hidden &&
+        !mutedRef.current &&
+        desiredPhaseRef.current !== "stopped"
+      ) {
+        unlockAudio();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [unlockAudio]);
 
   useEffect(() => {
     const handleFirstGesture = () => {
@@ -268,6 +288,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   const setBgmPhase = useCallback(
     (phase: BgmPhase, options?: { immediate?: boolean }) => {
       desiredPhaseRef.current = phase;
+      syncHowlerAutoSuspend();
       if (phase === "stopped") {
         bgmEngineRef.current?.stop(options?.immediate ?? false);
         setBgmPhaseState("stopped");
@@ -278,7 +299,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       unlockAudio();
       bgmEngineRef.current?.setPhase(phase, Howler.ctx ?? null, options);
     },
-    [unlockAudio],
+    [unlockAudio, syncHowlerAutoSuspend],
   );
 
   const setBgmTempo = useCallback((bpm: number | null) => {

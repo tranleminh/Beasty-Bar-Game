@@ -23,7 +23,7 @@
   - **Nghi ngờ nguyên nhân:** `getGameStage()` tính `totalCards` động bằng tổng các mảng (`remaining + queue + gate + banished`), có thể bị lệch tạm thời trong lúc diễn hoạt/hydrate làm tụt ngưỡng tỷ lệ `<= 2/3`.
   - **Hướng xử lý:** Cố định `totalCards = playerOrder.length * 12` (trừ Sandbox) và khóa trạng thái pha nhạc **chỉ được tiến lên** (`early → mid → late`) trong cùng một `gameId`.
 
-- [ ] **BUG-02** `[P0]` `[bug]` `[audio]` **Treo màn hình một lúc tự động tắt nhạc**
+- [x] **BUG-02** `[P0]` `[bug]` `[audio]` **Treo màn hình một lúc tự động tắt nhạc**
   - **Mô tả:** Để yên màn hình một thời gian thì nhạc nền tự im hẳn.
   - **Nghi ngờ nguyên nhân:** Trình duyệt tiết kiệm pin/ngủ nền đưa `AudioContext` về `suspended` hoặc throttle `setInterval` làm `nextNoteTime` tụt xa `audioCtx.currentTime`.
   - **Hướng xử lý:** Trong `bgmEngine.ts`, nếu `nextNoteTime` tụt quá `0.5s` so với `audioCtx.currentTime` thì reset lại nhịp; đồng thời tự động gọi `audioCtx.resume()` ở thao tác `pointerdown`/`touchstart` kế tiếp khi `!isMuted`.
