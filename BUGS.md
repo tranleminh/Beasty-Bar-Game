@@ -71,7 +71,7 @@
   - **Mô tả:** Tốc độ `1x` hiện tại hơi nhanh, khó theo dõi các chuỗi combo dài.
   - **Hướng xử lý:** Tăng nhẹ duration các bước diễn hoạt ở mốc `1x` thêm khoảng `15%–25%`, giữ nguyên chế độ `1.5x` cho người chơi muốn đánh nhanh.
 
-- [ ] **UX-02** `[P1]` `[ux]` `[audio]` **Thông báo + âm thanh khi đến lượt người chơi**
+- [x] **UX-02** `[P1]` `[ux]` `[audio]` **Thông báo + âm thanh khi đến lượt người chơi**
   - **Mô tả:** Phát âm thanh chuông/ting nhẹ (tôn trọng Mute) kèm hiệu ứng thông báo rõ (`"Đến lượt bạn!"`) mỗi khi `currentTurn` chuyển sang `viewerId`, đặc biệt hữu ích trong ván 3–4 người.
 
 - [ ] **UX-03** `[P2]` `[ux]` **Click vào Hạ Giới và Cổng Nam Thiên Môn để xem danh sách các lá bên trong**

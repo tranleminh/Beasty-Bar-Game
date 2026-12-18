@@ -61,6 +61,7 @@ interface SoundContextValue {
   setBgmPhase: (phase: BgmPhase, options?: { immediate?: boolean }) => void;
   setBgmTempo: (bpm: number | null) => void;
   playSfx: (id: SfxId) => boolean;
+  playTurnCue: () => void;
   audioUnlocked: boolean;
   unlockAudio: () => void;
   lastPlayedId: SfxId | null;
@@ -346,6 +347,44 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     [muted, unlockAudio],
   );
 
+  // Tiếng chuông/ting nhẹ khi đến lượt người chơi (tôn trọng Mute, tự ngắt node trong onended)
+  const playTurnCue = useCallback(() => {
+    if (mutedRef.current) return;
+    const ctx = Howler.ctx;
+    if (!ctx || ctx.state !== "running") return;
+
+    const now = ctx.currentTime + 0.01;
+    const notes: Array<{ freq: number; offset: number; dur: number; peak: number }> = [
+      { freq: 1174.66, offset: 0, dur: 0.16, peak: 0.12 }, // D6
+      { freq: 1567.98, offset: 0.085, dur: 0.28, peak: 0.15 }, // G6
+    ];
+
+    for (const note of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const startAt = now + note.offset;
+      const stopAt = startAt + note.dur + 0.02;
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(note.freq, startAt);
+
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.linearRampToValueAtTime(note.peak, startAt + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + note.dur);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+
+      osc.start(startAt);
+      osc.stop(stopAt);
+    }
+  }, []);
+
   const toggleMute = useCallback(() => {
     setMutedState((prev) => {
       if (prev) {
@@ -386,6 +425,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       setBgmPhase,
       setBgmTempo,
       playSfx,
+      playTurnCue,
       audioUnlocked,
       unlockAudio,
       lastPlayedId,
@@ -407,6 +447,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       setBgmPhase,
       setBgmTempo,
       playSfx,
+      playTurnCue,
       audioUnlocked,
       unlockAudio,
       lastPlayedId,

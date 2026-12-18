@@ -35,6 +35,7 @@ import {
   StageTransitionBanner,
   type BannerStage,
 } from "../components/game/StageTransitionBanner";
+import { TurnNoticeBanner } from "../components/game/TurnNoticeBanner";
 import {
   clampStageForward,
   getGameStage,
@@ -452,7 +453,7 @@ export function GameBoardPage({
   online?: OnlineBoardProps;
 }) {
   const { theme, getRoleText } = useTheme();
-  const { playSfx, setBgmPhase, activeBgmPhase } = useSound();
+  const { playSfx, playTurnCue, setBgmPhase, activeBgmPhase } = useSound();
   const cardBackUrl = useThemeAsset(theme?.boardAssets?.cardBack);
   const { queueSprite, handSprite } = useResponsiveSpriteSizes();
 
@@ -653,11 +654,22 @@ export function GameBoardPage({
     }, 3500);
   }, [activeBgmPhase, currentStage, displayState.status]);
 
+  const [turnNotice, setTurnNotice] = useState<{
+    key: number;
+    playerId: PlayerId;
+    label: string;
+  } | null>(null);
+  const turnNoticeTimerRef = useRef<number | null>(null);
+  const lastNotifiedTurnKeyRef = useRef<string | null>(null);
+
   // Dọn timer khi unmount
   useEffect(() => {
     return () => {
       if (bannerTimerRef.current !== null) {
         window.clearTimeout(bannerTimerRef.current);
+      }
+      if (turnNoticeTimerRef.current !== null) {
+        window.clearTimeout(turnNoticeTimerRef.current);
       }
     };
   }, []);
@@ -672,6 +684,52 @@ export function GameBoardPage({
   const isOnline = Boolean(online);
   const viewerId: PlayerId = online ? online.playerId : displayState.currentTurn;
   const isMyTurn = displayState.currentTurn === viewerId;
+
+  // UX-02: Phát chuông nhẹ (tôn trọng Mute) + banner "Đến lượt bạn!" khi lượt vừa chuyển sang viewerId
+  useEffect(() => {
+    if (displayState.status !== "playing" || isAnimating) return;
+
+    const currentTurn = displayState.currentTurn;
+    const shouldNotify = isOnline
+      ? currentTurn === viewerId
+      : displayState.turnNumber > 1;
+    if (!shouldNotify) return;
+
+    const turnKey = `${displayState.gameId}:${displayState.turnNumber}:${currentTurn}`;
+    if (lastNotifiedTurnKeyRef.current === turnKey) return;
+    lastNotifiedTurnKeyRef.current = turnKey;
+
+    const activePlayerName =
+      displayState.players[currentTurn]?.name ?? getPlayerColor(currentTurn).shortLabel;
+    const label = isOnline
+      ? "Đến lượt bạn!"
+      : `Đến lượt ${activePlayerName}!`;
+
+    playTurnCue();
+    setTurnNotice((prev) => ({
+      key: (prev?.key ?? 0) + 1,
+      playerId: currentTurn,
+      label,
+    }));
+
+    if (turnNoticeTimerRef.current !== null) {
+      window.clearTimeout(turnNoticeTimerRef.current);
+    }
+    turnNoticeTimerRef.current = window.setTimeout(() => {
+      setTurnNotice(null);
+      turnNoticeTimerRef.current = null;
+    }, 1700);
+  }, [
+    displayState.status,
+    displayState.gameId,
+    displayState.turnNumber,
+    displayState.currentTurn,
+    displayState.players,
+    isAnimating,
+    isOnline,
+    viewerId,
+    playTurnCue,
+  ]);
   const canPlayNow =
     !isAnimating &&
     !awaitingServer &&
@@ -803,6 +861,12 @@ export function GameBoardPage({
     if (bannerTimerRef.current !== null) {
       window.clearTimeout(bannerTimerRef.current);
       bannerTimerRef.current = null;
+    }
+    lastNotifiedTurnKeyRef.current = null;
+    setTurnNotice(null);
+    if (turnNoticeTimerRef.current !== null) {
+      window.clearTimeout(turnNoticeTimerRef.current);
+      turnNoticeTimerRef.current = null;
     }
     setLastTurnLog(hintLog);
   };
@@ -1391,6 +1455,9 @@ export function GameBoardPage({
         onClose={() => setShowCheatsheet(false)}
         inMatch
       />
+
+      {/* Thông báo nổi + chuông nhẹ khi đến lượt người chơi (UX-02) */}
+      <TurnNoticeBanner notice={turnNotice} />
 
       {/* Banner thông báo chuyển giai đoạn Giữa trận / Chặng cuối theo nhịp nhạc */}
       <StageTransitionBanner
