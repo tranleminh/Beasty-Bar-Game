@@ -39,7 +39,6 @@ export const HandCard = memo(function HandCard({
   if (!theme) return null;
 
   const spec = ANIMAL_ROLE_SPECS[card.roleId];
-  const meta = theme.animals[card.roleId];
   const roleText = getRoleText(card.roleId);
   const playerColor = getPlayerColor(card.ownerId);
 
@@ -114,14 +113,16 @@ export const HandCard = memo(function HandCard({
           : "hover:-translate-y-1"
       } ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
     >
-      {/* Hàng trên: Số sức mạnh 1-12 nổi bật + nút ? xem chi tiết */}
+      {/* Hàng trên: Số sức mạnh 1-12 đồng bộ màu phe + nút ? xem chi tiết */}
       <div className="flex w-full items-center justify-between gap-0.5">
         <span
           style={{
-            backgroundColor: meta.color,
+            backgroundColor: playerColor.badgeBg,
+            borderColor: playerColor.border,
+            color: playerColor.badgeText,
             boxShadow: "1px 1px 0 #000",
           }}
-          className="inline-flex min-w-[24px] items-center justify-center border border-black px-1 text-lg leading-none font-bold text-white sm:min-w-[30px] sm:text-2xl"
+          className="inline-flex min-w-[24px] items-center justify-center border-2 px-1 text-lg leading-none font-bold sm:min-w-[30px] sm:text-2xl"
         >
           {spec.rank}
         </span>

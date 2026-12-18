@@ -709,9 +709,12 @@ export function GameBoardPage({
     [],
   );
 
-  const handleInspectQueueRole = useCallback((roleId: AnimalRoleId) => {
-    setInspectedRole({ roleId });
-  }, []);
+  const handleInspectQueueRole = useCallback(
+    (roleId: AnimalRoleId, ownerId?: PlayerId) => {
+      setInspectedRole({ roleId, ownerId });
+    },
+    [],
+  );
 
   const handleHoverRole = useCallback((roleId: AnimalRoleId | null) => {
     setHoveredRoleId(roleId);

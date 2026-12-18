@@ -5,6 +5,7 @@ import {
   type PlayerId,
 } from "@game/shared";
 import { useTheme } from "../../theme/ThemeContext";
+import { getPlayerColor } from "../../utils/playerColors";
 import { AnimalSprite, type SpriteState } from "../AnimalSprite";
 import { AbilityDescription } from "./AbilityDescription";
 
@@ -26,6 +27,7 @@ export function CardDetailModal({
 
   const spec = ANIMAL_ROLE_SPECS[roleId];
   const roleText = getRoleText(roleId);
+  const ownerColor = ownerId ? getPlayerColor(ownerId) : undefined;
 
   return (
     <div
@@ -54,7 +56,22 @@ export function CardDetailModal({
               {roleText.name}
             </h2>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-base">
-              <span className="border border-amber-400/70 bg-amber-500/20 px-1.5 text-amber-200">
+              <span
+                style={
+                  ownerColor
+                    ? {
+                        backgroundColor: ownerColor.badgeBg,
+                        borderColor: ownerColor.border,
+                        color: ownerColor.badgeText,
+                      }
+                    : undefined
+                }
+                className={
+                  ownerColor
+                    ? "border-2 px-1.5 font-bold"
+                    : "border border-amber-400/70 bg-amber-500/20 px-1.5 text-amber-200"
+                }
+              >
                 Sức mạnh: <strong>{spec.rank}</strong>
               </span>
               <span className="border border-white/30 bg-black/40 px-1.5">

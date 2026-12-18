@@ -51,7 +51,7 @@
   - **Mô tả:** 5 nhãn `#5 Loại`, `#4`, `#3`, `#2 Vào`, `#1 Vào` trong `QueueStage.tsx` bị chìm/loá trên dải mây trắng.
   - **Hướng xử lý:** Đổi sang màu mực đậm tương phản cao hoặc đặt trong dải nền tối bán trong suốt gọn dưới chân ô.
 
-- [ ] **UI-03** `[P1]` `[ui/ux]` **Đồng bộ màu số sức mạnh theo màu phe người chơi**
+- [x] **UI-03** `[P1]` `[ui/ux]` **Đồng bộ màu số sức mạnh theo màu phe người chơi**
   - **Mô tả:** Thay vì để màu huy hiệu số `1–12` theo từng loài/điểm riêng lẻ gây rối mắt, đồng bộ màu nền/viền của số theo đúng màu phe (`playerColors.ts`) để nhìn lướt biết ngay cả số sức mạnh lẫn chủ sở hữu.
 
 - [ ] **UI-04** `[P2]` `[ui/ux]` **Thêm icon Recurring cho linh thú có kỹ năng lặp mỗi lượt trên hàng chờ**

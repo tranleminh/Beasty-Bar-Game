@@ -193,11 +193,12 @@ export const AnimalSprite = memo(function AnimalSprite({
           style={{
             width: Math.max(32, size - 8),
             height: Math.max(32, size - 8),
-            backgroundColor: meta.color,
+            backgroundColor: playerColor ? playerColor.badgeBg : meta.color,
+            color: playerColor ? playerColor.badgeText : "#ffffff",
             boxShadow:
               "inset -3px -3px 0 rgba(0,0,0,0.35), inset 3px 3px 0 rgba(255,255,255,0.25)",
           }}
-          className={`pixelated relative z-10 flex flex-col items-center justify-center border-2 border-black text-white ${
+          className={`pixelated relative z-10 flex flex-col items-center justify-center border-2 border-black ${
             animated
               ? state === "action"
                 ? "animate-sprite-action"

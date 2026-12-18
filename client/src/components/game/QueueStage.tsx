@@ -5,10 +5,12 @@ import {
   type AnimalRoleId,
   type CardInstance,
   type GameState,
+  type PlayerId,
 } from "@game/shared";
 import { useTheme } from "../../theme/ThemeContext";
 import { useThemeAsset } from "../../theme/useThemeAsset";
 import type { VfxId } from "../../theme/types";
+import { getPlayerColor } from "../../utils/playerColors";
 import { AnimalSprite, NpcSprite } from "../AnimalSprite";
 import { VfxSprite } from "../VfxSprite";
 import { AbilityDescription } from "./AbilityDescription";
@@ -27,7 +29,7 @@ interface QueueStageProps {
   selectedTargetId?: string | null;
   mimicSourceId?: string | null;
   onSelectTarget?: (card: CardInstance) => void;
-  onInspect: (roleId: AnimalRoleId) => void;
+  onInspect: (roleId: AnimalRoleId, ownerId?: PlayerId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
 }
 
@@ -74,7 +76,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
   isSelectedTarget: boolean;
   isMimicSource: boolean;
   onSelectTarget?: (card: CardInstance) => void;
-  onInspect: (roleId: AnimalRoleId) => void;
+  onInspect: (roleId: AnimalRoleId, ownerId?: PlayerId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
 }) {
   const { theme, getRoleText } = useTheme();
@@ -85,8 +87,8 @@ const QueueSlotCard = memo(function QueueSlotCard({
   if (!theme) return null;
 
   const spec = ANIMAL_ROLE_SPECS[card.roleId];
-  const meta = theme.animals[card.roleId];
   const roleText = getRoleText(card.roleId);
+  const playerColor = getPlayerColor(card.ownerId);
 
   const isDisabledInTargetMode =
     isAnimating || (targetSelectionActive && !isValidTarget);
@@ -110,7 +112,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
       }
       return;
     }
-    onInspect(card.roleId);
+    onInspect(card.roleId, card.ownerId);
   };
 
   // Trạng thái chuyển động đặc trưng cho từng loại event & chọn mục tiêu
@@ -160,7 +162,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
             if (typeof navigator !== "undefined" && "vibrate" in navigator) {
               navigator.vibrate?.(15);
             }
-            onInspect(card.roleId);
+            onInspect(card.roleId, card.ownerId);
           }, LONG_PRESS_MS);
         }}
         onPointerMove={(e: PointerEvent<HTMLDivElement>) => {
@@ -211,13 +213,15 @@ const QueueSlotCard = memo(function QueueSlotCard({
         </span>
       )}
 
-      {/* Huy hiệu số sức mạnh 1-12 */}
+      {/* Huy hiệu số sức mạnh 1-12 đồng bộ theo màu phe người chơi */}
       <span
         style={{
-          backgroundColor: meta.color,
+          backgroundColor: playerColor.badgeBg,
+          borderColor: playerColor.border,
+          color: playerColor.badgeText,
           boxShadow: "1px 1px 0 #000",
         }}
-        className="z-20 -mb-1.5 border border-black px-1.5 text-sm leading-none font-bold text-white sm:text-base"
+        className="z-20 -mb-1.5 border-2 px-1.5 text-sm leading-none font-bold sm:text-base"
       >
         {spec.rank}
       </span>

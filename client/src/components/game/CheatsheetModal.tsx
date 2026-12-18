@@ -198,20 +198,21 @@ export function CheatsheetModal({
             <div className="divide-y divide-white/10 border-2 border-white/20 bg-black/35">
               {sortedRoles.map((roleId) => {
                 const spec = ANIMAL_ROLE_SPECS[roleId];
-                const meta = theme.animals[roleId];
                 const roleText = getRoleText(roleId);
                 return (
                   <div
                     key={roleId}
                     className="flex items-center gap-2 px-2 py-1.5 sm:gap-3 sm:px-3"
                   >
-                    {/* Huy hiệu sức mạnh 12 -> 1 */}
+                    {/* Huy hiệu sức mạnh 12 -> 1 đồng nhất theo bảng màu theme */}
                     <span
                       style={{
-                        backgroundColor: meta.color,
+                        backgroundColor: theme.palette.boardBg,
+                        borderColor: theme.palette.accent,
+                        color: theme.palette.accent,
                         boxShadow: "1px 1px 0 #000",
                       }}
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center border border-black text-lg leading-none font-bold text-white sm:h-8 sm:w-8 sm:text-xl"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center border-2 text-lg leading-none font-bold sm:h-8 sm:w-8 sm:text-xl"
                     >
                       {spec.rank}
                     </span>
