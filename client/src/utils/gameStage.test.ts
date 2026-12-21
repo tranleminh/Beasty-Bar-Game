@@ -49,6 +49,7 @@ function makeThreePlayerState(params: {
     queue: params.queueCards ?? makeDummyCards("p1", params.queueCount ?? 0, "q"),
     gateZone: params.gateCards ?? [],
     banishedZone: [],
+    stageReversed: false,
     winner: null,
     winners: [],
     scores: {

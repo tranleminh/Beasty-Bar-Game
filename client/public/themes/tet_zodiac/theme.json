@@ -4,6 +4,12 @@
   "subtitle": "Cuộc đua lên Cổng Nam Thiên Môn ngày Xuân",
   "spriteMode": "spritesheet",
   "frameSize": 48,
+  "cardArtPattern": "cards/{playerId}/{roleId}.webp",
+  "cardArtRoles": [12],
+  "cardArtMode": "full-baked",
+  "spriteArtPattern": "sprites/{playerId}/{roleId}.webp",
+  "clipArtPattern": "sprites/{playerId}/{roleId}/{clip}.webp",
+  "spriteArtRoles": [12],
   "stringsFile": "strings.json",
   "palette": {
     "boardBg": "#450a0a",
@@ -26,7 +32,18 @@
       "shortLabel": "THÌN",
       "abilitySummary": "Đuổi hết Khỉ rồi bay lên đầu hàng; gặp Rồng khác sẽ tự rút lui.",
       "color": "#f59e0b",
-      "spriteFile": "sprites/12_apex.png"
+      "spriteFile": "sprites/12_apex.png",
+      "spriteVariant": "portrait-32bit",
+      "frameWidth": 180,
+      "frameHeight": 240,
+      "fps": 6,
+      "clips": {
+        "idle": {
+          "frames": 6,
+          "fps": 6,
+          "loop": true
+        }
+      }
     },
     "11_charger": {
       "name": "Sửu (Trâu)",

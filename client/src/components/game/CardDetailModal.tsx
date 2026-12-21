@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ANIMAL_ROLE_SPECS,
   type AnimalRoleId,
@@ -20,10 +20,21 @@ export function CardDetailModal({
   ownerId,
   onClose,
 }: CardDetailModalProps) {
-  const { theme, t, getRoleText } = useTheme();
+  const { theme, t, getRoleText, resolveCardArt } = useTheme();
   const [previewState, setPreviewState] = useState<SpriteState>("idle");
+  const [artFailed, setArtFailed] = useState(false);
+
+  const cardArt = roleId ? resolveCardArt(roleId, ownerId ?? "p1") : null;
+  const cardArtUrl = cardArt?.url ?? null;
+
+  useEffect(() => {
+    setArtFailed(false);
+  }, [cardArtUrl]);
 
   if (!roleId || !theme) return null;
+
+  const hasCardArt = Boolean(cardArtUrl && !artFailed);
+  const isFullBaked = hasCardArt && cardArt?.mode === "full-baked";
 
   const spec = ANIMAL_ROLE_SPECS[roleId];
   const roleText = getRoleText(roleId);
@@ -89,27 +100,44 @@ export function CardDetailModal({
           </button>
         </div>
 
-        {/* Hình sprite phóng to 2x + nút xem thử động tác */}
-        <div className="mt-4 flex flex-col items-center gap-2 border-2 border-white/15 bg-black/35 py-3">
-          <AnimalSprite
-            roleId={roleId}
-            ownerId={ownerId}
-            state={previewState}
-            size={96}
-          />
-          <button
-            type="button"
-            onClick={() =>
-              setPreviewState((s) => (s === "idle" ? "action" : "idle"))
-            }
-            className="cursor-pointer border border-white/35 bg-black/50 px-3 py-0.5 text-base hover:bg-white/10"
-          >
-            Trạng thái:{" "}
-            <strong>
-              {previewState === "idle" ? "Đứng nghỉ" : "Ra chiêu"}
-            </strong>
-          </button>
-        </div>
+        {/* Ảnh Full Card pre-baked (nếu có) hoặc fallback sprite phóng to 2x */}
+        {hasCardArt && cardArtUrl ? (
+          <div className="mt-4 flex justify-center">
+            <img
+              src={cardArtUrl}
+              alt={roleText.name}
+              decoding="async"
+              draggable={false}
+              onError={() => setArtFailed(true)}
+              className={`aspect-[3/4] w-[192px] select-none sm:w-[222px] ${
+                isFullBaked
+                  ? "object-contain drop-shadow-[4px_4px_0_rgba(0,0,0,0.85)]"
+                  : "rounded-[6px] border-2 border-[#C8963E] object-cover shadow-[4px_4px_0_0_#000]"
+              }`}
+            />
+          </div>
+        ) : (
+          <div className="mt-4 flex flex-col items-center gap-2 border-2 border-white/15 bg-black/35 py-3">
+            <AnimalSprite
+              roleId={roleId}
+              ownerId={ownerId}
+              state={previewState}
+              size={96}
+            />
+            <button
+              type="button"
+              onClick={() =>
+                setPreviewState((s) => (s === "idle" ? "action" : "idle"))
+              }
+              className="cursor-pointer border border-white/35 bg-black/50 px-3 py-0.5 text-base hover:bg-white/10"
+            >
+              Trạng thái:{" "}
+              <strong>
+                {previewState === "idle" ? "Đứng nghỉ" : "Ra chiêu"}
+              </strong>
+            </button>
+          </div>
+        )}
 
         {/* Nhãn phân loại kỹ năng */}
         <div className="mt-3 flex flex-wrap gap-1.5 text-sm">

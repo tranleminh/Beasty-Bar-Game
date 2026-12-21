@@ -28,12 +28,106 @@ export interface ThemeZones {
   banished: string;
 }
 
+export type SpriteVariant = "legacy-square" | "portrait-32bit";
+
+export type CardArtMode = "full-baked" | "art-only";
+
+export interface ResolvedCardArt {
+  url: string | null;
+  mode: CardArtMode;
+}
+
+export type SpriteAnimClip =
+  | "idle"
+  | "move"
+  | "dash"
+  | "flee"
+  | "skill"
+  | "roar_front"
+  | "roar_rear"
+  | "blocked"
+  | "block"
+  | "jump"
+  | "copy"
+  | "crow";
+
+export const SPRITE_ANIM_CLIPS: readonly SpriteAnimClip[] = [
+  "idle",
+  "move",
+  "dash",
+  "flee",
+  "skill",
+  "roar_front",
+  "roar_rear",
+  "blocked",
+  "block",
+  "jump",
+  "copy",
+  "crow",
+] as const;
+
+export interface SpriteClipMeta {
+  frames: number;
+  fps?: number;
+  loop?: boolean;
+  flipX?: boolean;
+}
+
+export interface ResolvedSpriteClip {
+  requestedClip: SpriteAnimClip;
+  /** null nếu loài chưa có clip 32-bit nào (fallback về legacy-square / placeholder) */
+  resolvedClip: SpriteAnimClip | null;
+  url: string | null;
+  fallbackUrl: string | null;
+  isPlayerColored: boolean;
+  variant: SpriteVariant;
+  frames: number;
+  fps: number;
+  loop: boolean;
+  flipX: boolean;
+  frameWidth: number;
+  frameHeight: number;
+  scaleAdjust: number;
+}
+
+export interface ResolvedSpriteAsset {
+  /** URL ưu tiên (sprite theo màu phe nếu có trong spriteArtRoles & truyền ownerId) */
+  url: string | null;
+  /** URL fallback mặc định (spriteFile cũ) */
+  fallbackUrl: string | null;
+  /** true khi đang dùng bộ ảnh đổi màu trang phục theo phe p1..p4 */
+  isPlayerColored: boolean;
+  variant: SpriteVariant;
+  frameWidth: number;
+  frameHeight: number;
+  idleFrames: number;
+  actionFrames: number;
+  fps: number;
+  scaleAdjust: number;
+}
+
 export interface AnimalThemeMeta {
   name: string;
   shortLabel: string;
   abilitySummary: string;
   color: string;
+  /** Spritesheet 4 frame dùng trên hàng chờ */
   spriteFile?: string;
+  /** Chân dung cận mặt riêng cho HandCard & Modal (VD: "avatars/12_apex.webp", tối đa 160x160px) */
+  avatarFile?: string;
+  /** Biến thể hiển thị sprite: vuông cũ 4 frame hoặc chữ nhật đứng 32-bit 3:4 */
+  spriteVariant?: SpriteVariant;
+  frameWidth?: number;
+  frameHeight?: number;
+  idleFrames?: number;
+  actionFrames?: number;
+  fps?: number;
+  /** Hệ số tinh chỉnh nhanh tỷ lệ chiều cao/bề rộng trên hàng chờ (mặc định 1) */
+  scaleAdjust?: number;
+  /** Mẫu đường dẫn clip riêng cho loài này (ưu tiên hơn ThemeConfig.clipArtPattern) */
+  clipArtPattern?: string;
+  /** Khai báo từng animation clip 32-bit (idle, move, dash, flee, roar_front, ...) */
+  clips?: Partial<Record<SpriteAnimClip, SpriteClipMeta>>;
 }
 
 export interface NpcThemeMeta {
@@ -145,6 +239,18 @@ export interface ThemeConfig {
   frameSize: number;
   frameWidth?: number; // Dành cho nâng cấp sprite chữ nhật (Early Access)
   frameHeight?: number; // Dành cho nâng cấp sprite chữ nhật (Early Access)
+  /** Mẫu đường dẫn ảnh Full Card theo phe & loài (VD: "cards/{playerId}/{roleId}.webp") */
+  cardArtPattern?: string;
+  /** Danh sách số sức mạnh (1..12) đã có đủ bộ ảnh Full Card p1..p4 (tránh 404 hàng loạt) */
+  cardArtRoles?: number[];
+  /** Chế độ hiển thị ảnh lá bài pre-baked: full-baked (đã in sẵn khung/số/chữ) hoặc art-only (chỉ tranh nền) */
+  cardArtMode?: CardArtMode;
+  /** Mẫu đường dẫn sprite 32-bit theo phe & loài (VD: "sprites/{playerId}/{roleId}.webp") */
+  spriteArtPattern?: string;
+  /** Danh sách số sức mạnh (1..12) đã có đủ bộ sprite đổi màu p1..p4 (mặc định [] để tránh 404) */
+  spriteArtRoles?: number[];
+  /** Mẫu đường dẫn mặc định cho từng animation clip 32-bit (VD: "sprites/{playerId}/{roleId}/{clip}.webp") */
+  clipArtPattern?: string;
   stringsFile?: string;
   strings?: PartialThemeStrings;
   palette: ThemePalette;
@@ -161,6 +267,8 @@ export interface BoardAssetsConfig {
   queuePath?: string;
   banished?: string;
   cardBack?: string;
+  /** Ảnh khung thẻ hoa văn dùng chung phủ lên HandCard (VD: "ui/card-frame.webp") */
+  cardFrameFile?: string;
 }
 
 export const SFX_IDS = [

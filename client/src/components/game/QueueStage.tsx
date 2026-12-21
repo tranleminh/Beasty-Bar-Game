@@ -9,7 +9,7 @@ import {
 } from "@game/shared";
 import { useTheme } from "../../theme/ThemeContext";
 import { useThemeAsset } from "../../theme/useThemeAsset";
-import type { VfxId } from "../../theme/types";
+import type { SpriteAnimClip, VfxId } from "../../theme/types";
 import { getPlayerColor } from "../../utils/playerColors";
 import { AnimalSprite, NpcSprite } from "../AnimalSprite";
 import { VfxSprite } from "../VfxSprite";
@@ -45,6 +45,14 @@ const VISUAL_SLOTS = [
   { queueIndex: 0, slotPos: 1, isDanger: false, isGate: true },
 ] as const;
 
+const REVERSED_VISUAL_SLOTS = [
+  VISUAL_SLOTS[4],
+  VISUAL_SLOTS[3],
+  VISUAL_SLOTS[2],
+  VISUAL_SLOTS[1],
+  VISUAL_SLOTS[0],
+] as const;
+
 const LONG_PRESS_MS = 360;
 const MOVE_CANCEL_PX = 12;
 
@@ -62,6 +70,10 @@ const QueueSlotCard = memo(function QueueSlotCard({
   isValidTarget,
   isSelectedTarget,
   isMimicSource,
+  stageReversed = false,
+  clip,
+  cardFlipX = false,
+  dashVfx = false,
   onSelectTarget,
   onInspect,
   onHoverRole,
@@ -79,6 +91,10 @@ const QueueSlotCard = memo(function QueueSlotCard({
   isValidTarget: boolean;
   isSelectedTarget: boolean;
   isMimicSource: boolean;
+  stageReversed?: boolean;
+  clip?: SpriteAnimClip;
+  cardFlipX?: boolean;
+  dashVfx?: boolean;
   onSelectTarget?: (card: CardInstance) => void;
   onInspect: (roleId: AnimalRoleId, ownerId?: PlayerId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
@@ -86,7 +102,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
   debugMode?: boolean;
   onInspectZone?: (zone: InspectableZone) => void;
 }) {
-  const { theme, t, getRoleText } = useTheme();
+  const { theme, t, getRoleText, getSpriteAsset } = useTheme();
   const holdTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -96,6 +112,12 @@ const QueueSlotCard = memo(function QueueSlotCard({
   const spec = ANIMAL_ROLE_SPECS[card.roleId];
   const roleText = getRoleText(card.roleId);
   const playerColor = getPlayerColor(card.ownerId);
+  const spriteAsset = getSpriteAsset(card.roleId, card.ownerId);
+  const isFrameless32Bit =
+    spriteAsset.variant === "portrait-32bit" && spriteAsset.isPlayerColored;
+  // Sprite 32-bit không viền hộp chiếm trọn 100% khung width × height (không bị bóp bởi padding hay +4px thừa)
+  const slotWidth = isFrameless32Bit ? spriteSize : spriteSize + 4;
+  const slotHeight = Math.round((spriteSize * 4) / 3);
 
   const isDisabledInTargetMode =
     isAnimating || (targetSelectionActive && !isValidTarget);
@@ -221,59 +243,117 @@ const QueueSlotCard = memo(function QueueSlotCard({
         </span>
       )}
 
-      {/* Huy hiệu số sức mạnh 1-12 đồng bộ theo màu phe người chơi */}
-      <span
-        style={{
-          backgroundColor: playerColor.badgeBg,
-          borderColor: playerColor.border,
-          color: playerColor.badgeText,
-          boxShadow: "1px 1px 0 #000",
-        }}
-        className="z-20 -mb-1.5 border-2 px-1.5 text-sm leading-none font-bold sm:text-base"
-      >
-        {spec.rank}
-      </span>
-
+      {/* Vùng đứng chuẩn 3:4 neo sát đáy để cả 5 ô cùng đứng trên 1 đường sàn */}
       <div
-        className={`relative ${
-          isEnteringGate
-            ? "ring-2 ring-yellow-200 shadow-[0_0_12px_rgba(254,240,138,0.75)]"
-            : isBanishing
-              ? "ring-2 ring-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.75)]"
-              : isActing
-                ? "ring-2 ring-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.7)]"
-                : isValidTarget
-                  ? "ring-2 ring-cyan-300"
-                  : isSelectedTarget
-                    ? "ring-2 ring-amber-300"
-                    : isMimicSource
-                      ? "ring-2 ring-sky-400"
-                      : ""
+        style={{ width: slotWidth, height: slotHeight }}
+        className={`relative flex aspect-[3/4] items-end justify-center ${
+          isFrameless32Bit
+            ? isEnteringGate
+              ? "ring-2 ring-yellow-200 shadow-[0_0_12px_rgba(254,240,138,0.75)]"
+              : isBanishing
+                ? "ring-2 ring-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.75)]"
+                : isActing
+                  ? "ring-2 ring-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.7)]"
+                  : isValidTarget
+                    ? "ring-2 ring-cyan-300"
+                    : isSelectedTarget
+                      ? "ring-2 ring-amber-300"
+                      : isMimicSource
+                        ? "ring-2 ring-sky-400"
+                        : ""
+            : ""
         }`}
       >
-        <AnimalSprite
-          roleId={card.roleId}
-          ownerId={card.ownerId}
-          state={
-            isActing || isSelectedTarget || isMimicSource ? "action" : "idle"
-          }
-          size={spriteSize}
-        />
+        {isFrameless32Bit && (
+          <>
+            {/* Góc trên-trái: huy hiệu số sức mạnh gọn cho sprite 32-bit không hộp viền */}
+            <span
+              style={{
+                backgroundColor: playerColor.badgeBg,
+                borderColor: "#F5C451",
+                color: playerColor.badgeText,
+                boxShadow: "1px 1px 0 #000",
+              }}
+              className="pointer-events-none absolute -top-1 -left-1 z-20 border-2 px-1 text-[11px] leading-none font-bold tabular-nums sm:px-1.5 sm:text-sm"
+            >
+              {spec.rank}
+            </span>
 
-        {/* Biểu tượng kỹ năng lặp mỗi lượt (Sửu, Dần, Mùi) */}
-        {spec.timing === "recurring" && (
-          <span
-            title={t("ui.timingRecurring")}
-            aria-label={t("ui.timingRecurring")}
-            className="pointer-events-none absolute -bottom-2 -left-2 z-20 inline-flex h-4 min-w-[16px] items-center justify-center border border-black bg-amber-300 px-0.5 text-[11px] leading-none font-bold text-black shadow-[1px_1px_0_#000] sm:h-[18px] sm:min-w-[18px] sm:text-xs"
-          >
-            ↻
-          </span>
+            {/* Góc trên-phải: icon Recurring ↻ */}
+            {spec.timing === "recurring" && (
+              <span
+                title={t("ui.timingRecurring")}
+                aria-label={t("ui.timingRecurring")}
+                className="pointer-events-none absolute top-0 right-0 z-20 inline-flex h-4 min-w-[16px] items-center justify-center border border-black bg-amber-300 px-0.5 text-[11px] leading-none font-bold text-black shadow-[1px_1px_0_#000] sm:h-[18px] sm:min-w-[18px] sm:text-xs"
+              >
+                ↻
+              </span>
+            )}
+          </>
         )}
+
+        <div
+          className={`relative flex items-end justify-center ${
+            !isFrameless32Bit
+              ? isEnteringGate
+                ? "ring-2 ring-yellow-200 shadow-[0_0_12px_rgba(254,240,138,0.75)]"
+                : isBanishing
+                  ? "ring-2 ring-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.75)]"
+                  : isActing
+                    ? "ring-2 ring-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.7)]"
+                    : isValidTarget
+                      ? "ring-2 ring-cyan-300"
+                      : isSelectedTarget
+                        ? "ring-2 ring-amber-300"
+                        : isMimicSource
+                          ? "ring-2 ring-sky-400"
+                          : ""
+              : ""
+          }`}
+        >
+          {!isFrameless32Bit && (
+            <span
+              style={{
+                backgroundColor: playerColor.badgeBg,
+                borderColor: playerColor.border,
+                color: playerColor.badgeText,
+                boxShadow: "1px 1px 0 #000",
+              }}
+              className="pointer-events-none absolute -top-2.5 left-1/2 z-20 -translate-x-1/2 border-2 px-1.5 text-xs leading-none font-bold tabular-nums sm:text-sm"
+            >
+              {spec.rank}
+            </span>
+          )}
+
+          <AnimalSprite
+            roleId={card.roleId}
+            ownerId={card.ownerId}
+            clip={
+              clip ??
+              (isActing || isSelectedTarget || isMimicSource ? "skill" : "idle")
+            }
+            dashVfx={dashVfx}
+            flipX={stageReversed !== cardFlipX}
+            mode={
+              isActing || isSelectedTarget || isMimicSource ? "action" : "idle"
+            }
+            size={spriteSize}
+          />
+
+          {!isFrameless32Bit && spec.timing === "recurring" && (
+            <span
+              title={t("ui.timingRecurring")}
+              aria-label={t("ui.timingRecurring")}
+              className="pointer-events-none absolute -bottom-2 -left-2 z-20 inline-flex h-4 min-w-[16px] items-center justify-center border border-black bg-amber-300 px-0.5 text-[11px] leading-none font-bold text-black shadow-[1px_1px_0_#000] sm:h-[18px] sm:min-w-[18px] sm:text-xs"
+            >
+              ↻
+            </span>
+          )}
+        </div>
 
         {/* Lớp phủ VFX pixel art (pháo nổ / bụi sét / dấu X chặn / mặt nạ) */}
         {vfxId && (
-          <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
+          <div className="pointer-events-none absolute inset-0 z-30 flex items-end justify-center pb-1">
             <VfxSprite
               vfxId={vfxId}
               size={spriteSize}
@@ -341,10 +421,16 @@ export function QueueStage({
     () => new Set(animFx.activeNpcIds),
     [animFx.activeNpcIds],
   );
+  const dashVfxSet = useMemo(
+    () => new Set(animFx.dashVfxCardIds ?? []),
+    [animFx.dashVfxCardIds],
+  );
   const visibleQueueCount = useMemo(
     () => state.queue.filter((c) => !hiddenSet.has(c.id)).length,
     [state.queue, hiddenSet],
   );
+  const isReversed = Boolean(state.stageReversed);
+  const displaySlots = isReversed ? REVERSED_VISUAL_SLOTS : VISUAL_SLOTS;
 
   if (!theme) return null;
 
@@ -358,8 +444,37 @@ export function QueueStage({
   const gateGlowing = animFx.enteringGateCardIds.length > 0;
   const enforcerActive = activeNpcSet.has("npc_enforcer");
 
+  // Tự động khớp tỷ lệ sân khấu theo kích thước ô linh thú thực tế (216x288 trên 2K, 180x240 trên Full HD, 135/114 trên laptop, 62 trên mobile)
+  const is2kScale = spriteSize >= 216;
+  const isFullScale180 = spriteSize >= 180;
+  const pathBoxHeight = is2kScale
+    ? 472
+    : spriteSize >= 180
+      ? 392
+      : spriteSize >= 144
+        ? 290
+        : spriteSize >= 130
+          ? 246
+          : spriteSize >= 100
+            ? 210
+            : spriteSize >= 80
+              ? 200
+              : 148;
+  const pathImgHeight = pathBoxHeight - 8;
+  const sideColWidthClass = is2kScale
+    ? "w-[280px]"
+    : isFullScale180
+      ? "w-[228px]"
+      : "w-[140px] lg:w-[175px]";
+  const sideArtHeightClass = is2kScale
+    ? "h-[192px]"
+    : isFullScale180
+      ? "h-[156px]"
+      : "h-[96px] lg:h-[112px]";
+  const sideNpcSize = is2kScale ? 80 : isFullScale180 ? 64 : 48;
+
   return (
-    <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-2 py-1 sm:px-4 md:gap-3">
+    <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-1 py-1 sm:px-4 md:gap-3">
       {/* === Dải Cổng & Vực gọn phía trên dành riêng cho MOBILE (< 768px) === */}
       <div className="flex w-full max-w-md items-center justify-between gap-2 md:hidden">
         <div
@@ -383,6 +498,8 @@ export function QueueStage({
           }
           style={{ backgroundColor: theme.palette.panelBg }}
           className={`relative flex items-center gap-1.5 border-2 px-2 py-1 transition-shadow ${
+            isReversed ? "order-3" : "order-1"
+          } ${
             enforcerActive
               ? "border-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.85)]"
               : debugMode
@@ -406,12 +523,14 @@ export function QueueStage({
           </div>
         </div>
 
-        <div className="text-center text-xs tracking-wider text-amber-300/90">
+        <div className="order-2 text-center text-xs tracking-wider text-amber-300/90">
           {isAnimating
             ? "ĐANG DIỄN HOẠT"
             : targetSelectionActive
               ? "CHỌN MỤC TIÊU"
-              : "TIẾN →"}
+              : isReversed
+                ? "← TIẾN"
+                : "TIẾN →"}
         </div>
 
         <div
@@ -435,6 +554,8 @@ export function QueueStage({
           }
           style={{ backgroundColor: theme.palette.panelBg }}
           className={`flex items-center gap-1.5 border-2 px-2 py-1 transition-shadow ${
+            isReversed ? "order-1" : "order-3"
+          } ${
             gateGlowing
               ? "border-yellow-200 shadow-[0_0_16px_rgba(254,240,138,0.9)]"
               : debugMode
@@ -477,12 +598,17 @@ export function QueueStage({
           ease: "easeInOut",
         }}
         style={{
+          maxWidth: is2kScale
+            ? "min(92vw, 2080px)"
+            : isFullScale180
+              ? "min(92vw, 1720px)"
+              : "1360px",
           backgroundColor: `${theme.palette.panelBg}cc`,
           borderColor: targetSelectionActive
             ? "#22d3ee"
             : theme.palette.boardBorder,
         }}
-        className="flex w-full max-w-6xl items-end justify-between gap-2 border-2 p-2 shadow-[4px_4px_0_0_#000] transition-colors sm:p-3 md:gap-4 md:border-4 md:p-4"
+        className="flex w-full items-end justify-between gap-1.5 border-2 p-1 shadow-[4px_4px_0_0_#000] transition-colors sm:gap-2 sm:p-3 md:gap-3 md:border-4 md:p-4 lg:gap-4"
       >
         {/* Cột Trái (Desktop): Khu bị loại + NPC giữ cửa sau */}
         <div
@@ -504,17 +630,25 @@ export function QueueStage({
               ? `Debug: Bấm để xem các lá trong ${banishedTitle}`
               : undefined
           }
-          className={`hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px] ${
+          className={`hidden ${sideColWidthClass} shrink-0 flex-col items-center md:flex ${
+            isReversed ? "order-3" : "order-1"
+          } ${
             debugMode
               ? "cursor-pointer border border-dashed border-rose-400/60 bg-rose-950/20 p-1 transition-colors hover:border-rose-300 hover:bg-rose-950/40"
               : ""
           }`}
         >
-          <div className="mb-1 text-center text-lg leading-none text-rose-300">
+          <div
+            className={`mb-1 text-center leading-none text-rose-300 ${
+              is2kScale ? "text-3xl" : isFullScale180 ? "text-2xl" : "text-lg"
+            }`}
+          >
             {banishedTitle} ({state.banishedZone.length})
             {debugMode ? " 🔍" : ""}
           </div>
-          <div className="relative flex h-[96px] w-full items-end justify-center lg:h-[112px]">
+          <div
+            className={`relative flex ${sideArtHeightClass} w-full items-end justify-center`}
+          >
             {banishedUrl ? (
               <img
                 src={banishedUrl}
@@ -534,7 +668,7 @@ export function QueueStage({
             <NpcSprite
               roleId="npc_enforcer"
               state={enforcerActive ? "action" : "idle"}
-              size={48}
+              size={sideNpcSize}
             />
             {animFx.enforcerVfx && (
               <div className="pointer-events-none absolute -top-2 -right-3 z-30">
@@ -550,9 +684,21 @@ export function QueueStage({
         </div>
 
         {/* Cột Giữa: Hàng chờ 5 ô (Framer Motion LayoutGroup) */}
-        <div className="flex min-w-0 flex-1 flex-col items-center">
-          <div className="mb-1 hidden w-full items-center justify-between text-base opacity-85 md:flex">
-            <span className="text-rose-300">{t("zones.banishedRuleHint")}</span>
+        <div className="order-2 flex min-w-0 flex-1 flex-col items-center">
+          <div
+            className={`mb-1 hidden w-full items-center justify-between opacity-85 md:flex ${
+              isFullScale180 ? "text-xl" : "text-base"
+            }`}
+          >
+            {isReversed ? (
+              <span className="text-emerald-300">
+                ← #1–#2 Vào Cổng
+              </span>
+            ) : (
+              <span className="text-rose-300">
+                {t("zones.banishedRuleHint")}
+              </span>
+            )}
             <span
               style={{
                 color: targetSelectionActive ? "#22d3ee" : theme.palette.accent,
@@ -560,26 +706,51 @@ export function QueueStage({
             >
               {targetSelectionActive
                 ? `Bấm vào 1 ${unitSingular} đang phát sáng để chọn mục tiêu`
-                : `${queueTitle} (${visibleQueueCount}/5)`}
+                : `${queueTitle} (${visibleQueueCount}/5)${isReversed ? " · ĐẢO CHIỀU" : ""}`}
             </span>
-            <span className="text-emerald-300">{t("zones.gateRuleHint")}</span>
+            {isReversed ? (
+              <span className="text-rose-300">#5 Bị loại →</span>
+            ) : (
+              <span className="text-emerald-300">
+                {t("zones.gateRuleHint")}
+              </span>
+            )}
           </div>
 
-          <div className="relative flex h-[140px] w-full items-end justify-center sm:h-[172px] md:h-[196px] lg:h-[204px] xl:h-[248px]">
+          <div
+            style={{ height: pathBoxHeight }}
+            className="relative flex w-full items-end justify-center"
+          >
             {queuePathUrl ? (
               <img
                 src={queuePathUrl}
                 alt={queueTitle}
                 decoding="async"
-                className="pixelated pointer-events-none absolute inset-x-0 bottom-0 h-[132px] w-full object-fill sm:h-[164px] md:h-[188px] lg:h-[196px] xl:h-[240px]"
+                style={{ height: pathImgHeight }}
+                className={`pixelated pointer-events-none absolute inset-x-0 bottom-0 w-full object-fill ${
+                  isReversed ? "-scale-x-100" : ""
+                }`}
               />
             ) : (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 grid h-[108px] w-full grid-cols-5 gap-1 border-2 border-dashed border-white/25 bg-black/30 p-1.5 sm:h-[132px] xl:h-[168px]" />
+              <div
+                style={{ height: Math.max(100, pathBoxHeight - 36) }}
+                className="pointer-events-none absolute inset-x-0 bottom-0 grid w-full grid-cols-5 gap-1 border-2 border-dashed border-white/25 bg-black/30 p-1.5"
+              />
             )}
 
+            {/* Dải mũi tên chỉ hướng xếp hàng dọc mặt sân luôn trỏ về phía Cổng Nam Thiên Môn */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-6 bottom-[3px] z-10 flex items-center justify-between text-[11px] leading-none font-bold text-amber-300/75 select-none"
+            >
+              {Array.from({ length: 4 }).map((_, i) => (
+                <span key={i}>{isReversed ? "◀" : "▶"}</span>
+              ))}
+            </div>
+
             <LayoutGroup id={`queue-stage-${state.gameId}`}>
-              <div className="relative z-10 grid w-full grid-cols-5 items-end gap-1 px-0.5 pb-1.5 sm:gap-2 sm:px-2 sm:pb-2">
-                {VISUAL_SLOTS.map(({ queueIndex, slotPos, isDanger, isGate }) => {
+              <div className="relative z-10 grid w-full grid-cols-5 items-end gap-0.5 px-0.5 pt-5 pb-1.5 sm:gap-2 sm:px-2 sm:pt-6 sm:pb-2">
+                {displaySlots.map(({ queueIndex, slotPos, isDanger, isGate }) => {
                   const rawCard = state.queue[queueIndex];
                   const card =
                     rawCard && !hiddenSet.has(rawCard.id) ? rawCard : undefined;
@@ -611,6 +782,10 @@ export function QueueStage({
                           }
                           isSelectedTarget={selectedTargetId === card.id}
                           isMimicSource={mimicSourceId === card.id}
+                          stageReversed={isReversed}
+                          clip={animFx.cardClips?.[card.id]}
+                          cardFlipX={Boolean(animFx.cardFlipX?.[card.id])}
+                          dashVfx={dashVfxSet.has(card.id)}
                           onSelectTarget={onSelectTarget}
                           onInspect={onInspect}
                           onHoverRole={onHoverRole}
@@ -620,9 +795,9 @@ export function QueueStage({
                           <div
                             style={{
                               width: spriteSize + 4,
-                              height: spriteSize + 4,
+                              height: Math.round((spriteSize * 4) / 3),
                             }}
-                            className={`flex items-center justify-center border-2 border-dashed text-xs sm:text-sm ${
+                            className={`flex aspect-[3/4] items-center justify-center border-2 border-dashed text-xs sm:text-sm ${
                               isDanger
                                 ? "border-rose-400/60 bg-rose-950/35 text-rose-200/80"
                                 : isGate
@@ -681,17 +856,25 @@ export function QueueStage({
               ? `Debug: Bấm để xem các lá trong ${gateTitle}`
               : undefined
           }
-          className={`hidden w-[140px] shrink-0 flex-col items-center md:flex lg:w-[175px] ${
+          className={`hidden ${sideColWidthClass} shrink-0 flex-col items-center md:flex ${
+            isReversed ? "order-1" : "order-3"
+          } ${
             debugMode
               ? "cursor-pointer border border-dashed border-amber-300/60 bg-amber-950/20 p-1 transition-colors hover:border-amber-200 hover:bg-amber-950/40"
               : ""
           }`}
         >
-          <div className="mb-1 text-center text-lg leading-none text-amber-300">
+          <div
+            className={`mb-1 text-center leading-none text-amber-300 ${
+              is2kScale ? "text-3xl" : isFullScale180 ? "text-2xl" : "text-lg"
+            }`}
+          >
             {gateTitle} ({state.gateZone.length})
             {debugMode ? " 🔍" : ""}
           </div>
-          <div className="relative flex h-[96px] w-full items-end justify-center lg:h-[112px]">
+          <div
+            className={`relative flex ${sideArtHeightClass} w-full items-end justify-center`}
+          >
             {gateUrl ? (
               <img
                 src={gateUrl}
@@ -714,12 +897,12 @@ export function QueueStage({
             <NpcSprite
               roleId="npc_gate_left"
               state={activeNpcSet.has("npc_gate_left") ? "action" : "idle"}
-              size={48}
+              size={sideNpcSize}
             />
             <NpcSprite
               roleId="npc_gate_right"
               state={activeNpcSet.has("npc_gate_right") ? "action" : "idle"}
-              size={48}
+              size={sideNpcSize}
             />
           </div>
         </div>

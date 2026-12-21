@@ -47,6 +47,7 @@ function makeScenarioState(options: {
     queue,
     gateZone: [],
     banishedZone: [],
+    stageReversed: false,
     winner: null,
     winners: [],
     scores: {

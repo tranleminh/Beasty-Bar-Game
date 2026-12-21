@@ -1,11 +1,13 @@
 import { useState } from "react";
 import {
+  ALL_PLAYER_IDS,
   ANIMAL_ROLE_IDS,
   ANIMAL_ROLE_SPECS,
   NPC_ROLE_IDS,
   type PlayerId,
 } from "@game/shared";
 import { useTheme } from "../theme/ThemeContext";
+import { getPlayerColor } from "../utils/playerColors";
 import {
   AnimalSprite,
   NpcSprite,
@@ -14,9 +16,12 @@ import {
 import { VFX_IDS } from "../theme/types";
 import { VfxSprite } from "../components/VfxSprite";
 import { BoardPreview } from "../components/BoardPreview";
+import { HandCardPreview } from "../components/HandCardPreview";
+import { SpriteLineupPreview } from "../components/SpriteLineupPreview";
 import { useSound } from "../audio/SoundContext";
 import { SoundBoardPreview } from "../components/SoundBoardPreview";
 import { AbilityDescription } from "../components/game/AbilityDescription";
+import { HandCard } from "../components/game/HandCard";
 
 export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
   const {
@@ -258,6 +263,92 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
 
         {/* Sân khấu bàn chơi (BoardPreview) */}
         <BoardPreview state={globalState} />
+
+        {/* Xem trước HandCard mới (Ticket 8.3) */}
+        <HandCardPreview />
+
+        {/* Đối chiếu đồng bộ màu phe P1–P4: Lá bài Pre-baked cạnh Sprite idle 32-bit (Thìn) */}
+        <section
+          style={{
+            backgroundColor: theme.palette.panelBg,
+            borderColor: theme.palette.boardBorder,
+          }}
+          className="mt-6 border-2 p-4 shadow-[4px_4px_0_0_#000]"
+        >
+          <div className="mb-3">
+            <h2
+              style={{ color: theme.palette.accent }}
+              className="text-3xl leading-none"
+            >
+              Đối Chiếu Màu Phe P1–P4 — Thìn (Card Pre-baked ↔ Sprite 32-bit)
+            </h2>
+            <p
+              style={{ color: theme.palette.textMuted }}
+              className="mt-1 text-base"
+            >
+              Kiểm tra nhanh độ khớp sắc Áo Dài & tông màu đội giữa lá bài{" "}
+              <code className="bg-black/40 px-1">cards/p*/12.webp</code> (mode:{" "}
+              <strong>{theme.cardArtMode ?? "full-baked"}</strong>) và sprite{" "}
+              <code className="bg-black/40 px-1">sprites/p*/12/idle.webp</code>.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {ALL_PLAYER_IDS.map((pid) => {
+              const pColor = getPlayerColor(pid);
+              return (
+                <div
+                  key={pid}
+                  style={{ borderColor: `${pColor.border}aa` }}
+                  className="flex flex-col items-center gap-3 border-2 bg-black/30 p-3 sm:flex-row sm:justify-around"
+                >
+                  <div className="flex flex-col items-center gap-1.5">
+                    <span
+                      style={{
+                        backgroundColor: pColor.badgeBg,
+                        color: pColor.badgeText,
+                      }}
+                      className="border border-black px-2 py-0.5 text-sm font-bold"
+                    >
+                      {pColor.shortLabel} · Lá bài 3:4
+                    </span>
+                    <div className="aspect-[3/4] h-[200px]">
+                      <HandCard
+                        card={{
+                          id: `sync-card-${pid}-12`,
+                          ownerId: pid,
+                          roleId: "12_apex",
+                          playedOnTurn: null,
+                        }}
+                        spriteSize={92}
+                        compact={false}
+                        onInspect={() => undefined}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-center gap-1.5">
+                    <span className="border border-amber-400/60 bg-black/50 px-2 py-0.5 text-sm text-amber-200">
+                      Sprite idle (180×240)
+                    </span>
+                    <div className="flex h-[200px] items-end justify-center">
+                      <AnimalSprite
+                        roleId="12_apex"
+                        ownerId={pid}
+                        clip="idle"
+                        size={150}
+                        showGrid={showGrid}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Xem trước đội hình Sprite 32-bit (Epic 9) */}
+        <SpriteLineupPreview />
 
         {/* Preview âm thanh */}
         <SoundBoardPreview />

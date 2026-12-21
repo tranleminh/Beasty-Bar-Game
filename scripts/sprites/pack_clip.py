@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Pack loose PNG frames for a single character clip into a lossless horizontal WebP strip.
+
+Canvas: 96x128 px per frame, binary alpha (0/255), Nearest-Neighbor resize only if needed,
+horizontally centered, bottom feet anchored at y = 122 px (6 px bottom padding).
+
+Example:
+  python scripts/sprites/pack_clip.py --role 12 --clip idle --input scratch/sprites/raw/12/idle --fps 6 --loop
+  python scripts/sprites/pack_clip.py --role 12 --clip roar_front --frames f1.png f2.png f3.png --fps 8 --no-loop
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Iterable
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+CANVAS_W = 180
+CANVAS_H = 240
+FLOOR_Y = 232  # 8 px bottom margin on 240 px tall canvas
+ALPHA_THRESHOLD = 128
+DEFAULT_MAX_HOLE_AREA = 40
+
+
+def enforce_binary_alpha(
+    img: Image.Image,
+    frame_label: str = "",
+    max_hole_area: int = DEFAULT_MAX_HOLE_AREA,
+    pre_key_rgb: np.ndarray | None = None,
+) -> Image.Image:
+    """Convert alpha to binary 0/255 and guard against small closed interior holes (eyes/teeth/highlights).
+
+    Only border-connected transparent regions and large enclosed gaps (> max_hole_area px,
+    such as between arm/torso/tail) remain transparent by default. For small closed holes
+    (<= max_hole_area px), original RGB is automatically restored with alpha=255 when available
+    (either preserved pre-key RGB in the input frame or an optional pre_key_rgb reference image);
+    otherwise a clear warning is printed with the frame name, area, and bounding box.
+    """
+    rgba = img.convert("RGBA")
+    arr = np.array(rgba, dtype=np.uint8)
+    raw_rgb = arr[:, :, :3].copy()
+    mask = arr[:, :, 3] >= ALPHA_THRESHOLD
+
+    trans = ~mask
+    if np.any(trans):
+        labeled, num_features = ndimage.label(trans)  # 4-connectivity matches pixel flood-fill
+        if num_features > 0:
+            border_labels = (
+                set(np.unique(labeled[0, :]))
+                | set(np.unique(labeled[-1, :]))
+                | set(np.unique(labeled[:, 0]))
+                | set(np.unique(labeled[:, -1]))
+            )
+            border_labels.discard(0)
+
+            for lbl_id in range(1, num_features + 1):
+                if lbl_id in border_labels:
+                    continue
+                hole_mask = labeled == lbl_id
+                area = int(hole_mask.sum())
+                if area > max_hole_area:
+                    continue
+
+                ys, xs = np.where(hole_mask)
+                bbox = f"({int(xs.min())},{int(ys.min())})->({int(xs.max())},{int(ys.max())})"
+                label_prefix = f"[{frame_label}] " if frame_label else ""
+
+                if pre_key_rgb is not None and pre_key_rgb.shape[:2] == arr.shape[:2]:
+                    arr[hole_mask, :3] = pre_key_rgb[hole_mask, :3]
+                    mask[hole_mask] = True
+                    print(
+                        f"[AUTO-HEAL] {label_prefix}restored interior hole area={area} px "
+                        f"bbox={bbox} from pre-key reference."
+                    )
+                elif np.any(raw_rgb[hole_mask] > 0):
+                    arr[hole_mask, :3] = raw_rgb[hole_mask]
+                    mask[hole_mask] = True
+                    print(
+                        f"[AUTO-HEAL] {label_prefix}restored interior hole area={area} px "
+                        f"bbox={bbox} from preserved pre-key RGB."
+                    )
+                else:
+                    print(
+                        f"[WARN] {label_prefix}closed interior transparent hole detected: "
+                        f"area={area} px (<= {max_hole_area}), bbox={bbox}. "
+                        f"Verify eyes/teeth/highlights or pass --orig-ref to auto-restore."
+                    )
+
+    arr[:, :, 3] = np.where(mask, 255, 0).astype(np.uint8)
+    # Zero RGB on fully transparent pixels for cleaner lossless WebP compression
+    arr[~mask, :3] = 0
+    return Image.fromarray(arr, mode="RGBA")
+
+
+def crop_to_content(img: Image.Image) -> Image.Image:
+    arr = np.array(img, dtype=np.uint8)
+    ys, xs = np.where(arr[:, :, 3] > 0)
+    if len(xs) == 0 or len(ys) == 0:
+        return img
+    return img.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+
+
+def normalize_frame(
+    src_path: Path,
+    canvas_w: int = CANVAS_W,
+    canvas_h: int = CANVAS_H,
+    floor_y: int = FLOOR_Y,
+    target_height: int | None = None,
+    max_height: int | None = None,
+    trim: bool = True,
+    scale: float = 1.0,
+    max_hole_area: int = DEFAULT_MAX_HOLE_AREA,
+    orig_ref_path: Path | None = None,
+) -> Image.Image:
+    pre_key_rgb: np.ndarray | None = None
+    if orig_ref_path is not None and orig_ref_path.is_file():
+        pre_key_rgb = np.array(Image.open(orig_ref_path).convert("RGB"), dtype=np.uint8)
+
+    img = enforce_binary_alpha(
+        Image.open(src_path),
+        frame_label=src_path.name,
+        max_hole_area=max_hole_area,
+        pre_key_rgb=pre_key_rgb,
+    )
+    if trim:
+        img = crop_to_content(img)
+
+    w, h = img.size
+    if w == 0 or h == 0:
+        return Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+
+    # Preserve pre-aligned canvas_w x canvas_h frames verbatim when --no-trim is used
+    if not trim and (w, h) == (canvas_w, canvas_h) and target_height is None and scale == 1.0:
+        return img
+
+    if target_height is not None and target_height > 0:
+        ratio = target_height / h
+        target_w = max(1, round(w * ratio))
+        target_h = target_height
+    else:
+        target_w = max(1, round(w * scale)) if scale != 1.0 else w
+        target_h = max(1, round(h * scale)) if scale != 1.0 else h
+
+    # Clamp to canvas while keeping clean headroom above the floor line
+    effective_max_h = max_height if max_height is not None else max(1, floor_y - 4)
+    fit_ratio = min(1.0, canvas_w / target_w, effective_max_h / target_h)
+    if fit_ratio < 1.0:
+        target_w = max(1, int(round(target_w * fit_ratio)))
+        target_h = max(1, int(round(target_h * fit_ratio)))
+
+    if (target_w, target_h) != (w, h):
+        img = img.resize((target_w, target_h), Image.Resampling.NEAREST)
+        img = enforce_binary_alpha(img)
+
+    canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    paste_x = (canvas_w - target_w) // 2
+    paste_y = floor_y - target_h
+    canvas.paste(img, (paste_x, paste_y), img)
+    return canvas
+
+
+def collect_frame_paths(input_dir: str | None, explicit_frames: Iterable[str] | None) -> list[Path]:
+    paths: list[Path] = []
+    if explicit_frames:
+        for f in explicit_frames:
+            p = Path(f)
+            if not p.is_file():
+                raise FileNotFoundError(f"Frame not found: {p}")
+            paths.append(p)
+    elif input_dir:
+        d = Path(input_dir)
+        if not d.is_dir():
+            raise FileNotFoundError(f"Input directory not found: {d}")
+        paths = sorted(p for p in d.iterdir() if p.is_file() and p.suffix.lower() in {".png", ".webp"})
+    if not paths:
+        raise ValueError("No input PNG/WebP frames found. Pass --input <dir> or --frames <f1> <f2> ...")
+    return paths
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Pack PNG frames into a 180x240 lossless horizontal WebP clip.")
+    parser.add_argument("--role", required=True, help="Role numeric ID (1..12, e.g. 12 for Thin)")
+    parser.add_argument("--clip", required=True, help="Clip name (e.g. idle, move, dash, flee, roar_front, roar_rear)")
+    parser.add_argument("--player", default="p1", help="Target player folder (default: p1)")
+    parser.add_argument("--input", dest="input_dir", help="Directory containing ordered PNG frames")
+    parser.add_argument("--frames", nargs="+", help="Explicit ordered list of frame PNG paths")
+    parser.add_argument("--out", dest="output_path", help="Optional explicit output WebP path")
+    parser.add_argument("--fps", type=float, default=6.0, help="Playback FPS (default: 6)")
+    parser.add_argument("--loop", dest="loop", action="store_true", default=True, help="Clip loops (default: True)")
+    parser.add_argument("--no-loop", dest="loop", action="store_false", help="One-shot clip (stops on last frame)")
+    parser.add_argument("--flip-x", action="store_true", default=False, help="Mark flipX metadata true in output JSON")
+    parser.add_argument("--no-trim", action="store_true", default=False, help="Keep original frame bounds without trimming transparent margins")
+    parser.add_argument("--scale", type=float, default=1.0, help="Optional Nearest-Neighbor scale factor before fitting canvas")
+    parser.add_argument("--target-height", type=int, default=None, help="Target character height in pixels (e.g. 214 for Thin on 180x240 canvas)")
+    parser.add_argument("--max-height", type=int, default=None, help="Optional max character height in pixels (default: floor_y - 4)")
+    parser.add_argument("--floor-y", type=int, default=FLOOR_Y, help="Bottom foot anchor Y in px (default: 230)")
+    parser.add_argument("--max-hole-area", type=int, default=DEFAULT_MAX_HOLE_AREA, help="Warn/heal enclosed transparent holes <= N px (default: 40)")
+    parser.add_argument("--orig-ref", dest="orig_ref", default=None, help="Optional unkeyed reference PNG/dir matching frame size for auto-healing small interior holes")
+    args = parser.parse_args()
+
+    role_id = str(args.role).strip()
+    clip_name = args.clip.strip()
+    frame_paths = collect_frame_paths(args.input_dir, args.frames)
+
+    def resolve_orig_ref(frame_path: Path) -> Path | None:
+        if not args.orig_ref:
+            return None
+        ref_p = Path(args.orig_ref)
+        if ref_p.is_file():
+            return ref_p
+        if ref_p.is_dir():
+            candidate = ref_p / frame_path.name
+            return candidate if candidate.is_file() else None
+        return None
+
+    normalized = [
+        normalize_frame(
+            p,
+            canvas_w=CANVAS_W,
+            canvas_h=CANVAS_H,
+            floor_y=args.floor_y,
+            target_height=args.target_height,
+            max_height=args.max_height,
+            trim=not args.no_trim,
+            scale=args.scale,
+            max_hole_area=args.max_hole_area,
+            orig_ref_path=resolve_orig_ref(p),
+        )
+        for p in frame_paths
+    ]
+
+    strip_w = CANVAS_W * len(normalized)
+    strip = Image.new("RGBA", (strip_w, CANVAS_H), (0, 0, 0, 0))
+    for i, frame in enumerate(normalized):
+        strip.paste(frame, (i * CANVAS_W, 0), frame)
+
+    if args.output_path:
+        out_path = Path(args.output_path)
+    else:
+        repo_root = Path(__file__).resolve().parents[2]
+        out_path = (
+            repo_root
+            / "client"
+            / "public"
+            / "themes"
+            / "tet_zodiac"
+            / "sprites"
+            / args.player
+            / role_id
+            / f"{clip_name}.webp"
+        )
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    strip.save(out_path, format="WEBP", lossless=True, quality=100, method=6)
+
+    meta = {
+        "frames": len(normalized),
+        "fps": int(args.fps) if float(args.fps).is_integer() else args.fps,
+        "loop": bool(args.loop),
+    }
+    if args.flip_x:
+        meta["flipX"] = True
+
+    print(f"Saved: {out_path} ({strip_w}x{CANVAS_H}, {len(normalized)} frames)")
+    print("theme.json clip snippet:")
+    print(json.dumps({clip_name: meta}, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

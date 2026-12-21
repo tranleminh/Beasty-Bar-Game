@@ -8,7 +8,13 @@ import {
   type NpcRoleId,
 } from "@game/shared";
 import { useTheme } from "../../theme/ThemeContext";
-import type { RoleDisplayText, SfxId, ThemeConfig, VfxId } from "../../theme/types";
+import type {
+  RoleDisplayText,
+  SfxId,
+  SpriteAnimClip,
+  ThemeConfig,
+  VfxId,
+} from "../../theme/types";
 import type { PlaybackSpeed } from "./TopBar";
 
 export interface AnimationFxState {
@@ -21,6 +27,9 @@ export interface AnimationFxState {
   hiddenCardIds: string[];
   screenShake: boolean;
   cardVfx: Record<string, VfxId>;
+  cardClips: Record<string, SpriteAnimClip>;
+  cardFlipX: Record<string, boolean>;
+  dashVfxCardIds: string[];
   activeNpcIds: NpcRoleId[];
   enforcerVfx: boolean;
 }
@@ -35,6 +44,9 @@ export const EMPTY_ANIM_FX: AnimationFxState = {
   hiddenCardIds: [],
   screenShake: false,
   cardVfx: {},
+  cardClips: {},
+  cardFlipX: {},
+  dashVfxCardIds: [],
   activeNpcIds: [],
   enforcerVfx: false,
 };
@@ -228,12 +240,17 @@ export function useAnimationPlayer({
             case "MOVE_POSITION": {
               const actor = findCardInQueue(working, event.cardId);
               const isCharge = event.style === "charge";
+              const isApexDash = actor?.roleId === "12_apex";
 
-              // Pha lấy đà + đổi sprite sang action
+              // Pha lấy đà + đổi sprite sang dash (Thìn) hoặc move
               setAnimFx({
                 ...EMPTY_ANIM_FX,
                 activeEventType: "MOVE_POSITION",
                 actingCardIds: [event.cardId],
+                cardClips: {
+                  [event.cardId]: isApexDash ? "dash" : "move",
+                },
+                dashVfxCardIds: isApexDash ? [event.cardId] : [],
                 screenShake: isCharge,
                 cardVfx: { [event.cardId]: "dust_spark" },
                 bannerText: tr("events.advance", {
@@ -333,6 +350,7 @@ export function useAnimationPlayer({
               working.queue = event.newQueueOrder
                 .map((id) => byId.get(id))
                 .filter((c): c is CardInstance => Boolean(c));
+              working.stageReversed = !working.stageReversed;
 
               setAnimFx((prev) => ({ ...prev, screenShake: false }));
               setDisplayState(cloneState(working));
@@ -391,12 +409,47 @@ export function useAnimationPlayer({
                       .join(", ")
                   : unitName;
 
+              // Ánh xạ clip đa trạng thái cho Thìn (roar_front / roar_rear / flee) và các thú bị đuổi
+              const nextClips: Record<string, SpriteAnimClip> = {};
+              const nextFlipX: Record<string, boolean> = {};
+
+              if (event.style === "apex_scare") {
+                nextClips[event.actorCardId] = "roar_front";
+                event.targetCardIds.forEach((id) => {
+                  nextClips[id] = "flee";
+                  nextFlipX[id] = true;
+                });
+              } else if (event.style === "apex_clash") {
+                const standingApex = working.queue.find(
+                  (c) =>
+                    c.id !== event.actorCardId && c.roleId === "12_apex",
+                );
+                if (standingApex) {
+                  nextClips[standingApex.id] = "roar_rear";
+                }
+                nextClips[event.actorCardId] = "flee";
+                nextFlipX[event.actorCardId] = true;
+              } else if (event.style === "crow") {
+                nextClips[event.actorCardId] = "crow";
+                event.targetCardIds.forEach((id) => {
+                  nextClips[id] = "flee";
+                  nextFlipX[id] = true;
+                });
+              } else {
+                event.targetCardIds.forEach((id) => {
+                  nextClips[id] = "flee";
+                  nextFlipX[id] = true;
+                });
+              }
+
               // Pha 1: Ra chiêu + nổ VFX + các mục tiêu bắt đầu rơi xuống
               setAnimFx({
                 ...EMPTY_ANIM_FX,
                 activeEventType: "BANISH",
                 actingCardIds: [event.actorCardId],
                 banishingCardIds: [...event.targetCardIds],
+                cardClips: nextClips,
+                cardFlipX: nextFlipX,
                 screenShake:
                   event.style === "firecracker" || event.style === "chase",
                 cardVfx: targetVfx,
@@ -430,6 +483,8 @@ export function useAnimationPlayer({
                 ...prev,
                 actingCardIds: [],
                 banishingCardIds: [],
+                cardClips: {},
+                cardFlipX: {},
                 cardVfx: {},
                 screenShake: false,
               }));
@@ -516,6 +571,8 @@ export function useAnimationPlayer({
                 activeNpcIds: [event.npcId],
                 enforcerVfx: true,
                 banishingCardIds: [kickedId],
+                cardClips: { [kickedId]: "flee" },
+                cardFlipX: { [kickedId]: true },
                 cardVfx: { [kickedId]: "dust_spark" },
                 screenShake: true,
                 hiddenCardIds: [...pendingRemoveIds],

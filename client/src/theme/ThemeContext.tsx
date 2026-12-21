@@ -8,11 +8,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { AnimalRoleId } from "@game/shared";
+import { ANIMAL_ROLE_SPECS, type AnimalRoleId, type PlayerId } from "@game/shared";
 import {
   AVAILABLE_THEMES,
+  type CardArtMode,
   type PartialThemeStrings,
+  type ResolvedCardArt,
+  type ResolvedSpriteAsset,
+  type ResolvedSpriteClip,
   type RoleDisplayText,
+  type SpriteAnimClip,
   type ThemeConfig,
   type ThemeId,
   type ThemeStrings,
@@ -40,6 +45,22 @@ interface ThemeContextValue {
     vars?: Record<string, string | number | undefined>,
   ) => string;
   getRoleText: (roleId: AnimalRoleId) => RoleDisplayText;
+  getAvatarUrl: (roleId: AnimalRoleId) => string | null;
+  getCardFrameUrl: () => string | null;
+  getCardArtUrl: (roleId: AnimalRoleId, ownerId: PlayerId) => string | null;
+  resolveCardArt: (
+    roleId: AnimalRoleId,
+    ownerId: PlayerId,
+  ) => ResolvedCardArt;
+  getSpriteAsset: (
+    roleId: AnimalRoleId,
+    ownerId?: PlayerId,
+  ) => ResolvedSpriteAsset;
+  resolveSpriteClip: (
+    roleId: AnimalRoleId,
+    ownerId: PlayerId | undefined,
+    requestedClip: SpriteAnimClip,
+  ) => ResolvedSpriteClip;
   isLoading: boolean;
   error: string | null;
 }
@@ -48,6 +69,22 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 const themeCache = new Map<ThemeId, LoadedThemeBundle>();
 const warnedMissingKeys = new Set<string>();
+const preloadedClipUrls = new Set<string>();
+
+const CLIP_FALLBACK_CHAIN: Record<SpriteAnimClip, readonly SpriteAnimClip[]> = {
+  idle: ["idle"],
+  move: ["move", "idle"],
+  flee: ["flee", "idle"],
+  blocked: ["blocked", "idle"],
+  dash: ["dash", "move", "idle"],
+  skill: ["skill", "idle"],
+  roar_front: ["roar_front", "skill", "idle"],
+  roar_rear: ["roar_rear", "skill", "idle"],
+  crow: ["crow", "skill", "idle"],
+  copy: ["copy", "skill", "idle"],
+  jump: ["jump", "skill", "idle"],
+  block: ["block", "skill", "idle"],
+};
 
 function warnMissingKeyOnce(themeId: ThemeId, key: string): void {
   if (!import.meta.env.DEV) return;
@@ -220,6 +257,226 @@ export function ThemeProvider({
     [rawStrings, strings],
   );
 
+  const getAvatarUrl = useCallback(
+    (roleId: AnimalRoleId): string | null => {
+      const currentTheme = bundle?.theme;
+      const avatarFile = currentTheme?.animals[roleId]?.avatarFile;
+      if (!currentTheme || !avatarFile) return null;
+      return `/themes/${currentTheme.id}/${avatarFile}`;
+    },
+    [bundle],
+  );
+
+  const getCardFrameUrl = useCallback((): string | null => {
+    const currentTheme = bundle?.theme;
+    const frameFile = currentTheme?.boardAssets?.cardFrameFile;
+    if (!currentTheme || !frameFile) return null;
+    return `/themes/${currentTheme.id}/${frameFile}`;
+  }, [bundle]);
+
+  const getCardArtUrl = useCallback(
+    (roleId: AnimalRoleId, ownerId: PlayerId): string | null => {
+      const currentTheme = bundle?.theme;
+      const pattern = currentTheme?.cardArtPattern;
+      const roles = currentTheme?.cardArtRoles;
+      if (!currentTheme || !pattern || !roles || roles.length === 0) {
+        return null;
+      }
+      const numericId = ANIMAL_ROLE_SPECS[roleId].rank;
+      if (!roles.includes(numericId)) return null;
+      const relativePath = pattern
+        .replace("{playerId}", ownerId)
+        .replace("{roleId}", String(numericId));
+      return `/themes/${currentTheme.id}/${relativePath}`;
+    },
+    [bundle],
+  );
+
+  const resolveCardArt = useCallback(
+    (roleId: AnimalRoleId, ownerId: PlayerId): ResolvedCardArt => {
+      const mode: CardArtMode = bundle?.theme.cardArtMode ?? "full-baked";
+      return {
+        url: getCardArtUrl(roleId, ownerId),
+        mode,
+      };
+    },
+    [bundle, getCardArtUrl],
+  );
+
+  const getSpriteAsset = useCallback(
+    (roleId: AnimalRoleId, ownerId?: PlayerId): ResolvedSpriteAsset => {
+      const currentTheme = bundle?.theme;
+      const meta = currentTheme?.animals[roleId];
+      const numericId = ANIMAL_ROLE_SPECS[roleId].rank;
+      const isSpritesheetTheme = currentTheme?.spriteMode === "spritesheet";
+
+      const fallbackUrl =
+        isSpritesheetTheme && currentTheme && meta?.spriteFile
+          ? `/themes/${currentTheme.id}/${meta.spriteFile}`
+          : null;
+
+      const hasPlayerColored = Boolean(
+        isSpritesheetTheme &&
+          currentTheme &&
+          ownerId &&
+          currentTheme.spriteArtPattern &&
+          currentTheme.spriteArtRoles?.includes(numericId),
+      );
+
+      const url =
+        hasPlayerColored && currentTheme?.spriteArtPattern && ownerId
+          ? `/themes/${currentTheme.id}/${currentTheme.spriteArtPattern
+              .replace("{playerId}", ownerId)
+              .replace("{roleId}", String(numericId))}`
+          : fallbackUrl;
+
+      const variant =
+        meta?.spriteVariant ??
+        (hasPlayerColored ? "portrait-32bit" : "legacy-square");
+
+      const is32Bit = variant === "portrait-32bit";
+      const frameWidth =
+        meta?.frameWidth ??
+        (is32Bit
+          ? (currentTheme?.frameWidth ?? 180)
+          : (currentTheme?.frameSize ?? 48));
+      const frameHeight =
+        meta?.frameHeight ??
+        (is32Bit
+          ? (currentTheme?.frameHeight ?? 240)
+          : (currentTheme?.frameSize ?? 48));
+
+      return {
+        url,
+        fallbackUrl,
+        isPlayerColored: hasPlayerColored,
+        variant,
+        frameWidth,
+        frameHeight,
+        idleFrames: Math.max(1, meta?.idleFrames ?? 2),
+        actionFrames: Math.max(1, meta?.actionFrames ?? 2),
+        fps: Math.max(1, meta?.fps ?? (is32Bit ? 6 : 4)),
+        scaleAdjust: meta?.scaleAdjust ?? 1,
+      };
+    },
+    [bundle],
+  );
+
+  const resolveSpriteClip = useCallback(
+    (
+      roleId: AnimalRoleId,
+      ownerId: PlayerId | undefined,
+      requestedClip: SpriteAnimClip,
+    ): ResolvedSpriteClip => {
+      const currentTheme = bundle?.theme;
+      const meta = currentTheme?.animals[roleId];
+      const numericId = ANIMAL_ROLE_SPECS[roleId].rank;
+      const legacy = getSpriteAsset(roleId, ownerId);
+
+      const clips = meta?.clips;
+      const clipPattern = meta?.clipArtPattern ?? currentTheme?.clipArtPattern;
+      const isSpritesheetTheme = currentTheme?.spriteMode === "spritesheet";
+      const roleInArtList = Boolean(
+        currentTheme?.spriteArtRoles?.includes(numericId),
+      );
+
+      if (
+        isSpritesheetTheme &&
+        currentTheme &&
+        clips &&
+        clipPattern &&
+        roleInArtList
+      ) {
+        const candidates = CLIP_FALLBACK_CHAIN[requestedClip] ?? [requestedClip, "idle"];
+        const matchedClip = candidates.find((c) => Boolean(clips[c]));
+        if (matchedClip) {
+          const clipMeta = clips[matchedClip]!;
+          const pid = ownerId ?? "p1";
+          const url = `/themes/${currentTheme.id}/${clipPattern
+            .replace("{playerId}", pid)
+            .replace("{roleId}", String(numericId))
+            .replace("{clip}", matchedClip)}`;
+          const defaultLoop =
+            matchedClip === "idle" ||
+            matchedClip === "move" ||
+            matchedClip === "dash" ||
+            matchedClip === "flee";
+
+          return {
+            requestedClip,
+            resolvedClip: matchedClip,
+            url,
+            fallbackUrl: legacy.fallbackUrl,
+            isPlayerColored: Boolean(
+              ownerId && clipPattern.includes("{playerId}"),
+            ),
+            variant: meta?.spriteVariant ?? "portrait-32bit",
+            frames: Math.max(1, clipMeta.frames),
+            fps: Math.max(1, clipMeta.fps ?? meta?.fps ?? 6),
+            loop: clipMeta.loop ?? defaultLoop,
+            flipX: Boolean(clipMeta.flipX),
+            frameWidth: meta?.frameWidth ?? currentTheme.frameWidth ?? 180,
+            frameHeight: meta?.frameHeight ?? currentTheme.frameHeight ?? 240,
+            scaleAdjust: meta?.scaleAdjust ?? 1,
+          };
+        }
+      }
+
+      return {
+        requestedClip,
+        resolvedClip: null,
+        url: legacy.url,
+        fallbackUrl: legacy.fallbackUrl,
+        isPlayerColored: legacy.isPlayerColored,
+        variant: legacy.variant,
+        frames: legacy.idleFrames + legacy.actionFrames,
+        fps: legacy.fps,
+        loop: true,
+        flipX: false,
+        frameWidth: legacy.frameWidth,
+        frameHeight: legacy.frameHeight,
+        scaleAdjust: legacy.scaleAdjust,
+      };
+    },
+    [bundle, getSpriteAsset],
+  );
+
+  // Preload nhẹ các clip 32-bit đã khai báo để chuyển trạng thái (VD idle -> roar_front) không nháy hình
+  useEffect(() => {
+    const currentTheme = bundle?.theme;
+    if (
+      !currentTheme ||
+      currentTheme.spriteMode !== "spritesheet" ||
+      !currentTheme.spriteArtRoles?.length
+    ) {
+      return;
+    }
+
+    const playerIds: readonly PlayerId[] = ["p1", "p2", "p3", "p4"];
+    for (const [roleId, meta] of Object.entries(currentTheme.animals)) {
+      const numericId = ANIMAL_ROLE_SPECS[roleId as AnimalRoleId]?.rank;
+      if (!numericId || !currentTheme.spriteArtRoles.includes(numericId)) {
+        continue;
+      }
+      if (!meta.clips) continue;
+      const pattern = meta.clipArtPattern ?? currentTheme.clipArtPattern;
+      if (!pattern) continue;
+
+      for (const clipName of Object.keys(meta.clips)) {
+        for (const pid of playerIds) {
+          const url = `/themes/${currentTheme.id}/${pattern
+            .replace("{playerId}", pid)
+            .replace("{roleId}", String(numericId))
+            .replace("{clip}", clipName)}`;
+          if (preloadedClipUrls.has(url)) continue;
+          preloadedClipUrls.add(url);
+          const img = new Image();
+          img.src = url;
+        }
+      }
+    }
+  }, [bundle]);
+
   const value = useMemo<ThemeContextValue>(
     () => ({
       themeId,
@@ -229,10 +486,30 @@ export function ThemeProvider({
       strings,
       t,
       getRoleText,
+      getAvatarUrl,
+      getCardFrameUrl,
+      getCardArtUrl,
+      resolveCardArt,
+      getSpriteAsset,
+      resolveSpriteClip,
       isLoading,
       error,
     }),
-    [themeId, bundle, strings, t, getRoleText, isLoading, error],
+    [
+      themeId,
+      bundle,
+      strings,
+      t,
+      getRoleText,
+      getAvatarUrl,
+      getCardFrameUrl,
+      getCardArtUrl,
+      resolveCardArt,
+      getSpriteAsset,
+      resolveSpriteClip,
+      isLoading,
+      error,
+    ],
   );
 
   return (

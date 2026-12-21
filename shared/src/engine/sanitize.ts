@@ -65,6 +65,7 @@ export function sanitizeStateForPlayer(
     queue: cloneCards(gameState.queue),
     gateZone: cloneCards(gameState.gateZone),
     banishedZone: cloneCards(gameState.banishedZone),
+    stageReversed: Boolean(gameState.stageReversed),
     winner: gameState.winner,
     winners: [...gameState.winners],
     scores: clonedScores,

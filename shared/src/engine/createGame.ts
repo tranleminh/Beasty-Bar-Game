@@ -147,6 +147,7 @@ export function createGame(options: CreateGameOptions = {}): GameState {
     queue: [],
     gateZone: [],
     banishedZone: [],
+    stageReversed: false,
     winner: null,
     winners: [],
     scores,

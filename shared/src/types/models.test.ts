@@ -45,6 +45,7 @@ describe("Ticket 1.1: Data Models & Role Definitions", () => {
       queue: [sampleCard],
       gateZone: [],
       banishedZone: [],
+      stageReversed: false,
       winner: null,
       winners: [],
       scores: {

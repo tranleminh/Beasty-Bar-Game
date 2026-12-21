@@ -77,23 +77,101 @@ type SandboxPreset =
   | "empty";
 
 function useResponsiveSpriteSizes() {
-  const [width, setWidth] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth : 1024,
-  );
+  const [viewport, setViewport] = useState(() => ({
+    width: typeof window !== "undefined" ? window.innerWidth : 1024,
+    height: typeof window !== "undefined" ? window.innerHeight : 768,
+  }));
 
   useEffect(() => {
-    const onResize = () => setWidth(window.innerWidth);
+    const onResize = () =>
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  if (width >= 1280) {
-    return { queueSprite: 96, handSprite: 64, isWideDesktop: width >= 1400 };
+  const { width, height } = viewport;
+
+  // PC 2K / màn siêu rộng (2560x1440, >= 2200 & cao >= 1200): phóng ô lên 216x288 px + 2 cổng & khay bài lớn tương xứng
+  if (width >= 2200 && height >= 1200) {
+    return {
+      queueSprite: 216,
+      handSprite: 128,
+      isWideDesktop: true,
+      isCompactHand: false,
+      is2kPc: true,
+      isLargePc: true,
+      isTallFullHd: true,
+      isWideHandTray: true,
+      isShortLaptop: false,
+    };
+  }
+  // PC màn rộng (1920x1080 @ 100%): hiển thị 1:1 chuẩn 180x240 + khay bài lớn hơn
+  if (width >= 1536 && height >= 940) {
+    return {
+      queueSprite: 180,
+      handSprite: 112,
+      isWideDesktop: true,
+      isCompactHand: false,
+      is2kPc: false,
+      isLargePc: true,
+      isTallFullHd: height >= 1010,
+      isWideHandTray: true,
+      isShortLaptop: false,
+    };
+  }
+  // PC / Laptop cao (>= 1200 & cao >= 790)
+  if (width >= 1200 && height >= 790) {
+    return {
+      queueSprite: 144,
+      handSprite: 92,
+      isWideDesktop: width >= 1400,
+      isCompactHand: false,
+      is2kPc: false,
+      isLargePc: false,
+      isTallFullHd: false,
+      isWideHandTray: width >= 1536 && height >= 900,
+      isShortLaptop: false,
+    };
+  }
+  // Laptop vừa/lùn (VD 1366x768, 1280x720): khóa chặt 100dvh không cuộn dọc
+  if (width >= 1024) {
+    return {
+      queueSprite: height >= 740 ? 135 : 114,
+      handSprite: 78,
+      isWideDesktop: width >= 1400,
+      isCompactHand: false,
+      is2kPc: false,
+      isLargePc: false,
+      isTallFullHd: false,
+      isWideHandTray: false,
+      isShortLaptop: true,
+    };
   }
   if (width >= 768) {
-    return { queueSprite: 64, handSprite: 48, isWideDesktop: false };
+    return {
+      queueSprite: 84,
+      handSprite: 72,
+      isWideDesktop: false,
+      isCompactHand: false,
+      is2kPc: false,
+      isLargePc: false,
+      isTallFullHd: false,
+      isWideHandTray: false,
+      isShortLaptop: false,
+    };
   }
-  return { queueSprite: 48, handSprite: 48, isWideDesktop: false };
+  // Mobile (375x667 4P): giữ nguyên kích thước tối ưu
+  return {
+    queueSprite: 62,
+    handSprite: 48,
+    isWideDesktop: false,
+    isCompactHand: true,
+    is2kPc: false,
+    isLargePc: false,
+    isTallFullHd: false,
+    isWideHandTray: false,
+    isShortLaptop: false,
+  };
 }
 
 function createLocalMatch(playerCount: 2 | 3 | 4 = 2): GameState {
@@ -108,6 +186,54 @@ function createLocalMatch(playerCount: 2 | 3 | 4 = 2): GameState {
       p4: "Người chơi 4",
     },
   });
+}
+
+function createThinShowcaseState(): GameState {
+  const makeCard = (
+    id: string,
+    ownerId: PlayerId,
+  ): CardInstance => ({
+    id,
+    ownerId,
+    roleId: "12_apex",
+    playedOnTurn: 1,
+  });
+
+  return {
+    gameId: "local-thin-showcase-4p",
+    status: "playing",
+    playerOrder: ["p1", "p2", "p3", "p4"],
+    currentTurn: "p1",
+    turnNumber: 1,
+    stageReversed: false,
+    players: {
+      p1: {
+        id: "p1",
+        name: "Người chơi 1",
+        hand: [
+          makeCard("showcase-hand-p1", "p1"),
+          makeCard("showcase-hand-p2", "p2"),
+          makeCard("showcase-hand-p3", "p3"),
+          makeCard("showcase-hand-p4", "p4"),
+        ],
+        deck: [],
+      },
+      p2: { id: "p2", name: "Người chơi 2", hand: [], deck: [] },
+      p3: { id: "p3", name: "Người chơi 3", hand: [], deck: [] },
+      p4: { id: "p4", name: "Người chơi 4", hand: [], deck: [] },
+    },
+    queue: [
+      makeCard("showcase-queue-p1", "p1"),
+      makeCard("showcase-queue-p2", "p2"),
+      makeCard("showcase-queue-p3", "p3"),
+      makeCard("showcase-queue-p4", "p4"),
+    ],
+    gateZone: [],
+    banishedZone: [],
+    scores: calculateScores([], ["p1", "p2", "p3", "p4"]),
+    winner: null,
+    winners: [],
+  };
 }
 
 function createSandboxState(
@@ -170,6 +296,7 @@ function createSandboxState(
       ],
       gateZone,
       banishedZone,
+      stageReversed: false,
       winner: null,
       winners: [],
       scores: calculateScores(gateZone, ["p1", "p2"]),
@@ -215,6 +342,7 @@ function createSandboxState(
       ],
       gateZone: [],
       banishedZone: [],
+      stageReversed: false,
       winner: null,
       winners: [],
       scores: {
@@ -262,6 +390,7 @@ function createSandboxState(
       ],
       gateZone: [],
       banishedZone: [],
+      stageReversed: false,
       winner: null,
       winners: [],
       scores: {
@@ -312,6 +441,7 @@ function createSandboxState(
     queue,
     gateZone: [],
     banishedZone: [],
+    stageReversed: false,
     winner: null,
     winners: [],
     scores: {
@@ -455,6 +585,7 @@ function hydrateSanitizedState(sanitized: SanitizedGameState): GameState {
     queue: sanitized.queue.map((c) => ({ ...c })),
     gateZone: sanitized.gateZone.map((c) => ({ ...c })),
     banishedZone: sanitized.banishedZone.map((c) => ({ ...c })),
+    stageReversed: Boolean(sanitized.stageReversed),
     winner: sanitized.winner,
     winners: [...(sanitized.winners ?? [])],
     scores,
@@ -471,11 +602,22 @@ export function GameBoardPage({
   const { theme, getRoleText } = useTheme();
   const { playSfx, playTurnCue, setBgmPhase, activeBgmPhase } = useSound();
   const cardBackUrl = useThemeAsset(theme?.boardAssets?.cardBack);
-  const { queueSprite, handSprite, isWideDesktop } = useResponsiveSpriteSizes();
+  const {
+    queueSprite,
+    handSprite,
+    isWideDesktop,
+    isCompactHand,
+    is2kPc,
+    isLargePc,
+    isTallFullHd,
+    isWideHandTray,
+    isShortLaptop,
+  } = useResponsiveSpriteSizes();
 
   // Mặc định mở thẳng Ván Local để chơi trọn vẹn 12 lá/bên
   const [mode, setMode] = useState<BoardMode>("local");
   const [localPlayerCount, setLocalPlayerCount] = useState<2 | 3 | 4>(2);
+  const [isThinShowcase, setIsThinShowcase] = useState(false);
   const [sandboxGroup, setSandboxGroup] = useState<0 | 1 | 2>(2);
   const [sandboxPreset, setSandboxPreset] = useState<SandboxPreset>("endgame");
 
@@ -802,6 +944,7 @@ export function GameBoardPage({
     playTurnCue,
   ]);
   const canPlayNow =
+    !isThinShowcase &&
     !isAnimating &&
     !awaitingServer &&
     displayState.status === "playing" &&
@@ -809,7 +952,7 @@ export function GameBoardPage({
 
   const handleCardSelect = useCallback(
     (card: CardInstance) => {
-      if (!canPlayNow) return;
+      if (isThinShowcase || !canPlayNow) return;
       setErrorMsg(null);
       setSelection((prev) => {
         if (prev.phase !== "idle" && prev.card.id === card.id) {
@@ -818,7 +961,7 @@ export function GameBoardPage({
         return startCardSelection(gameStateRef.current, card);
       });
     },
-    [canPlayNow],
+    [isThinShowcase, canPlayNow],
   );
 
   const handleQueueTargetClick = useCallback(
@@ -1010,6 +1153,7 @@ export function GameBoardPage({
   };
 
   const switchMode = (nextMode: BoardMode) => {
+    setIsThinShowcase(false);
     setMode(nextMode);
     if (nextMode === "local") {
       applyFreshState(
@@ -1025,6 +1169,7 @@ export function GameBoardPage({
   };
 
   const switchLocalPlayerCount = (count: 2 | 3 | 4) => {
+    setIsThinShowcase(false);
     setLocalPlayerCount(count);
     setMode("local");
     applyFreshState(
@@ -1033,8 +1178,22 @@ export function GameBoardPage({
     );
   };
 
+  const toggleThinShowcase = () => {
+    if (isThinShowcase) {
+      switchLocalPlayerCount(localPlayerCount);
+      return;
+    }
+    setMode("local");
+    setIsThinShowcase(true);
+    applyFreshState(
+      createThinShowcaseState(),
+      "Scene trưng bày Thìn 4P — Chỉ xem tổng quan hình ảnh (tắt luật & không đánh bài).",
+    );
+  };
+
   const handlePlayAgain = () => {
     playSfx("card_play");
+    setIsThinShowcase(false);
     if (mode === "local") {
       applyFreshState(
         createLocalMatch(localPlayerCount),
@@ -1308,7 +1467,7 @@ export function GameBoardPage({
                       type="button"
                       onClick={() => switchLocalPlayerCount(cnt)}
                       className={`cursor-pointer px-1.5 py-0.5 font-bold transition-colors sm:px-2 ${
-                        localPlayerCount === cnt
+                        !isThinShowcase && localPlayerCount === cnt
                           ? "bg-amber-400 text-black"
                           : "text-amber-200/80 hover:bg-white/10"
                       }`}
@@ -1316,6 +1475,18 @@ export function GameBoardPage({
                       {cnt}P
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={toggleThinShowcase}
+                    title="Scene xem tổng quan 4 Thìn (4 màu trên tay + 4 màu trên sân, không áp luật chơi)"
+                    className={`cursor-pointer border-l border-amber-400/40 px-1.5 py-0.5 font-bold transition-colors sm:px-2 ${
+                      isThinShowcase
+                        ? "bg-rose-500 text-white"
+                        : "text-rose-200/90 hover:bg-white/10"
+                    }`}
+                  >
+                    Thìn 4P
+                  </button>
                 </div>
               )}
 
@@ -1436,11 +1607,37 @@ export function GameBoardPage({
           backgroundColor: theme.palette.panelBg,
           borderColor: theme.palette.boardBorder,
         }}
-        className="safe-bottom shrink-0 border-t-2 px-2 pt-1.5 shadow-[0_-3px_0_0_#000] sm:px-4 sm:pt-2 sm:pb-3"
+        className={`shrink-0 border-t-2 px-2 pt-2 shadow-[0_-3px_0_0_#000] sm:px-4 ${
+          is2kPc
+            ? "pt-1.5 pb-4"
+            : isWideHandTray
+              ? "pt-1.5 pb-3"
+              : isShortLaptop
+                ? "pb-3"
+                : "pb-[max(12px,env(safe-area-inset-bottom))] md:pb-5 xl:pb-6"
+        }`}
       >
-        <div className="mx-auto max-w-3xl">
-          {/* Thanh điều khiển cố định chiều cao h-11 / sm:h-12 */}
-          <div className="mb-1.5 flex h-11 items-center sm:mb-2 sm:h-12">
+        <div
+          className={`mx-auto w-full ${
+            is2kPc
+              ? "max-w-[1340px]"
+              : isTallFullHd
+                ? "max-w-[1160px]"
+                : isWideHandTray
+                  ? "max-w-[1040px]"
+                  : "max-w-[760px]"
+          }`}
+        >
+          {/* Thanh điều khiển cố định chiều cao; thu gọn khoảng trống thừa trên PC rộng để lá bài sát gọn lên trên */}
+          <div
+            className={`flex items-center ${
+              is2kPc || isTallFullHd
+                ? "mb-1 h-10"
+                : isWideHandTray
+                  ? "mb-1 h-10"
+                  : "mb-1.5 h-11 sm:mb-2 sm:h-12"
+            }`}
+          >
             {isFinishedAndSettled && hideGameOverModal ? (
               <div className="flex h-full w-full items-center justify-between gap-2 border-2 border-amber-400 bg-black/70 px-2 sm:px-3">
                 <span className="truncate text-sm text-amber-200 sm:text-lg">
@@ -1509,7 +1706,15 @@ export function GameBoardPage({
                 onCancel={cancelSelection}
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-between gap-2 text-xs sm:text-base">
+              <div
+                className={`flex h-full w-full items-center justify-between gap-2 ${
+                  is2kPc
+                    ? "text-xl"
+                    : isWideHandTray
+                      ? "text-lg"
+                      : "text-xs sm:text-base"
+                }`}
+              >
                 <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap sm:gap-2">
                   {/* Badge phe & điểm của chính viewerId */}
                   <div
@@ -1517,14 +1722,20 @@ export function GameBoardPage({
                       borderColor: viewerColor.border,
                       backgroundColor: viewerColor.softBg,
                     }}
-                    className="flex items-center gap-1 border px-1.5 py-0.5 tabular-nums sm:px-2"
+                    className={`flex items-center gap-1 border py-0.5 tabular-nums ${
+                      isWideHandTray ? "gap-1.5 px-2.5" : "px-1.5 sm:px-2"
+                    }`}
                   >
                     <span
                       style={{
                         backgroundColor: viewerColor.badgeBg,
                         color: viewerColor.badgeText,
                       }}
-                      className="border border-black px-1 text-[10px] leading-tight font-bold sm:text-xs"
+                      className={`border border-black px-1 leading-tight font-bold ${
+                        isWideHandTray
+                          ? "text-sm"
+                          : "text-[10px] sm:text-xs"
+                      }`}
                     >
                       {viewerColor.shortLabel}
                     </span>
@@ -1537,13 +1748,21 @@ export function GameBoardPage({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1 border border-amber-400/50 bg-black/45 px-1.5 py-0.5 sm:px-2">
+                  <div
+                    className={`flex items-center gap-1 border border-amber-400/50 bg-black/45 py-0.5 ${
+                      isWideHandTray ? "gap-1.5 px-2.5" : "px-1.5 sm:px-2"
+                    }`}
+                  >
                     {cardBackUrl ? (
                       <img
                         src={cardBackUrl}
                         alt="Bộ bài"
                         decoding="async"
-                        className="pixelated h-4 w-3 object-contain sm:h-5 sm:w-3.5"
+                        className={`pixelated object-contain ${
+                          isWideHandTray
+                            ? "h-6 w-4"
+                            : "h-4 w-3 sm:h-5 sm:w-3.5"
+                        }`}
                       />
                     ) : (
                       <span className="inline-block h-3.5 w-2.5 border border-amber-300 bg-red-800 sm:h-4 sm:w-3" />
@@ -1554,17 +1773,37 @@ export function GameBoardPage({
                   </div>
                 </div>
 
-                <span className="hidden min-w-0 truncate text-right text-xs opacity-75 md:inline sm:text-sm">
+                <span
+                  className={`hidden min-w-0 truncate text-right opacity-75 md:inline ${
+                    is2kPc
+                      ? "text-lg"
+                      : isWideHandTray
+                        ? "text-base"
+                        : "text-xs sm:text-sm"
+                  }`}
+                >
                   Chạm bài để đánh · Bấm &ldquo;?&rdquo; để xem chiêu
                 </span>
               </div>
             )}
           </div>
 
-          {/* Khung 4 lá bài cố định chiều cao để sân khấu đứng yên tuyệt đối */}
-          <div className="grid h-[130px] grid-cols-4 gap-1.5 sm:h-[150px] sm:gap-3 xl:h-[168px]">
+          {/* Khung 4 lá bài cố định chiều cao để sân khấu đứng yên tuyệt đối; chừa pt-2 phía trên cho hiệu ứng chọn nâng -6px */}
+          <div
+            className={`grid grid-cols-4 justify-items-center overflow-visible pt-2 ${
+              is2kPc
+                ? "h-[424px] gap-6"
+                : isTallFullHd
+                  ? "h-[336px] gap-5"
+                  : isWideHandTray
+                    ? "h-[304px] gap-4"
+                    : isShortLaptop
+                      ? "h-[200px] gap-2.5"
+                      : "h-[146px] gap-1.5 sm:h-[180px] sm:gap-2.5 md:h-[216px] lg:h-[236px] lg:gap-3 xl:h-[242px]"
+            }`}
+          >
             {myPlayer.hand.length === 0 ? (
-              <div className="col-span-4 flex h-full items-center justify-center border-2 border-dashed border-white/20 bg-black/25 text-base text-amber-200/70 sm:text-xl">
+              <div className="col-span-4 flex h-full w-full items-center justify-center border-2 border-dashed border-white/20 bg-black/25 text-base text-amber-200/70 sm:text-xl">
                 Đã đánh hết bài trên tay
               </div>
             ) : (
@@ -1574,24 +1813,33 @@ export function GameBoardPage({
                   return (
                     <div
                       key={`empty-slot-${slotIdx}`}
-                      className="flex h-full items-center justify-center border-2 border-dashed border-white/15 bg-black/20 text-xs text-white/30 sm:text-sm"
+                      className="flex h-full w-full items-end justify-center"
                     >
-                      Trống
+                      <div className="flex aspect-[3/4] max-h-full w-full max-w-full items-center justify-center border-2 border-dashed border-white/15 bg-black/20 text-xs text-white/30 sm:h-full sm:w-auto sm:text-sm">
+                        Trống
+                      </div>
                     </div>
                   );
                 }
 
                 return (
-                  <HandCard
+                  <div
                     key={card.id}
-                    card={card}
-                    spriteSize={handSprite}
-                    selected={!isAnimating && selectedCardId === card.id}
-                    disabled={!canPlayNow}
-                    onSelect={handleCardSelect}
-                    onInspect={handleInspectHandCard}
-                    onHoverRole={handleHoverRole}
-                  />
+                    className="flex h-full w-full items-end justify-center"
+                  >
+                    <div className="aspect-[3/4] max-h-full w-full max-w-full sm:h-full sm:w-auto">
+                      <HandCard
+                        card={card}
+                        spriteSize={handSprite}
+                        compact={isCompactHand}
+                        selected={!isAnimating && selectedCardId === card.id}
+                        disabled={!canPlayNow && !isThinShowcase}
+                        onSelect={handleCardSelect}
+                        onInspect={handleInspectHandCard}
+                        onHoverRole={handleHoverRole}
+                      />
+                    </div>
+                  </div>
                 );
               })
             )}

@@ -111,6 +111,70 @@ button,
   animation: sprite-strip-4-last2 var(--sprite-dur, 450ms) steps(2, end) infinite;
 }
 
+/* ============================================================================
+   EPIC 9: 32-BIT PORTRAIT SPRITESHEET ANIMATION (TRANSFORM TRANSLATE3D + STEPS)
+   ============================================================================ */
+@keyframes sprite-img-strip {
+  from {
+    transform: translate3d(var(--sprite-tx-from, 0%), 0, 0);
+  }
+  to {
+    transform: translate3d(var(--sprite-tx-to, -100%), 0, 0);
+  }
+}
+
+.sprite-bg-steps-2 { animation: sprite-img-strip var(--sprite-dur, 500ms) steps(2, end) infinite; }
+.sprite-bg-steps-3 { animation: sprite-img-strip var(--sprite-dur, 500ms) steps(3, end) infinite; }
+.sprite-bg-steps-4 { animation: sprite-img-strip var(--sprite-dur, 667ms) steps(4, end) infinite; }
+.sprite-bg-steps-5 { animation: sprite-img-strip var(--sprite-dur, 750ms) steps(5, end) infinite; }
+.sprite-bg-steps-6 { animation: sprite-img-strip var(--sprite-dur, 850ms) steps(6, end) infinite; }
+.sprite-bg-steps-7 { animation: sprite-img-strip var(--sprite-dur, 950ms) steps(7, end) infinite; }
+.sprite-bg-steps-8 { animation: sprite-img-strip var(--sprite-dur, 1050ms) steps(8, end) infinite; }
+
+/* Multi-clip 32-bit: hỗ trợ lặp vô hạn (infinite) và 1-shot dừng frame cuối (forwards) */
+.sprite-bg-loop-2 { animation: sprite-img-strip var(--sprite-dur, 333ms) steps(2, end) infinite; }
+.sprite-bg-loop-3 { animation: sprite-img-strip var(--sprite-dur, 500ms) steps(3, end) infinite; }
+.sprite-bg-loop-4 { animation: sprite-img-strip var(--sprite-dur, 667ms) steps(4, end) infinite; }
+.sprite-bg-loop-5 { animation: sprite-img-strip var(--sprite-dur, 833ms) steps(5, end) infinite; }
+.sprite-bg-loop-6 { animation: sprite-img-strip var(--sprite-dur, 1000ms) steps(6, end) infinite; }
+.sprite-bg-loop-7 { animation: sprite-img-strip var(--sprite-dur, 1167ms) steps(7, end) infinite; }
+.sprite-bg-loop-8 { animation: sprite-img-strip var(--sprite-dur, 1333ms) steps(8, end) infinite; }
+.sprite-bg-loop-9 { animation: sprite-img-strip var(--sprite-dur, 1500ms) steps(9, end) infinite; }
+.sprite-bg-loop-10 { animation: sprite-img-strip var(--sprite-dur, 1667ms) steps(10, end) infinite; }
+.sprite-bg-loop-11 { animation: sprite-img-strip var(--sprite-dur, 1833ms) steps(11, end) infinite; }
+.sprite-bg-loop-12 { animation: sprite-img-strip var(--sprite-dur, 2000ms) steps(12, end) infinite; }
+
+.sprite-bg-once-2 { animation: sprite-img-strip var(--sprite-dur, 250ms) steps(1, end) 1 forwards; }
+.sprite-bg-once-3 { animation: sprite-img-strip var(--sprite-dur, 375ms) steps(2, end) 1 forwards; }
+.sprite-bg-once-4 { animation: sprite-img-strip var(--sprite-dur, 500ms) steps(3, end) 1 forwards; }
+.sprite-bg-once-5 { animation: sprite-img-strip var(--sprite-dur, 625ms) steps(4, end) 1 forwards; }
+.sprite-bg-once-6 { animation: sprite-img-strip var(--sprite-dur, 750ms) steps(5, end) 1 forwards; }
+.sprite-bg-once-7 { animation: sprite-img-strip var(--sprite-dur, 875ms) steps(6, end) 1 forwards; }
+.sprite-bg-once-8 { animation: sprite-img-strip var(--sprite-dur, 1000ms) steps(7, end) 1 forwards; }
+.sprite-bg-once-9 { animation: sprite-img-strip var(--sprite-dur, 1125ms) steps(8, end) 1 forwards; }
+.sprite-bg-once-10 { animation: sprite-img-strip var(--sprite-dur, 1250ms) steps(9, end) 1 forwards; }
+.sprite-bg-once-11 { animation: sprite-img-strip var(--sprite-dur, 1375ms) steps(10, end) 1 forwards; }
+.sprite-bg-once-12 { animation: sprite-img-strip var(--sprite-dur, 1500ms) steps(11, end) 1 forwards; }
+
+/* VFX nhẹ cho dash của Thìn: cánh hoa đào bay ngược ra phía sau + bóng mờ bán trong suốt */
+@keyframes dash-petal-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.9);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-44px, var(--petal-dy, -12px), 0) rotate(200deg) scale(0.65);
+  }
+}
+
+.animate-dash-petal {
+  animation: dash-petal-drift var(--petal-dur, 580ms) ease-out infinite;
+}
+
 @keyframes sprite-bob-idle {
   0%,
   100% {
@@ -148,6 +212,16 @@ button,
 html.is-tab-hidden .sprite-anim-4,
 html.is-tab-hidden .sprite-anim-2-idle,
 html.is-tab-hidden .sprite-anim-2-action,
+html.is-tab-hidden .sprite-bg-steps-2,
+html.is-tab-hidden .sprite-bg-steps-3,
+html.is-tab-hidden .sprite-bg-steps-4,
+html.is-tab-hidden .sprite-bg-steps-5,
+html.is-tab-hidden .sprite-bg-steps-6,
+html.is-tab-hidden .sprite-bg-steps-7,
+html.is-tab-hidden .sprite-bg-steps-8,
+html.is-tab-hidden [class*="sprite-bg-loop-"],
+html.is-tab-hidden [class*="sprite-bg-once-"],
+html.is-tab-hidden .animate-dash-petal,
 html.is-tab-hidden .animate-sprite-idle,
 html.is-tab-hidden .animate-sprite-action {
   animation-play-state: paused !important;
@@ -158,6 +232,16 @@ html.is-tab-hidden .animate-sprite-action {
   .sprite-anim-4,
   .sprite-anim-2-idle,
   .sprite-anim-2-action,
+  .sprite-bg-steps-2,
+  .sprite-bg-steps-3,
+  .sprite-bg-steps-4,
+  .sprite-bg-steps-5,
+  .sprite-bg-steps-6,
+  .sprite-bg-steps-7,
+  .sprite-bg-steps-8,
+  [class*="sprite-bg-loop-"],
+  [class*="sprite-bg-once-"],
+  .animate-dash-petal,
   .animate-sprite-idle,
   .animate-sprite-action {
     animation: none !important;

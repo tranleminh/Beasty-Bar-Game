@@ -62,6 +62,7 @@ export interface SanitizedGameState {
   queue: CardInstance[];
   gateZone: CardInstance[];
   banishedZone: CardInstance[];
+  stageReversed: boolean;
   winner: PlayerId | "draw" | null;
   winners: PlayerId[];
   scores: Partial<Record<PlayerId, PlayerScore>>;

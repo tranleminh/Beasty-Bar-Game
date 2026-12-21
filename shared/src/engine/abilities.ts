@@ -342,6 +342,8 @@ function resolveReverser(
   actorCard: CardInstance,
   events: GameEvent[],
 ): void {
+  state.stageReversed = !state.stageReversed;
+
   if (state.queue.length <= 1) {
     return;
   }
