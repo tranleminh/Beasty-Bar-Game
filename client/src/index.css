@@ -143,6 +143,10 @@ button,
 .sprite-bg-loop-10 { animation: sprite-img-strip var(--sprite-dur, 1667ms) steps(10, end) infinite; }
 .sprite-bg-loop-11 { animation: sprite-img-strip var(--sprite-dur, 1833ms) steps(11, end) infinite; }
 .sprite-bg-loop-12 { animation: sprite-img-strip var(--sprite-dur, 2000ms) steps(12, end) infinite; }
+.sprite-bg-loop-13 { animation: sprite-img-strip var(--sprite-dur, 2167ms) steps(13, end) infinite; }
+.sprite-bg-loop-14 { animation: sprite-img-strip var(--sprite-dur, 2333ms) steps(14, end) infinite; }
+.sprite-bg-loop-15 { animation: sprite-img-strip var(--sprite-dur, 2500ms) steps(15, end) infinite; }
+.sprite-bg-loop-16 { animation: sprite-img-strip var(--sprite-dur, 2667ms) steps(16, end) infinite; }
 
 .sprite-bg-once-2 { animation: sprite-img-strip var(--sprite-dur, 250ms) steps(1, end) 1 forwards; }
 .sprite-bg-once-3 { animation: sprite-img-strip var(--sprite-dur, 375ms) steps(2, end) 1 forwards; }
@@ -155,24 +159,43 @@ button,
 .sprite-bg-once-10 { animation: sprite-img-strip var(--sprite-dur, 1250ms) steps(9, end) 1 forwards; }
 .sprite-bg-once-11 { animation: sprite-img-strip var(--sprite-dur, 1375ms) steps(10, end) 1 forwards; }
 .sprite-bg-once-12 { animation: sprite-img-strip var(--sprite-dur, 1500ms) steps(11, end) 1 forwards; }
+.sprite-bg-once-13 { animation: sprite-img-strip var(--sprite-dur, 1625ms) steps(12, end) 1 forwards; }
+.sprite-bg-once-14 { animation: sprite-img-strip var(--sprite-dur, 1750ms) steps(13, end) 1 forwards; }
+.sprite-bg-once-15 { animation: sprite-img-strip var(--sprite-dur, 1875ms) steps(14, end) 1 forwards; }
+.sprite-bg-once-16 { animation: sprite-img-strip var(--sprite-dur, 2000ms) steps(15, end) 1 forwards; }
 
 /* VFX nhẹ cho dash của Thìn: cánh hoa đào bay ngược ra phía sau + bóng mờ bán trong suốt */
 @keyframes dash-petal-drift {
   0% {
     opacity: 0;
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.9);
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.95);
   }
-  20% {
+  18% {
     opacity: 0.95;
   }
   100% {
     opacity: 0;
-    transform: translate3d(-44px, var(--petal-dy, -12px), 0) rotate(200deg) scale(0.65);
+    transform: translate3d(var(--petal-dx, -58px), var(--petal-dy, -12px), 0) rotate(220deg) scale(0.6);
   }
 }
 
 .animate-dash-petal {
   animation: dash-petal-drift var(--petal-dur, 580ms) ease-out infinite;
+}
+
+/* Nhấp nhô bay lơ lửng 60fps bằng GPU compositor cho clip dash của Thìn */
+@keyframes dash-hover-bob {
+  0% {
+    transform: translate3d(0, -5px, 0);
+  }
+  100% {
+    transform: translate3d(0, 5px, 0);
+  }
+}
+
+.animate-dash-hover {
+  animation: dash-hover-bob 0.7s ease-in-out infinite alternate;
+  will-change: transform;
 }
 
 @keyframes sprite-bob-idle {
@@ -222,6 +245,7 @@ html.is-tab-hidden .sprite-bg-steps-8,
 html.is-tab-hidden [class*="sprite-bg-loop-"],
 html.is-tab-hidden [class*="sprite-bg-once-"],
 html.is-tab-hidden .animate-dash-petal,
+html.is-tab-hidden .animate-dash-hover,
 html.is-tab-hidden .animate-sprite-idle,
 html.is-tab-hidden .animate-sprite-action {
   animation-play-state: paused !important;
@@ -242,6 +266,7 @@ html.is-tab-hidden .animate-sprite-action {
   [class*="sprite-bg-loop-"],
   [class*="sprite-bg-once-"],
   .animate-dash-petal,
+  .animate-dash-hover,
   .animate-sprite-idle,
   .animate-sprite-action {
     animation: none !important;

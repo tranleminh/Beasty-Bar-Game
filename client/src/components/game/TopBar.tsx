@@ -3,7 +3,7 @@ import { useTheme } from "../../theme/ThemeContext";
 import { useSound } from "../../audio/SoundContext";
 import { getPlayerColor } from "../../utils/playerColors";
 
-export type PlaybackSpeed = 1 | 1.5;
+export type PlaybackSpeed = 0.5 | 1 | 1.5;
 
 interface TopBarProps {
   state: GameState;
@@ -96,7 +96,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onToggleSpeed}
-          title="Đổi tốc độ diễn hoạt (1x / 1.5x)"
+          title="Đổi tốc độ diễn hoạt (0.5x / 1x / 1.5x)"
           style={{ borderColor: theme.palette.boardBorder }}
           className="cursor-pointer border bg-black/50 px-1.5 py-0.5 text-xs leading-tight hover:bg-white/10 sm:px-2 sm:text-sm"
         >

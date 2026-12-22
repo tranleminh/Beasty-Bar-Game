@@ -5,7 +5,7 @@
   "spriteMode": "spritesheet",
   "frameSize": 48,
   "cardArtPattern": "cards/{playerId}/{roleId}.webp",
-  "cardArtRoles": [12],
+  "cardArtRoles": [12, 11, 10, 2],
   "cardArtMode": "full-baked",
   "spriteArtPattern": "sprites/{playerId}/{roleId}.webp",
   "clipArtPattern": "sprites/{playerId}/{roleId}/{clip}.webp",
@@ -42,6 +42,43 @@
           "frames": 6,
           "fps": 6,
           "loop": true
+        },
+        "move": {
+          "frames": 4,
+          "fps": 5,
+          "loop": true
+        },
+        "dash": {
+          "file": "dash.webp",
+          "frames": 4,
+          "fps": 8,
+          "loop": true,
+          "frameWidth": 300,
+          "frameHeight": 240
+        },
+        "flee": {
+          "file": "flee.webp",
+          "frames": 4,
+          "fps": 10,
+          "loop": true,
+          "frameWidth": 280,
+          "frameHeight": 240
+        },
+        "roar_front": {
+          "file": "roar_front.webp",
+          "frames": 13,
+          "fps": 10,
+          "loop": false,
+          "frameWidth": 260,
+          "frameHeight": 240
+        },
+        "roar_rear": {
+          "file": "roar_rear.webp",
+          "frames": 13,
+          "fps": 10,
+          "loop": false,
+          "frameWidth": 240,
+          "frameHeight": 240
         }
       }
     },
@@ -97,7 +134,7 @@
     "04_swarm": {
       "name": "Thân (Khỉ)",
       "shortLabel": "THÂN",
-      "abilitySummary": "Đủ 2 Khỉ trở lên sẽ đại náo đuổi Rồng & Trâu rồi leo tót lên đầu.",
+      "abilitySummary": "Đủ 2 Khỉ trở lên sẽ đại náo đuổi Sửu & Dần rồi leo tót lên đầu.",
       "color": "#d97706",
       "spriteFile": "sprites/04_swarm.png"
     },
@@ -219,6 +256,16 @@
         "name": "Chiến Thắng",
         "description": "Nhạc hiệu 8-bit khi kết thúc ván đấu.",
         "file": "audio/victory.wav"
+      },
+      "dragon_roar_front": {
+        "name": "Thìn Gầm Đuổi Khỉ",
+        "description": "Tiếng rồng gầm về phía trước chuẩn 32-bit PS1 (22.05kHz, 12-bit).",
+        "file": "audio/12_roar_front.wav"
+      },
+      "dragon_roar_rear": {
+        "name": "Thìn Gầm Cảnh Cáo",
+        "description": "Tiếng rồng ngoái đầu quát đuổi đồng loại chuẩn 32-bit PS1 (22.05kHz, 12-bit).",
+        "file": "audio/12_roar_rear.wav"
       }
     }
   }

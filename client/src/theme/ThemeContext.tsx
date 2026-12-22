@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { ANIMAL_ROLE_SPECS, type AnimalRoleId, type PlayerId } from "@game/shared";
+import { preloadSpriteImage } from "./spriteImageCache";
 import {
   AVAILABLE_THEMES,
   type CardArtMode,
@@ -69,7 +70,26 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 const themeCache = new Map<ThemeId, LoadedThemeBundle>();
 const warnedMissingKeys = new Set<string>();
-const preloadedClipUrls = new Set<string>();
+function patternWithClipFile(
+  pattern: string,
+  playerId: PlayerId,
+  numericId: number,
+  clipName: string,
+  explicitFile?: string,
+): string {
+  const base = pattern
+    .replace("{playerId}", playerId)
+    .replace("{roleId}", String(numericId));
+  if (explicitFile) {
+    if (base.includes("{clip}.webp")) {
+      return base.replace("{clip}.webp", explicitFile);
+    }
+    return base.replace("{clip}", explicitFile.replace(/\.webp$/i, ""));
+  }
+  return base.replace("{clip}", clipName);
+}
+
+// Đã chuyển preload sang cache đồng bộ dùng chung (spriteImageCache.ts) để chống nháy 1 frame
 
 const CLIP_FALLBACK_CHAIN: Record<SpriteAnimClip, readonly SpriteAnimClip[]> = {
   idle: ["idle"],
@@ -392,15 +412,27 @@ export function ThemeProvider({
         if (matchedClip) {
           const clipMeta = clips[matchedClip]!;
           const pid = ownerId ?? "p1";
-          const url = `/themes/${currentTheme.id}/${clipPattern
-            .replace("{playerId}", pid)
-            .replace("{roleId}", String(numericId))
-            .replace("{clip}", matchedClip)}`;
+          const relPath = patternWithClipFile(
+            clipPattern,
+            pid,
+            numericId,
+            matchedClip,
+            clipMeta.file,
+          );
+          const url = `/themes/${currentTheme.id}/${relPath}`;
           const defaultLoop =
             matchedClip === "idle" ||
             matchedClip === "move" ||
             matchedClip === "dash" ||
             matchedClip === "flee";
+          const baseFps = Math.max(1, clipMeta.fps ?? meta?.fps ?? 6);
+          // Khi dash tạm fallback sang move -> 2x (tối đa 10 fps cho 4-frame đầm rõ dáng, ví dụ 5 -> 10 fps)
+          const effectiveFps =
+            requestedClip === "dash" && matchedClip === "move"
+              ? Math.min(10, Math.round(baseFps * 2))
+              : baseFps;
+          const baseFrameWidth = meta?.frameWidth ?? currentTheme.frameWidth ?? 180;
+          const baseFrameHeight = meta?.frameHeight ?? currentTheme.frameHeight ?? 240;
 
           return {
             requestedClip,
@@ -412,11 +444,13 @@ export function ThemeProvider({
             ),
             variant: meta?.spriteVariant ?? "portrait-32bit",
             frames: Math.max(1, clipMeta.frames),
-            fps: Math.max(1, clipMeta.fps ?? meta?.fps ?? 6),
+            fps: effectiveFps,
             loop: clipMeta.loop ?? defaultLoop,
             flipX: Boolean(clipMeta.flipX),
-            frameWidth: meta?.frameWidth ?? currentTheme.frameWidth ?? 180,
-            frameHeight: meta?.frameHeight ?? currentTheme.frameHeight ?? 240,
+            frameWidth: clipMeta.frameWidth ?? baseFrameWidth,
+            frameHeight: clipMeta.frameHeight ?? baseFrameHeight,
+            baseFrameWidth,
+            baseFrameHeight,
             scaleAdjust: meta?.scaleAdjust ?? 1,
           };
         }
@@ -435,6 +469,8 @@ export function ThemeProvider({
         flipX: false,
         frameWidth: legacy.frameWidth,
         frameHeight: legacy.frameHeight,
+        baseFrameWidth: legacy.frameWidth,
+        baseFrameHeight: legacy.frameHeight,
         scaleAdjust: legacy.scaleAdjust,
       };
     },
@@ -462,16 +498,18 @@ export function ThemeProvider({
       const pattern = meta.clipArtPattern ?? currentTheme.clipArtPattern;
       if (!pattern) continue;
 
-      for (const clipName of Object.keys(meta.clips)) {
+      for (const [clipName, clipMeta] of Object.entries(meta.clips)) {
+        if (!clipMeta) continue;
         for (const pid of playerIds) {
-          const url = `/themes/${currentTheme.id}/${pattern
-            .replace("{playerId}", pid)
-            .replace("{roleId}", String(numericId))
-            .replace("{clip}", clipName)}`;
-          if (preloadedClipUrls.has(url)) continue;
-          preloadedClipUrls.add(url);
-          const img = new Image();
-          img.src = url;
+          const relPath = patternWithClipFile(
+            pattern,
+            pid,
+            numericId,
+            clipName,
+            clipMeta.file,
+          );
+          const url = `/themes/${currentTheme.id}/${relPath}`;
+          preloadSpriteImage(url);
         }
       }
     }

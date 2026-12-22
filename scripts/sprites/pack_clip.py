@@ -98,6 +98,69 @@ def enforce_binary_alpha(
     return Image.fromarray(arr, mode="RGBA")
 
 
+def defringe_outer_light_edges(
+    img: Image.Image,
+    passes: int = 2,
+    min_lum: float = 120.0,
+    max_sat: float = 0.30,
+    frame_label: str = "",
+) -> Image.Image:
+    """Peel bright low-saturation halo pixels ONLY from the exterior silhouette edge.
+
+    Strictly checks 4-connected neighbors of border-connected transparent background so
+    interior white eye sclera, teeth, cream trousers, and enclosed highlights are NEVER touched.
+    Dark brown/black outlines (lum < min_lum), yellow dragon scales, and red Ao Dai (sat > max_sat)
+    remain 100% intact.
+    """
+    if passes <= 0:
+        return img
+    arr = np.array(img.convert("RGBA"), dtype=np.uint8)
+    mask = arr[:, :, 3] >= ALPHA_THRESHOLD
+    struct4 = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=bool)
+    total_removed = 0
+
+    for _ in range(passes):
+        trans = ~mask
+        if not np.any(trans):
+            break
+        labeled, num = ndimage.label(trans)
+        if num == 0:
+            break
+        border_labels = (
+            set(np.unique(labeled[0, :]))
+            | set(np.unique(labeled[-1, :]))
+            | set(np.unique(labeled[:, 0]))
+            | set(np.unique(labeled[:, -1]))
+        )
+        border_labels.discard(0)
+        if not border_labels:
+            break
+
+        ext_bg = np.isin(labeled, list(border_labels))
+        outer_edge = mask & ndimage.binary_dilation(ext_bg, structure=struct4)
+        if not np.any(outer_edge):
+            break
+
+        rgb = arr[:, :, :3].astype(np.float32)
+        lum = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
+        cmax = np.maximum(np.maximum(rgb[:, :, 0], rgb[:, :, 1]), rgb[:, :, 2])
+        cmin = np.minimum(np.minimum(rgb[:, :, 0], rgb[:, :, 1]), rgb[:, :, 2])
+        sat = np.where(cmax > 0.0, (cmax - cmin) / np.maximum(cmax, 1.0), 0.0)
+
+        peel = outer_edge & (lum >= min_lum) & (sat <= max_sat)
+        removed = int(peel.sum())
+        if removed == 0:
+            break
+        mask[peel] = False
+        arr[peel, 3] = 0
+        arr[peel, :3] = 0
+        total_removed += removed
+
+    if total_removed > 0 and frame_label:
+        print(f"[DEFRINGE] [{frame_label}] peeled {total_removed} bright outer-edge halo px ({passes} pass max).")
+    return Image.fromarray(arr, mode="RGBA")
+
+
 def crop_to_content(img: Image.Image) -> Image.Image:
     arr = np.array(img, dtype=np.uint8)
     ys, xs = np.where(arr[:, :, 3] > 0)
@@ -117,6 +180,8 @@ def normalize_frame(
     scale: float = 1.0,
     max_hole_area: int = DEFAULT_MAX_HOLE_AREA,
     orig_ref_path: Path | None = None,
+    defringe_light: bool = False,
+    defringe_passes: int = 2,
 ) -> Image.Image:
     pre_key_rgb: np.ndarray | None = None
     if orig_ref_path is not None and orig_ref_path.is_file():
@@ -128,6 +193,12 @@ def normalize_frame(
         max_hole_area=max_hole_area,
         pre_key_rgb=pre_key_rgb,
     )
+    if defringe_light:
+        img = defringe_outer_light_edges(
+            img,
+            passes=defringe_passes,
+            frame_label=src_path.name,
+        )
     if trim:
         img = crop_to_content(img)
 
@@ -201,7 +272,11 @@ def main() -> int:
     parser.add_argument("--max-height", type=int, default=None, help="Optional max character height in pixels (default: floor_y - 4)")
     parser.add_argument("--floor-y", type=int, default=FLOOR_Y, help="Bottom foot anchor Y in px (default: 230)")
     parser.add_argument("--max-hole-area", type=int, default=DEFAULT_MAX_HOLE_AREA, help="Warn/heal enclosed transparent holes <= N px (default: 40)")
+    parser.add_argument("--canvas-w", type=int, default=CANVAS_W, help="Frame width in px (default: 180)")
+    parser.add_argument("--canvas-h", type=int, default=CANVAS_H, help="Frame height in px (default: 240)")
     parser.add_argument("--orig-ref", dest="orig_ref", default=None, help="Optional unkeyed reference PNG/dir matching frame size for auto-healing small interior holes")
+    parser.add_argument("--defringe-light", action="store_true", default=False, help="Peel bright low-saturation anti-alias halo pixels on the exterior outline edge (protects eyes & warm/saturated colors)")
+    parser.add_argument("--defringe-passes", type=int, default=2, help="Number of outer-edge defringe passes when --defringe-light is enabled (default: 2)")
     args = parser.parse_args()
 
     role_id = str(args.role).strip()
@@ -219,11 +294,14 @@ def main() -> int:
             return candidate if candidate.is_file() else None
         return None
 
+    canvas_w = int(args.canvas_w)
+    canvas_h = int(args.canvas_h)
+
     normalized = [
         normalize_frame(
             p,
-            canvas_w=CANVAS_W,
-            canvas_h=CANVAS_H,
+            canvas_w=canvas_w,
+            canvas_h=canvas_h,
             floor_y=args.floor_y,
             target_height=args.target_height,
             max_height=args.max_height,
@@ -231,14 +309,16 @@ def main() -> int:
             scale=args.scale,
             max_hole_area=args.max_hole_area,
             orig_ref_path=resolve_orig_ref(p),
+            defringe_light=args.defringe_light,
+            defringe_passes=args.defringe_passes,
         )
         for p in frame_paths
     ]
 
-    strip_w = CANVAS_W * len(normalized)
-    strip = Image.new("RGBA", (strip_w, CANVAS_H), (0, 0, 0, 0))
+    strip_w = canvas_w * len(normalized)
+    strip = Image.new("RGBA", (strip_w, canvas_h), (0, 0, 0, 0))
     for i, frame in enumerate(normalized):
-        strip.paste(frame, (i * CANVAS_W, 0), frame)
+        strip.paste(frame, (i * canvas_w, 0), frame)
 
     if args.output_path:
         out_path = Path(args.output_path)
@@ -266,8 +346,11 @@ def main() -> int:
     }
     if args.flip_x:
         meta["flipX"] = True
+    if canvas_w != CANVAS_W or canvas_h != CANVAS_H:
+        meta["frameWidth"] = canvas_w
+        meta["frameHeight"] = canvas_h
 
-    print(f"Saved: {out_path} ({strip_w}x{CANVAS_H}, {len(normalized)} frames)")
+    print(f"Saved: {out_path} ({strip_w}x{canvas_h}, {len(normalized)} frames)")
     print("theme.json clip snippet:")
     print(json.dumps({clip_name: meta}, indent=2, ensure_ascii=False))
     return 0

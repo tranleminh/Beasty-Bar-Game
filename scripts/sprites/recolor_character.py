@@ -86,6 +86,8 @@ def build_red_costume_mask(
     arr: np.ndarray,
     protect_above_y: int | None,
     protect_mask: np.ndarray | None,
+    protect_boxes: list[tuple[int, int, int, int]],
+    frame_w: int,
     min_chroma: float,
     hue_low: float,
     hue_high: float,
@@ -111,6 +113,21 @@ def build_red_costume_mask(
         h = arr.shape[0]
         y_indices = np.arange(h)[:, None]
         mask &= y_indices >= protect_above_y
+
+    # Apply per-frame rectangular box protections (x0, y0, x1, y1), e.g. horizontal flying dragon head
+    if protect_boxes:
+        h, w = arr.shape[0], arr.shape[1]
+        step = frame_w if (frame_w > 0 and w % frame_w == 0) else w
+        num_frames = max(1, w // step)
+        for x0, y0, x1, y1 in protect_boxes:
+            for fi in range(num_frames):
+                base_x = fi * step
+                bx0 = max(base_x, base_x + max(0, x0))
+                bx1 = min(base_x + step, base_x + min(step, x1))
+                by0 = max(0, y0)
+                by1 = min(h, y1)
+                if bx1 > bx0 and by1 > by0:
+                    mask[by0:by1, bx0:bx1] = False
 
     if protect_mask is not None:
         # Tile protect_mask horizontally if strip is multi-frame and mask is single-frame
@@ -204,7 +221,11 @@ def save_preview_4p(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Recolor P1 costume clips into P2/P3/P4 WebP strips.")
     parser.add_argument("--role", required=True, help="Role numeric ID (1..12, e.g. 12 for Thin)")
+    parser.add_argument("--clip", default=None, help="Optional single clip stem to recolor (e.g. dash); default: all clips")
+    parser.add_argument("--frame-w", type=int, default=CANVAS_W, help="Single-frame width in px for preview & protect-box tiling (default: 180)")
+    parser.add_argument("--frame-h", type=int, default=CANVAS_H, help="Single-frame height in px for preview (default: 240)")
     parser.add_argument("--protect-above-y", type=int, default=None, help="Protect pixels with y < this value (e.g. rooster comb)")
+    parser.add_argument("--protect-box", action="append", default=[], help="Protect per-frame rectangle x0,y0,x1,y1 (exclusive max); repeatable")
     parser.add_argument("--protect-mask", default=None, help="Optional PNG mask (white/alpha>0 = protected from recolor)")
     parser.add_argument("--min-chroma", type=float, default=0.075, help="Minimum OKLab chroma to treat as costume red (default: 0.075)")
     parser.add_argument("--hue-low", type=float, default=-28.0, help="Lower OKLab hue bound in degrees (default: -28)")
@@ -221,9 +242,20 @@ def main() -> int:
         return 1
 
     clips = sorted(p for p in p1_dir.iterdir() if p.is_file() and p.suffix.lower() in {".webp", ".png"})
+    if args.clip:
+        wanted = str(args.clip).strip()
+        clips = [p for p in clips if p.stem == wanted]
     if not clips:
-        print(f"ERROR: No .webp/.png clips found in {p1_dir}", file=sys.stderr)
+        print(f"ERROR: No matching .webp/.png clips found in {p1_dir}", file=sys.stderr)
         return 1
+
+    protect_boxes: list[tuple[int, int, int, int]] = []
+    for raw_box in args.protect_box:
+        parts = [int(v.strip()) for v in raw_box.split(",")]
+        if len(parts) != 4:
+            print("ERROR: --protect-box must be x0,y0,x1,y1", file=sys.stderr)
+            return 1
+        protect_boxes.append((parts[0], parts[1], parts[2], parts[3]))
 
     protect_mask: np.ndarray | None = None
     if args.protect_mask:
@@ -243,6 +275,8 @@ def main() -> int:
             src_arr,
             protect_above_y=args.protect_above_y,
             protect_mask=protect_mask,
+            protect_boxes=protect_boxes,
+            frame_w=args.frame_w,
             min_chroma=args.min_chroma,
             hue_low=args.hue_low,
             hue_high=args.hue_high,
@@ -257,7 +291,7 @@ def main() -> int:
             variants[pid] = recolored
 
         preview_path = preview_dir / f"preview_{role_id}_{clip_name}_4p.png"
-        save_preview_4p(variants, preview_path)
+        save_preview_4p(variants, preview_path, frame_w=args.frame_w, frame_h=args.frame_h)
         pct = (float(np.count_nonzero(mask)) / max(1, int(np.count_nonzero(src_arr[:, :, 3] >= 128)))) * 100.0
         print(f"Recolored {clip_name}: {pct:.1f}% opaque pixels swapped -> P2/P3/P4 | Preview: {preview_path}")
 

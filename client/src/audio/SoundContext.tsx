@@ -42,6 +42,8 @@ const SFX_VOLUME: Record<SfxId, number> = {
   kick_thunder: 0.34,
   enter_gate: 0.3,
   victory: 0.36,
+  dragon_roar_front: 0.48,
+  dragon_roar_rear: 0.46,
 };
 
 interface SoundContextValue {

@@ -66,6 +66,11 @@ import {
   type SelectionStep,
 } from "../components/game/interaction";
 import { useAnimationPlayer } from "../components/game/useAnimationPlayer";
+import {
+  createDragonScenarioState,
+  DRAGON_SCENARIOS,
+  type DragonScenarioId,
+} from "../utils/dragonTestScenarios";
 
 type BoardMode = "local" | "sandbox";
 type SandboxPreset =
@@ -186,6 +191,55 @@ function createLocalMatch(playerCount: 2 | 3 | 4 = 2): GameState {
       p4: "Người chơi 4",
     },
   });
+}
+
+const FOUR_CARDS_SHOWCASE_ROLES: readonly AnimalRoleId[] = [
+  "12_apex",
+  "11_charger",
+  "10_predator",
+  "02_banisher",
+];
+
+type ShowcaseMode = "none" | "thin_4p" | "four_cards";
+
+function createFourCardsShowcaseState(ownerId: PlayerId): GameState {
+  const makeCard = (
+    id: string,
+    roleId: AnimalRoleId,
+  ): CardInstance => ({
+    id,
+    ownerId,
+    roleId,
+    playedOnTurn: 1,
+  });
+
+  const hand = FOUR_CARDS_SHOWCASE_ROLES.map((roleId) =>
+    makeCard(`showcase-4cards-hand-${ownerId}-${roleId}`, roleId),
+  );
+  const queue = FOUR_CARDS_SHOWCASE_ROLES.map((roleId) =>
+    makeCard(`showcase-4cards-queue-${ownerId}-${roleId}`, roleId),
+  );
+
+  return {
+    gameId: `local-4cards-showcase-${ownerId}`,
+    status: "playing",
+    playerOrder: ["p1", "p2", "p3", "p4"],
+    currentTurn: "p1",
+    turnNumber: 1,
+    stageReversed: false,
+    players: {
+      p1: { id: "p1", name: "Người chơi 1", hand, deck: [] },
+      p2: { id: "p2", name: "Người chơi 2", hand: [], deck: [] },
+      p3: { id: "p3", name: "Người chơi 3", hand: [], deck: [] },
+      p4: { id: "p4", name: "Người chơi 4", hand: [], deck: [] },
+    },
+    queue,
+    gateZone: [],
+    banishedZone: [],
+    scores: calculateScores([], ["p1", "p2", "p3", "p4"]),
+    winner: null,
+    winners: [],
+  };
 }
 
 function createThinShowcaseState(): GameState {
@@ -617,9 +671,15 @@ export function GameBoardPage({
   // Mặc định mở thẳng Ván Local để chơi trọn vẹn 12 lá/bên
   const [mode, setMode] = useState<BoardMode>("local");
   const [localPlayerCount, setLocalPlayerCount] = useState<2 | 3 | 4>(2);
-  const [isThinShowcase, setIsThinShowcase] = useState(false);
+  const [showcaseMode, setShowcaseMode] = useState<ShowcaseMode>("none");
+  const [showcaseOwner, setShowcaseOwner] = useState<PlayerId>("p1");
+  const isShowcaseActive = showcaseMode !== "none";
   const [sandboxGroup, setSandboxGroup] = useState<0 | 1 | 2>(2);
   const [sandboxPreset, setSandboxPreset] = useState<SandboxPreset>("endgame");
+  const [showDragonPanel, setShowDragonPanel] = useState(false);
+  const [activeDragonScenario, setActiveDragonScenario] =
+    useState<DragonScenarioId>("dragon_vs_monkey");
+  const [showSpawnBoxDebug, setShowSpawnBoxDebug] = useState(false);
 
   const [gameState, setGameState] = useState<GameState>(() =>
     online ? hydrateSanitizedState(online.sanitizedState) : createLocalMatch(),
@@ -944,7 +1004,7 @@ export function GameBoardPage({
     playTurnCue,
   ]);
   const canPlayNow =
-    !isThinShowcase &&
+    !isShowcaseActive &&
     !isAnimating &&
     !awaitingServer &&
     displayState.status === "playing" &&
@@ -952,7 +1012,7 @@ export function GameBoardPage({
 
   const handleCardSelect = useCallback(
     (card: CardInstance) => {
-      if (isThinShowcase || !canPlayNow) return;
+      if (isShowcaseActive || !canPlayNow) return;
       setErrorMsg(null);
       setSelection((prev) => {
         if (prev.phase !== "idle" && prev.card.id === card.id) {
@@ -961,7 +1021,7 @@ export function GameBoardPage({
         return startCardSelection(gameStateRef.current, card);
       });
     },
-    [isThinShowcase, canPlayNow],
+    [isShowcaseActive, canPlayNow],
   );
 
   const handleQueueTargetClick = useCallback(
@@ -1153,7 +1213,7 @@ export function GameBoardPage({
   };
 
   const switchMode = (nextMode: BoardMode) => {
-    setIsThinShowcase(false);
+    setShowcaseMode("none");
     setMode(nextMode);
     if (nextMode === "local") {
       applyFreshState(
@@ -1169,7 +1229,7 @@ export function GameBoardPage({
   };
 
   const switchLocalPlayerCount = (count: 2 | 3 | 4) => {
-    setIsThinShowcase(false);
+    setShowcaseMode("none");
     setLocalPlayerCount(count);
     setMode("local");
     applyFreshState(
@@ -1179,21 +1239,56 @@ export function GameBoardPage({
   };
 
   const toggleThinShowcase = () => {
-    if (isThinShowcase) {
+    if (showcaseMode === "thin_4p") {
       switchLocalPlayerCount(localPlayerCount);
       return;
     }
     setMode("local");
-    setIsThinShowcase(true);
+    setShowcaseMode("thin_4p");
     applyFreshState(
       createThinShowcaseState(),
       "Scene trưng bày Thìn 4P — Chỉ xem tổng quan hình ảnh (tắt luật & không đánh bài).",
     );
   };
 
+  const loadDragonScenario = (scenarioId: DragonScenarioId) => {
+    const meta = DRAGON_SCENARIOS.find((s) => s.id === scenarioId);
+    setMode("local");
+    setShowcaseMode("none");
+    setShowDragonPanel(true);
+    setActiveDragonScenario(scenarioId);
+    applyFreshState(
+      createDragonScenarioState(scenarioId),
+      meta ? `[Test Rồng] ${meta.title} — ${meta.hint}` : null,
+    );
+  };
+
+  const toggleFourCardsShowcase = () => {
+    if (showcaseMode === "four_cards") {
+      switchLocalPlayerCount(localPlayerCount);
+      return;
+    }
+    setMode("local");
+    setShowcaseMode("four_cards");
+    applyFreshState(
+      createFourCardsShowcaseState(showcaseOwner),
+      `Scene trưng bày 4 Lá Bài (${showcaseOwner.toUpperCase()}) — Thìn · Sửu · Dần · Dậu (tắt luật & không đánh bài).`,
+    );
+  };
+
+  const changeFourCardsOwner = (pid: PlayerId) => {
+    setShowcaseOwner(pid);
+    if (showcaseMode === "four_cards") {
+      applyFreshState(
+        createFourCardsShowcaseState(pid),
+        `Scene trưng bày 4 Lá Bài (${pid.toUpperCase()}) — Thìn · Sửu · Dần · Dậu (tắt luật & không đánh bài).`,
+      );
+    }
+  };
+
   const handlePlayAgain = () => {
     playSfx("card_play");
-    setIsThinShowcase(false);
+    setShowcaseMode("none");
     if (mode === "local") {
       applyFreshState(
         createLocalMatch(localPlayerCount),
@@ -1422,7 +1517,9 @@ export function GameBoardPage({
               ? "Sandbox"
               : `Local ${displayState.playerOrder.length}P`
         }
-        onToggleSpeed={() => setSpeed((s) => (s === 1 ? 1.5 : 1))}
+        onToggleSpeed={() =>
+          setSpeed((s) => (s === 1 ? 1.5 : s === 1.5 ? 0.5 : 1))
+        }
         onBack={onBack}
         onOpenCheatsheet={() => setShowCheatsheet(true)}
       />
@@ -1467,7 +1564,7 @@ export function GameBoardPage({
                       type="button"
                       onClick={() => switchLocalPlayerCount(cnt)}
                       className={`cursor-pointer px-1.5 py-0.5 font-bold transition-colors sm:px-2 ${
-                        !isThinShowcase && localPlayerCount === cnt
+                        !isShowcaseActive && localPlayerCount === cnt
                           ? "bg-amber-400 text-black"
                           : "text-amber-200/80 hover:bg-white/10"
                       }`}
@@ -1480,12 +1577,42 @@ export function GameBoardPage({
                     onClick={toggleThinShowcase}
                     title="Scene xem tổng quan 4 Thìn (4 màu trên tay + 4 màu trên sân, không áp luật chơi)"
                     className={`cursor-pointer border-l border-amber-400/40 px-1.5 py-0.5 font-bold transition-colors sm:px-2 ${
-                      isThinShowcase
+                      showcaseMode === "thin_4p"
                         ? "bg-rose-500 text-white"
                         : "text-rose-200/90 hover:bg-white/10"
                     }`}
                   >
                     Thìn 4P
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleFourCardsShowcase}
+                    title="Scene xem tổng quan 4 lá bài pre-baked: Thìn, Sửu, Dần, Dậu (đổi màu P1–P4, không áp luật chơi)"
+                    className={`cursor-pointer border-l border-amber-400/40 px-1.5 py-0.5 font-bold transition-colors sm:px-2 ${
+                      showcaseMode === "four_cards"
+                        ? "bg-emerald-500 text-black"
+                        : "text-emerald-200/90 hover:bg-white/10"
+                    }`}
+                  >
+                    4 Lá Bài
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!showDragonPanel) {
+                        loadDragonScenario(activeDragonScenario);
+                      } else {
+                        setShowDragonPanel(false);
+                      }
+                    }}
+                    title="Mở bộ 6 kịch bản test animation Thìn (Move, Dash, vs Khỉ, vs Rồng, Bị đuổi, Full #5)"
+                    className={`cursor-pointer border-l border-amber-400/40 px-1.5 py-0.5 font-bold transition-colors sm:px-2 ${
+                      showDragonPanel
+                        ? "bg-cyan-400 text-black"
+                        : "text-cyan-200/90 hover:bg-white/10"
+                    }`}
+                  >
+                    Test Rồng
                   </button>
                 </div>
               )}
@@ -1546,37 +1673,108 @@ export function GameBoardPage({
         )}
       </div>
 
+      {/* Bộ chọn nhanh 6 kịch bản test animation của Thìn (chỉ hiện khi bật Test Rồng ở Local Playtest) */}
+      {!online && mode === "local" && showDragonPanel && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-y border-cyan-400/45 bg-slate-950/90 px-2 py-1 text-xs sm:px-4">
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="mr-1 font-bold text-cyan-300">
+              Dragon Scenarios:
+            </span>
+            {DRAGON_SCENARIOS.map((sc) => {
+              const active = activeDragonScenario === sc.id;
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => loadDragonScenario(sc.id)}
+                  title={sc.title}
+                  className={`cursor-pointer border px-1.5 py-0.5 font-bold transition-colors ${
+                    active
+                      ? "border-cyan-200 bg-cyan-400 text-black"
+                      : "border-cyan-400/40 bg-black/50 text-cyan-100/90 hover:bg-cyan-950"
+                  }`}
+                >
+                  {sc.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => loadDragonScenario(activeDragonScenario)}
+              title="Đặt lại / phát lại kịch bản hiện tại"
+              className="cursor-pointer border border-amber-300/60 bg-black/50 px-1.5 py-0.5 font-bold text-amber-200 hover:bg-white/10"
+            >
+              ↺ Replay
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSpawnBoxDebug((v) => !v)}
+              title="Hiện/ẩn khung debug của Invisible Spawn Box cạnh ô #5"
+              className={`cursor-pointer border px-1.5 py-0.5 font-bold transition-colors ${
+                showSpawnBoxDebug
+                  ? "border-cyan-200 bg-cyan-500/30 text-cyan-200"
+                  : "border-white/30 bg-black/50 text-white/75 hover:bg-white/10"
+              }`}
+            >
+              Spawn Box {showSpawnBoxDebug ? "ON" : "OFF"}
+            </button>
+            <div className="flex overflow-hidden border border-white/30 bg-black/50">
+              {([0.5, 1, 1.5] as const).map((spd) => (
+                <button
+                  key={spd}
+                  type="button"
+                  onClick={() => setSpeed(spd)}
+                  className={`cursor-pointer px-1.5 py-0.5 font-bold ${
+                    speed === spd
+                      ? "bg-amber-400 text-black"
+                      : "text-amber-100/75 hover:bg-white/10"
+                  }`}
+                >
+                  {spd}x
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Dải 1-3 Đối thủ xoay theo vòng chơi từ sau viewerId */}
       <OpponentStrip opponents={orderedOpponents} />
 
       {/* Thanh thông báo cố định h-6 */}
       <div
         ref={logBarRef}
-        className={`flex h-6 shrink-0 items-center justify-center truncate px-3 text-center text-xs transition-colors sm:text-sm ${
-          errorMsg
-            ? "bg-rose-950/90 text-rose-200"
-            : isSelfDisconnected
-              ? "animate-pulse bg-rose-950/90 font-bold text-rose-200"
-              : isOpponentDisconnected
-                ? "animate-pulse bg-amber-900/85 font-bold text-amber-100"
-                : animFx.bannerText
-                  ? "bg-amber-500/25 font-bold text-amber-200"
-                  : lastTurnLog
-                    ? "bg-black/45 text-amber-200/90"
-                    : "bg-transparent text-transparent"
+        className={`flex h-6 shrink-0 items-center justify-center gap-2 truncate px-3 text-center text-xs transition-colors sm:text-sm ${
+          showcaseMode === "four_cards"
+            ? "bg-black/55 text-emerald-200"
+            : errorMsg
+              ? "bg-rose-950/90 text-rose-200"
+              : isSelfDisconnected
+                ? "animate-pulse bg-rose-950/90 font-bold text-rose-200"
+                : isOpponentDisconnected
+                  ? "animate-pulse bg-amber-900/85 font-bold text-amber-100"
+                  : animFx.bannerText
+                    ? "bg-amber-500/25 font-bold text-amber-200"
+                    : lastTurnLog
+                      ? "bg-black/45 text-amber-200/90"
+                      : "bg-transparent text-transparent"
         }`}
       >
-        {errorMsg
-          ? `⚠ ${errorMsg}`
-          : isSelfDisconnected
-            ? "⚠ Mất kết nối mạng — Đang tự động kết nối lại..."
-            : isOpponentDisconnected
-              ? "⏳ Đối thủ đang kết nối lại..."
-              : animFx.bannerText
-                ? `▶ ${animFx.bannerText}`
-                : lastTurnLog
-                  ? lastTurnLog
-                  : "\u00A0"}
+        {showcaseMode === "four_cards"
+          ? `Scene 4 Lá Bài (${getPlayerColor(showcaseOwner).shortLabel}) — Thìn · Sửu · Dần · Dậu · Chỉ xem (tắt luật chơi)`
+          : errorMsg
+            ? `⚠ ${errorMsg}`
+            : isSelfDisconnected
+              ? "⚠ Mất kết nối mạng — Đang tự động kết nối lại..."
+              : isOpponentDisconnected
+                ? "⏳ Đối thủ đang kết nối lại..."
+                : animFx.bannerText
+                  ? `▶ ${animFx.bannerText}`
+                  : lastTurnLog
+                    ? lastTurnLog
+                    : "\u00A0"}
       </div>
 
       {/* KHU VỰC 2: Sân khấu trung tâm */}
@@ -1596,6 +1794,7 @@ export function GameBoardPage({
         validTargetIds={validTargetIds}
         selectedTargetId={selectedTargetId}
         mimicSourceId={mimicSourceId}
+        showSpawnBoxDebug={showSpawnBoxDebug}
         onSelectTarget={handleQueueTargetClick}
         onInspect={handleInspectQueueRole}
         onHoverRole={handleHoverRole}
@@ -1695,6 +1894,70 @@ export function GameBoardPage({
                     Bộ còn: <strong>{myPlayer.deck.length}</strong>
                   </span>
                 </div>
+              </div>
+            ) : showcaseMode === "four_cards" ? (
+              <div
+                className={`flex h-full w-full items-center justify-between gap-2 ${
+                  is2kPc
+                    ? "text-xl"
+                    : isWideHandTray
+                      ? "text-lg"
+                      : "text-xs sm:text-base"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-amber-200">
+                    Chọn màu người chơi:
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {ALL_PLAYER_IDS.map((pid) => {
+                      const pColor = getPlayerColor(pid);
+                      const active = showcaseOwner === pid;
+                      const labelMap: Record<PlayerId, string> = {
+                        p1: "P1 · Đỏ",
+                        p2: "P2 · Xanh",
+                        p3: "P3 · Cam",
+                        p4: "P4 · Tím",
+                      };
+                      return (
+                        <button
+                          key={pid}
+                          type="button"
+                          onClick={() => changeFourCardsOwner(pid)}
+                          style={{
+                            backgroundColor: active
+                              ? pColor.badgeBg
+                              : "rgba(0,0,0,0.45)",
+                            borderColor: pColor.border,
+                            color: active ? pColor.badgeText : pColor.border,
+                          }}
+                          className={`cursor-pointer border-2 px-2.5 py-0.5 leading-tight font-bold transition-all sm:px-3 ${
+                            active
+                              ? "shadow-[0_0_10px_rgba(253,224,71,0.45)]"
+                              : "opacity-80 hover:opacity-100"
+                          }`}
+                        >
+                          <span className="hidden sm:inline">
+                            {labelMap[pid]}
+                          </span>
+                          <span className="sm:hidden">{pColor.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <span
+                  className={`hidden min-w-0 truncate text-right opacity-75 md:inline ${
+                    is2kPc
+                      ? "text-lg"
+                      : isWideHandTray
+                        ? "text-base"
+                        : "text-xs sm:text-sm"
+                  }`}
+                >
+                  Bấm &ldquo;?&rdquo; hoặc di chuột để kiểm tra kỹ năng
+                </span>
               </div>
             ) : selection.phase !== "idle" &&
               selection.phase !== "choose_jump" ? (
@@ -1833,7 +2096,7 @@ export function GameBoardPage({
                         spriteSize={handSprite}
                         compact={isCompactHand}
                         selected={!isAnimating && selectedCardId === card.id}
-                        disabled={!canPlayNow && !isThinShowcase}
+                        disabled={!canPlayNow && !isShowcaseActive}
                         onSelect={handleCardSelect}
                         onInspect={handleInspectHandCard}
                         onHoverRole={handleHoverRole}

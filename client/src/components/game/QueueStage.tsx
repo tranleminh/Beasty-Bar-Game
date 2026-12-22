@@ -1,4 +1,12 @@
-import { memo, useMemo, useRef, type PointerEvent, type RefObject } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 import { LayoutGroup, motion } from "framer-motion";
 import {
   ANIMAL_ROLE_SPECS,
@@ -16,7 +24,11 @@ import { VfxSprite } from "../VfxSprite";
 import { AbilityDescription } from "./AbilityDescription";
 import type { PlaybackSpeed } from "./TopBar";
 import type { InspectableZone } from "./ZoneCardsModal";
-import { EMPTY_ANIM_FX, type AnimationFxState } from "./useAnimationPlayer";
+import {
+  EMPTY_ANIM_FX,
+  type AnimationFxState,
+  type CardChoreography,
+} from "./useAnimationPlayer";
 
 interface QueueStageProps {
   state: GameState;
@@ -29,6 +41,7 @@ interface QueueStageProps {
   validTargetIds?: readonly string[];
   selectedTargetId?: string | null;
   mimicSourceId?: string | null;
+  showSpawnBoxDebug?: boolean;
   onSelectTarget?: (card: CardInstance) => void;
   onInspect: (roleId: AnimalRoleId, ownerId?: PlayerId) => void;
   onHoverRole: (roleId: AnimalRoleId | null) => void;
@@ -73,6 +86,9 @@ const QueueSlotCard = memo(function QueueSlotCard({
   stageReversed = false,
   clip,
   cardFlipX = false,
+  replayNonce = 0,
+  choreography,
+  slotStepPx = 120,
   dashVfx = false,
   onSelectTarget,
   onInspect,
@@ -94,6 +110,9 @@ const QueueSlotCard = memo(function QueueSlotCard({
   stageReversed?: boolean;
   clip?: SpriteAnimClip;
   cardFlipX?: boolean;
+  replayNonce?: number;
+  choreography?: CardChoreography;
+  slotStepPx?: number;
   dashVfx?: boolean;
   onSelectTarget?: (card: CardInstance) => void;
   onInspect: (roleId: AnimalRoleId, ownerId?: PlayerId) => void;
@@ -145,33 +164,74 @@ const QueueSlotCard = memo(function QueueSlotCard({
   };
 
   // Trạng thái chuyển động đặc trưng cho từng loại event & chọn mục tiêu
-  const motionAnimate = isEnteringGate
-    ? { x: 34, y: -32, scale: 1.15, opacity: 0.15, rotate: 0 }
-    : isBanishing
-      ? { x: -12, y: 42, scale: 0.72, opacity: 0.15, rotate: -22 }
-      : isJumping
-        ? { x: 0, y: [0, -28, 0], scale: 1.06, opacity: 1, rotate: 0 }
-        : isValidTarget
-          ? { x: 0, y: -6, scale: 1.05, opacity: 1, rotate: 0 }
-          : isSelectedTarget
-            ? { x: 0, y: -6, scale: 1, opacity: 1, rotate: 0 }
-            : { x: 0, y: 0, scale: 1, opacity: 1, rotate: 0 };
+  // Hướng về phía Cổng #1: bình thường = +X (phải), Đảo Cổng Hợi = -X (trái)
+  const towardGateSign = stageReversed ? -1 : 1;
+  const fxDuration = speed === 0.5 ? 0.72 : speed === 1 ? 0.48 : 0.34 / speed;
+  const layoutDuration =
+    choreography !== undefined
+      ? 0
+      : speed === 0.5
+        ? 0.56
+        : speed === 1
+          ? 0.38
+          : 0.24 / speed;
 
-  // UX-01: Làm mượt tốc độ chuyển động ở mốc 1x để đỡ chóng mặt, giữ nguyên độ nhanh ở 1.5x
-  const fxDuration = speed === 1 ? 0.48 : 0.34 / speed;
-  const layoutDuration = speed === 1 ? 0.38 : 0.24 / speed;
+  const choreoEase =
+    choreography?.ease === "linear"
+      ? "linear"
+      : choreography?.ease === "easeIn"
+        ? "easeIn"
+        : choreography?.ease === "easeInOut"
+          ? "easeInOut"
+          : "easeOut";
+
+  const motionAnimate = choreography
+    ? {
+        x: (choreography.slotShift ?? 0) * slotStepPx * towardGateSign,
+        y: choreography.y ?? 0,
+        scale: choreography.scale ?? 1,
+        opacity: choreography.opacity ?? 1,
+        rotate: 0,
+      }
+    : isEnteringGate
+      ? { x: 34 * towardGateSign, y: -32, scale: 1.15, opacity: 0.15, rotate: 0 }
+      : isBanishing
+        ? { x: -12 * towardGateSign, y: 42, scale: 0.72, opacity: 0.15, rotate: -22 * towardGateSign }
+        : isJumping
+          ? { x: 0, y: [0, -28, 0], scale: 1.06, opacity: 1, rotate: 0 }
+          : isValidTarget
+            ? { x: 0, y: -6, scale: 1.05, opacity: 1, rotate: 0 }
+            : isSelectedTarget
+              ? { x: 0, y: -6, scale: 1, opacity: 1, rotate: 0 }
+              : { x: 0, y: 0, scale: 1, opacity: 1, rotate: 0 };
+
+  const motionTransition = choreography
+    ? choreography.instant
+      ? { duration: 0 }
+      : {
+          duration: (choreography.durationMs ?? Math.round(fxDuration * 1000)) / 1000,
+          ease: choreoEase as "linear" | "easeIn" | "easeOut" | "easeInOut",
+        }
+    : { duration: fxDuration, ease: "easeOut" as const };
+
+  const elevatedZ =
+    isActing || dashVfx || clip === "roar_front" || clip === "roar_rear" || clip === "flee"
+      ? "z-30"
+      : choreography
+        ? "z-20"
+        : "z-10";
 
   return (
     <motion.div
       layout="position"
       layoutId={`queue-card-${card.id}`}
       transition={{ layout: { duration: layoutDuration, ease: "easeOut" } }}
-      className="relative flex flex-col items-center select-none"
+      className={`relative flex flex-col items-center select-none ${elevatedZ}`}
     >
       <motion.div
         initial={false}
         animate={motionAnimate}
-        transition={{ duration: fxDuration, ease: "easeOut" }}
+        transition={motionTransition}
         role="button"
         tabIndex={isDisabledInTargetMode ? -1 : 0}
         aria-disabled={isDisabledInTargetMode}
@@ -252,15 +312,13 @@ const QueueSlotCard = memo(function QueueSlotCard({
               ? "ring-2 ring-yellow-200 shadow-[0_0_12px_rgba(254,240,138,0.75)]"
               : isBanishing
                 ? "ring-2 ring-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.75)]"
-                : isActing
-                  ? "ring-2 ring-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.7)]"
-                  : isValidTarget
-                    ? "ring-2 ring-cyan-300"
-                    : isSelectedTarget
-                      ? "ring-2 ring-amber-300"
-                      : isMimicSource
-                        ? "ring-2 ring-sky-400"
-                        : ""
+                : isValidTarget
+                  ? "ring-2 ring-cyan-300"
+                  : isSelectedTarget
+                    ? "ring-2 ring-amber-300"
+                    : isMimicSource
+                      ? "ring-2 ring-sky-400"
+                      : ""
             : ""
         }`}
       >
@@ -332,6 +390,8 @@ const QueueSlotCard = memo(function QueueSlotCard({
               clip ??
               (isActing || isSelectedTarget || isMimicSource ? "skill" : "idle")
             }
+            replayNonce={replayNonce}
+            playbackSpeed={speed}
             dashVfx={dashVfx}
             flipX={stageReversed !== cardFlipX}
             mode={
@@ -384,6 +444,7 @@ export function QueueStage({
   validTargetIds = [],
   selectedTargetId = null,
   mimicSourceId = null,
+  showSpawnBoxDebug = false,
   onSelectTarget,
   onInspect,
   onHoverRole,
@@ -395,6 +456,23 @@ export function QueueStage({
   const gateUrl = useThemeAsset(theme?.boardAssets?.gate);
   const queuePathUrl = useThemeAsset(theme?.boardAssets?.queuePath);
   const banishedUrl = useThemeAsset(theme?.boardAssets?.banished);
+
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [slotStepPx, setSlotStepPx] = useState<number>(Math.max(spriteSize + 8, 80));
+
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setSlotStepPx(w / 5);
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [spriteSize]);
 
   const validSet = useMemo(() => new Set(validTargetIds), [validTargetIds]);
   const actingSet = useMemo(
@@ -749,7 +827,35 @@ export function QueueStage({
             </div>
 
             <LayoutGroup id={`queue-stage-${state.gameId}`}>
-              <div className="relative z-10 grid w-full grid-cols-5 items-end gap-0.5 px-0.5 pt-5 pb-1.5 sm:gap-2 sm:px-2 sm:pt-6 sm:pb-2">
+              <div
+                ref={gridRef}
+                className="relative z-10 grid w-full grid-cols-5 items-end gap-0.5 px-0.5 pt-5 pb-1.5 sm:gap-2 sm:px-2 sm:pt-6 sm:pb-2"
+              >
+                {/* Invisible Spawn Box đặt ngay sát phía sau ô #5 (tự đảo đầu khi Đảo Cổng Hợi) */}
+                <div
+                  aria-hidden="true"
+                  style={{
+                    width: Math.max(spriteSize + 4, Math.round(slotStepPx)),
+                    height: Math.round((spriteSize * 4) / 3),
+                    ...(isReversed
+                      ? { right: -Math.round(slotStepPx) }
+                      : { left: -Math.round(slotStepPx) }),
+                  }}
+                  className={`pointer-events-none absolute bottom-7 z-20 flex flex-col items-center justify-center transition-opacity ${
+                    showSpawnBoxDebug
+                      ? "border-2 border-dashed border-cyan-300 bg-cyan-400/15 opacity-100"
+                      : "opacity-0"
+                  }`}
+                >
+                  {showSpawnBoxDebug && (
+                    <span className="bg-black/80 px-1 py-0.5 text-center text-[10px] leading-tight font-bold tracking-wider text-cyan-200">
+                      SPAWN BOX
+                      <br />
+                      {isReversed ? "← VÀO" : "VÀO →"}
+                    </span>
+                  )}
+                </div>
+
                 {displaySlots.map(({ queueIndex, slotPos, isDanger, isGate }) => {
                   const rawCard = state.queue[queueIndex];
                   const card =
@@ -785,6 +891,9 @@ export function QueueStage({
                           stageReversed={isReversed}
                           clip={animFx.cardClips?.[card.id]}
                           cardFlipX={Boolean(animFx.cardFlipX?.[card.id])}
+                          replayNonce={animFx.cardReplayNonce?.[card.id] ?? 0}
+                          choreography={animFx.cardMotion?.[card.id]}
+                          slotStepPx={slotStepPx}
                           dashVfx={dashVfxSet.has(card.id)}
                           onSelectTarget={onSelectTarget}
                           onInspect={onInspect}

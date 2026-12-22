@@ -67,10 +67,15 @@ export const SPRITE_ANIM_CLIPS: readonly SpriteAnimClip[] = [
 ] as const;
 
 export interface SpriteClipMeta {
+  /** Tên file riêng trong thư mục role (mặc định "{clip}.webp") */
+  file?: string;
   frames: number;
   fps?: number;
   loop?: boolean;
   flipX?: boolean;
+  /** Kích thước khung riêng cho clip này (VD dash ngang 300x240); fallback về meta.frameWidth/frameHeight */
+  frameWidth?: number;
+  frameHeight?: number;
 }
 
 export interface ResolvedSpriteClip {
@@ -87,6 +92,9 @@ export interface ResolvedSpriteClip {
   flipX: boolean;
   frameWidth: number;
   frameHeight: number;
+  /** Kích thước khung gốc của nhân vật (thường 180x240) để giữ ô hàng chờ cố định khi clip rộng hơn */
+  baseFrameWidth: number;
+  baseFrameHeight: number;
   scaleAdjust: number;
 }
 
@@ -280,6 +288,8 @@ export const SFX_IDS = [
   "kick_thunder",
   "enter_gate",
   "victory",
+  "dragon_roar_front",
+  "dragon_roar_rear",
 ] as const;
 export type SfxId = (typeof SFX_IDS)[number];
 

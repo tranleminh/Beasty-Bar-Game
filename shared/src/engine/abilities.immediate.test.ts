@@ -295,12 +295,12 @@ describe("Ticket 1.3: Immediate Non-Targeted Abilities (6 Roles)", () => {
       expect(events.map((e) => e.type)).toEqual(["CARD_PLAYED"]);
     });
 
-    it("banishes 12_apex & 11_charger and moves all 04_swarm to front (newest first)", () => {
+    it("banishes 11_charger & 10_predator (12_apex is immune) and moves all 04_swarm to front (newest first)", () => {
       const newSwarm = makeCard("p2", "04_swarm", null);
       const state = makeScenarioState({
         queue: [
           makeCard("p1", "12_apex"),
-          makeCard("p1", "07_blocker"),
+          makeCard("p1", "10_predator"),
           makeCard("p1", "04_swarm"),
           makeCard("p2", "11_charger"),
         ],
@@ -314,15 +314,15 @@ describe("Ticket 1.3: Immediate Non-Targeted Abilities (6 Roles)", () => {
         cardId: newSwarm.id,
       });
 
-      // Đuổi 12_apex & 11_charger nên hàng giảm xuống 3 -> không kích hoạt Pha 3
+      // Đuổi 10_predator & 11_charger (12_apex miễn nhiễm!), hàng giảm xuống 3 -> không kích hoạt Pha 3
       expect(nextState.banishedZone.map((c) => c.id)).toEqual([
-        "p1_12_apex",
+        "p1_10_predator",
         "p2_11_charger",
       ]);
       expect(nextState.queue.map((c) => c.id)).toEqual([
         "p2_04_swarm",
         "p1_04_swarm",
-        "p1_07_blocker",
+        "p1_12_apex",
       ]);
       expect(nextState.gateZone).toHaveLength(0);
 
@@ -331,7 +331,7 @@ describe("Ticket 1.3: Immediate Non-Targeted Abilities (6 Roles)", () => {
         {
           type: "BANISH",
           actorCardId: "p2_04_swarm",
-          targetCardIds: ["p1_12_apex", "p2_11_charger"],
+          targetCardIds: ["p1_10_predator", "p2_11_charger"],
           style: "swarm_scare",
         },
         {

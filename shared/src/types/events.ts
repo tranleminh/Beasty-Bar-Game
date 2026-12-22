@@ -7,7 +7,7 @@ export type BanishStyle =
   | "chase" // Dần (Hổ) đuổi con yếu hơn phía trước
   | "firecracker" // Tí (Chuột) đốt pháo làm nhóm mạnh nhất chạy mất
   | "crow" // Dậu (Gà) gáy đuổi 1 mục tiêu bất kỳ
-  | "swarm_scare" // Thân (Khỉ) hợp sức đuổi Thìn & Sửu
+  | "swarm_scare" // Thân (Khỉ) hợp sức đuổi Sửu (11) & Dần (10); Thìn (12) miễn nhiễm
   | "apex_scare" // Thìn (Rồng) xuất hiện làm bầy Khỉ chạy tán loạn
   | "apex_clash"; // Thìn gặp Thìn -> con mới ra tự rút lui
 

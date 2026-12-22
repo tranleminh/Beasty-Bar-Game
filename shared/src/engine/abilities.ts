@@ -425,7 +425,7 @@ function resolveMimic(
 
 /**
  * 04_swarm (Thân / Khỉ):
- * Nếu có >= 2 con 04_swarm -> đuổi hết 12_apex & 11_charger,
+ * Nếu có >= 2 con 04_swarm -> đuổi hết 11_charger (Sửu) & 10_predator (Dần) (12_apex miễn nhiễm),
  * sau đó đặt con mới nhất lên đầu hàng, các con trước đó bị đảo ngược thứ tự từ sau ra trước
  * (VD: [B, A] + C -> [C, A, B]).
  */
@@ -443,7 +443,7 @@ function resolveSwarm(
   }
 
   const scaredIds = state.queue
-    .filter((c) => c.roleId === "12_apex" || c.roleId === "11_charger")
+    .filter((c) => c.roleId === "11_charger" || c.roleId === "10_predator")
     .map((c) => c.id);
 
   banishCardsFromQueue(state, actorCard.id, scaredIds, "swarm_scare", events);

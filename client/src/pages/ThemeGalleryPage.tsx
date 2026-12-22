@@ -4,6 +4,7 @@ import {
   ANIMAL_ROLE_IDS,
   ANIMAL_ROLE_SPECS,
   NPC_ROLE_IDS,
+  type AnimalRoleId,
   type PlayerId,
 } from "@game/shared";
 import { useTheme } from "../theme/ThemeContext";
@@ -22,6 +23,14 @@ import { useSound } from "../audio/SoundContext";
 import { SoundBoardPreview } from "../components/SoundBoardPreview";
 import { AbilityDescription } from "../components/game/AbilityDescription";
 import { HandCard } from "../components/game/HandCard";
+import { CardDetailModal } from "../components/game/CardDetailModal";
+
+const CARD_COMPARE_ROLES: readonly AnimalRoleId[] = [
+  "12_apex",
+  "11_charger",
+  "10_predator",
+  "02_banisher",
+];
 
 export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
   const {
@@ -39,6 +48,10 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [zoomScale, setZoomScale] = useState<1 | 2 | 3>(2);
   const [showGrid, setShowGrid] = useState(false);
+  const [inspectedCard, setInspectedCard] = useState<{
+    roleId: AnimalRoleId;
+    ownerId?: PlayerId;
+  } | null>(null);
   const spriteDisplaySize = (theme?.frameSize ?? 48) * zoomScale;
   const triggerSingleAction = (id: string) => {
     setActiveCardId(id);
@@ -267,7 +280,7 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
         {/* Xem trước HandCard mới (Ticket 8.3) */}
         <HandCardPreview />
 
-        {/* Đối chiếu đồng bộ màu phe P1–P4: Lá bài Pre-baked cạnh Sprite idle 32-bit (Thìn) */}
+        {/* Lưới đối chiếu 4×4 lá bài Pre-baked (Thìn, Sửu, Dần, Dậu × P1–P4) */}
         <section
           style={{
             backgroundColor: theme.palette.panelBg,
@@ -280,72 +293,133 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
               style={{ color: theme.palette.accent }}
               className="text-3xl leading-none"
             >
-              Đối Chiếu Màu Phe P1–P4 — Thìn (Card Pre-baked ↔ Sprite 32-bit)
+              Lưới Đối Chiếu 4×4 — Lá Bài Pre-baked (Thìn · Sửu · Dần · Dậu × P1–P4)
             </h2>
             <p
               style={{ color: theme.palette.textMuted }}
               className="mt-1 text-base"
             >
-              Kiểm tra nhanh độ khớp sắc Áo Dài & tông màu đội giữa lá bài{" "}
-              <code className="bg-black/40 px-1">cards/p*/12.webp</code> (mode:{" "}
-              <strong>{theme.cardArtMode ?? "full-baked"}</strong>) và sprite{" "}
-              <code className="bg-black/40 px-1">sprites/p*/12/idle.webp</code>.
+              So trực tiếp độ đồng đều màu nền, độ bo góc, khung vàng và chữ/icon
+              giữa 4 loài (mode: <strong>{theme.cardArtMode ?? "full-baked"}</strong>
+              ). Bấm nút <strong>?</strong> trên từng lá để kiểm tra popup & vùng chạm.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {ALL_PLAYER_IDS.map((pid) => {
-              const pColor = getPlayerColor(pid);
-              return (
-                <div
-                  key={pid}
-                  style={{ borderColor: `${pColor.border}aa` }}
-                  className="flex flex-col items-center gap-3 border-2 bg-black/30 p-3 sm:flex-row sm:justify-around"
-                >
-                  <div className="flex flex-col items-center gap-1.5">
+          <div className="overflow-x-auto pb-1">
+            <div className="min-w-[680px]">
+              {/* Tiêu đề 4 cột phe P1..P4 */}
+              <div className="mb-2 grid grid-cols-[128px_repeat(4,minmax(0,1fr))] items-center gap-3">
+                <div className="text-sm text-amber-200/70">Loài \ Phe</div>
+                {ALL_PLAYER_IDS.map((pid) => {
+                  const pColor = getPlayerColor(pid);
+                  return (
+                    <div key={pid} className="flex justify-center">
+                      <span
+                        style={{
+                          backgroundColor: pColor.badgeBg,
+                          color: pColor.badgeText,
+                        }}
+                        className="border border-black px-3 py-0.5 text-sm font-bold"
+                      >
+                        {pColor.shortLabel}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* 4 hàng loài × 4 cột phe (cùng kích thước tuyệt đối) */}
+              <div className="flex flex-col gap-3">
+                {CARD_COMPARE_ROLES.map((roleId) => {
+                  const spec = ANIMAL_ROLE_SPECS[roleId];
+                  const roleText = getRoleText(roleId);
+                  return (
+                    <div
+                      key={roleId}
+                      className="grid grid-cols-[128px_repeat(4,minmax(0,1fr))] items-center gap-3 border border-white/10 bg-black/25 p-2"
+                    >
+                      <div className="px-1 leading-tight">
+                        <div className="text-xl font-bold text-amber-200">
+                          {roleText.shortName}
+                        </div>
+                        <div className="text-sm opacity-75">
+                          #{spec.rank} · ★{spec.points}
+                        </div>
+                        <div className="mt-0.5 text-xs opacity-55">
+                          {roleId}
+                        </div>
+                      </div>
+
+                      {ALL_PLAYER_IDS.map((pid) => (
+                        <div key={pid} className="flex justify-center">
+                          <div className="aspect-[3/4] h-[216px] w-auto">
+                            <HandCard
+                              card={{
+                                id: `grid-4x4-${pid}-${roleId}`,
+                                ownerId: pid,
+                                roleId,
+                                playedOnTurn: null,
+                              }}
+                              spriteSize={92}
+                              compact={false}
+                              onInspect={(rid, oid) =>
+                                setInspectedCard({ roleId: rid, ownerId: oid })
+                              }
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Hàng phụ đối chiếu màu phe Thìn: sprite idle 32-bit P1–P4 */}
+          <div className="mt-4 border-t border-white/15 pt-3">
+            <div className="mb-2 text-lg text-amber-200">
+              Đối chiếu nhanh Sprite <code>idle</code> 32-bit của Thìn (180×240, P1–P4)
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {ALL_PLAYER_IDS.map((pid) => {
+                const pColor = getPlayerColor(pid);
+                return (
+                  <div
+                    key={pid}
+                    style={{ borderColor: `${pColor.border}aa` }}
+                    className="flex flex-col items-center gap-1 border bg-black/30 p-2"
+                  >
                     <span
                       style={{
                         backgroundColor: pColor.badgeBg,
                         color: pColor.badgeText,
                       }}
-                      className="border border-black px-2 py-0.5 text-sm font-bold"
+                      className="border border-black px-2 py-0.5 text-xs font-bold"
                     >
-                      {pColor.shortLabel} · Lá bài 3:4
+                      {pColor.shortLabel}
                     </span>
-                    <div className="aspect-[3/4] h-[200px]">
-                      <HandCard
-                        card={{
-                          id: `sync-card-${pid}-12`,
-                          ownerId: pid,
-                          roleId: "12_apex",
-                          playedOnTurn: null,
-                        }}
-                        spriteSize={92}
-                        compact={false}
-                        onInspect={() => undefined}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col items-center gap-1.5">
-                    <span className="border border-amber-400/60 bg-black/50 px-2 py-0.5 text-sm text-amber-200">
-                      Sprite idle (180×240)
-                    </span>
-                    <div className="flex h-[200px] items-end justify-center">
+                    <div className="flex h-[180px] items-end justify-center">
                       <AnimalSprite
                         roleId="12_apex"
                         ownerId={pid}
                         clip="idle"
-                        size={150}
+                        size={135}
                         showGrid={showGrid}
                       />
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </section>
+
+        <CardDetailModal
+          roleId={inspectedCard?.roleId ?? null}
+          ownerId={inspectedCard?.ownerId}
+          onClose={() => setInspectedCard(null)}
+        />
 
         {/* Xem trước đội hình Sprite 32-bit (Epic 9) */}
         <SpriteLineupPreview />

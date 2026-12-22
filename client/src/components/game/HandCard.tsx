@@ -163,7 +163,7 @@ export const HandCard = memo(function HandCard({
         style={{
           transform: selected ? "translateY(-6px)" : undefined,
         }}
-        className={`touch-card relative flex h-full w-full cursor-pointer items-center justify-center overflow-visible rounded-[8px] select-none transition-all duration-150 ease-out ${
+        className={`touch-card relative flex h-full w-full cursor-pointer items-center justify-center overflow-hidden rounded-[5.6%] select-none transition-all duration-150 ease-out ${
           selected
             ? "z-10 ring-2 ring-[#FDE047] shadow-[0_0_14px_rgba(253,224,71,0.55),3px_3px_0_0_#000]"
             : disabled

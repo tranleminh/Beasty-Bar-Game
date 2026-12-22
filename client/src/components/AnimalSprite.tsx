@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type CSSProperties } from "react";
+import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ANIMAL_ROLE_SPECS,
   type AnimalRoleId,
@@ -6,7 +6,13 @@ import {
   type PlayerId,
 } from "@game/shared";
 import { useTheme } from "../theme/ThemeContext";
-import type { SpriteAnimClip } from "../theme/types";
+import {
+  getSpriteImageStatus,
+  isSpriteImageReady,
+  subscribeSpriteImage,
+  type CachedImageStatus,
+} from "../theme/spriteImageCache";
+import type { ResolvedSpriteClip, SpriteAnimClip } from "../theme/types";
 import { getPlayerColor } from "../utils/playerColors";
 
 export type SpriteState = "idle" | "action";
@@ -20,6 +26,8 @@ interface AnimalSpriteProps {
   clip?: SpriteAnimClip;
   /** Tăng số này để phát lại clip 1-shot từ frame 0. */
   replayNonce?: number;
+  /** Tốc độ phát animation (0.5 = slow-mo soi frame, 1 = mặc định, 1.5 = nhanh) */
+  playbackSpeed?: number;
   /** Bật VFX nhẹ (afterimage + cánh hoa đào) khi chạy clip dash của Thìn. */
   dashVfx?: boolean;
   ownerId?: PlayerId;
@@ -40,34 +48,21 @@ interface NpcSpriteProps {
   className?: string;
 }
 
-function useImageStatus(
-  src: string | null,
-): "idle" | "loading" | "ready" | "error" {
-  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">(
-    src ? "loading" : "idle",
-  );
+/**
+ * Synchronous image status backed by the shared preload/decode cache.
+ * NEVER resets state back to "loading" inside useEffect when switching clips —
+ * eliminating the 1–2 frame flash back to legacy 8-bit sprites.
+ */
+function useImageStatus(src: string | null): CachedImageStatus {
+  const [, bump] = useState(0);
+  const status = getSpriteImageStatus(src);
 
   useEffect(() => {
-    if (!src) {
-      setStatus("idle");
-      return;
-    }
-
-    let active = true;
-    setStatus("loading");
-    const img = new Image();
-    img.onload = () => {
-      if (active) setStatus("ready");
-    };
-    img.onerror = () => {
-      if (active) setStatus("error");
-    };
-    img.src = src;
-
-    return () => {
-      active = false;
-    };
-  }, [src]);
+    if (!src || status !== "loading") return;
+    return subscribeSpriteImage(src, () => {
+      bump((n) => n + 1);
+    });
+  }, [src, status]);
 
   return status;
 }
@@ -135,11 +130,94 @@ function SpriteSheetViewport({
   );
 }
 
-const DASH_PETALS = [
-  { top: "24%", delay: "0ms", dy: "-14px", dur: "520ms", color: "#FBCFE8" },
-  { top: "48%", delay: "140ms", dy: "-4px", dur: "600ms", color: "#F472B6" },
-  { top: "68%", delay: "260ms", dy: "10px", dur: "560ms", color: "#FCE7F3" },
-  { top: "36%", delay: "360ms", dy: "6px", dur: "620ms", color: "#F9A8D4" },
+interface DashPetalSpec {
+  left: string;
+  top: string;
+  delay: string;
+  dx: string;
+  dy: string;
+  dur: string;
+  color: string;
+  layer: "back" | "front";
+}
+
+// Neo cánh hoa đào đúng 3 vùng trên dáng bay 300x240 của Thìn: tóc/bờm, lưng/áo, đuôi/chân
+// Rơi/bay trải dài về phía sau để tạo dải hoa đào mượt khi lướt dash
+const DASH_PETALS: readonly DashPetalSpec[] = [
+  // Tóc / bờm (mane_flow: x=55..78%, y=21..38%)
+  { left: "66%", top: "25%", delay: "0ms", dx: "-185px", dy: "-18px", dur: "860ms", color: "#FBCFE8", layer: "front" },
+  { left: "61%", top: "32%", delay: "180ms", dx: "-210px", dy: "4px", dur: "940ms", color: "#F472B6", layer: "front" },
+  { left: "56%", top: "27%", delay: "360ms", dx: "-165px", dy: "-24px", dur: "820ms", color: "#FCE7F3", layer: "back" },
+  { left: "63%", top: "30%", delay: "540ms", dx: "-195px", dy: "-6px", dur: "900ms", color: "#F9A8D4", layer: "front" },
+  // Lưng / vai / tay áo (back_waist: x=40..63%, y=35..52%)
+  { left: "53%", top: "40%", delay: "90ms", dx: "-178px", dy: "-8px", dur: "880ms", color: "#F9A8D4", layer: "front" },
+  { left: "46%", top: "46%", delay: "260ms", dx: "-162px", dy: "16px", dur: "840ms", color: "#FBCFE8", layer: "back" },
+  { left: "40%", top: "39%", delay: "430ms", dx: "-154px", dy: "-12px", dur: "860ms", color: "#FCE7F3", layer: "front" },
+  { left: "49%", top: "43%", delay: "600ms", dx: "-190px", dy: "12px", dur: "920ms", color: "#F472B6", layer: "back" },
+  // Đuôi & chân (tail_tip & feet: x=10..34%, y=48..70%)
+  { left: "26%", top: "53%", delay: "60ms", dx: "-140px", dy: "18px", dur: "780ms", color: "#F472B6", layer: "back" },
+  { left: "18%", top: "62%", delay: "240ms", dx: "-126px", dy: "28px", dur: "760ms", color: "#FCE7F3", layer: "back" },
+  { left: "13%", top: "49%", delay: "410ms", dx: "-148px", dy: "6px", dur: "820ms", color: "#F9A8D4", layer: "back" },
+  { left: "22%", top: "58%", delay: "580ms", dx: "-135px", dy: "24px", dur: "800ms", color: "#FBCFE8", layer: "back" },
+];
+
+function DashPetalOverlay({
+  width,
+  height,
+  layer,
+  flipX,
+}: {
+  width: number;
+  height: number;
+  layer: "back" | "front";
+  flipX: boolean;
+}) {
+  const halfWidth = Math.round(width / 2);
+  const petals = DASH_PETALS.filter((p) => p.layer === layer);
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-0 overflow-visible ${
+        layer === "front" ? "z-20" : "z-0"
+      } ${flipX ? "-scale-x-100" : ""}`}
+    >
+      <div
+        style={{
+          width,
+          height,
+          left: "50%",
+          marginLeft: -halfWidth,
+        }}
+        className="absolute bottom-0 overflow-visible"
+      >
+        {petals.map((petal, idx) => (
+          <span
+            key={idx}
+            style={
+              {
+                top: petal.top,
+                left: petal.left,
+                backgroundColor: petal.color,
+                animationDelay: petal.delay,
+                "--petal-dx": petal.dx,
+                "--petal-dy": petal.dy,
+                "--petal-dur": petal.dur,
+              } as CSSProperties
+            }
+            className="animate-dash-petal absolute h-1.5 w-2 rounded-full"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const DASH_GHOSTS = [
+  { tx: -18, opacity: 0.4 },
+  { tx: -38, opacity: 0.27 },
+  { tx: -60, opacity: 0.16 },
+  { tx: -84, opacity: 0.08 },
 ] as const;
 
 function DashVfxLayer({
@@ -158,6 +236,7 @@ function DashVfxLayer({
   flipX: boolean;
 }) {
   const ghostHeight = Math.round((width * frameHeight) / frameWidth);
+  const halfWidth = Math.round(width / 2);
 
   return (
     <div
@@ -166,67 +245,41 @@ function DashVfxLayer({
         flipX ? "-scale-x-100" : ""
       }`}
     >
-      {/* 2 bóng mờ bán trong suốt bám đuôi (image-rendering: auto để mượt ở mọi DPI) */}
-      <div
-        style={{
-          width,
-          height: ghostHeight,
-          transform: "translate3d(-12px, 0, 0)",
-          opacity: 0.34,
-        }}
-        className="absolute bottom-0 left-1/2 -ml-[50%] overflow-hidden"
-      >
-        <img
-          src={src}
-          alt=""
-          draggable={false}
-          style={{
-            width: `${totalFrames * 100}%`,
-            height: "100%",
-            imageRendering: "auto",
-          }}
-          className="block max-w-none"
-        />
-      </div>
-      <div
-        style={{
-          width,
-          height: ghostHeight,
-          transform: "translate3d(-24px, 0, 0)",
-          opacity: 0.18,
-        }}
-        className="absolute bottom-0 left-1/2 -ml-[50%] overflow-hidden"
-      >
-        <img
-          src={src}
-          alt=""
-          draggable={false}
-          style={{
-            width: `${totalFrames * 100}%`,
-            height: "100%",
-            imageRendering: "auto",
-          }}
-          className="block max-w-none"
-        />
-      </div>
-
-      {/* Cánh hoa đào bay ra phía sau */}
-      {DASH_PETALS.map((petal, idx) => (
-        <span
+      {/* 4 bóng mờ kéo dài dần ra sau đuôi (tính theo renderWidth thực để khớp clip bay ngang 300x240) */}
+      {DASH_GHOSTS.map((ghost, idx) => (
+        <div
           key={idx}
-          style={
-            {
-              top: petal.top,
-              left: "18%",
-              backgroundColor: petal.color,
-              animationDelay: petal.delay,
-              "--petal-dy": petal.dy,
-              "--petal-dur": petal.dur,
-            } as CSSProperties
-          }
-          className="animate-dash-petal absolute h-1.5 w-2 rounded-full"
-        />
+          style={{
+            width,
+            height: ghostHeight,
+            left: "50%",
+            marginLeft: -halfWidth,
+            transform: `translate3d(${ghost.tx}px, 0, 0)`,
+            opacity: ghost.opacity,
+          }}
+          className="absolute bottom-0 overflow-hidden"
+        >
+          <img
+            src={src}
+            alt=""
+            draggable={false}
+            style={{
+              width: `${totalFrames * 100}%`,
+              height: "100%",
+              imageRendering: "auto",
+            }}
+            className="block max-w-none"
+          />
+        </div>
       ))}
+
+      {/* Cánh hoa đào lớp sau (lưng sau & đuôi/chân) — tự lật theo flipX khi Đảo Cổng Hợi */}
+      <DashPetalOverlay
+        width={width}
+        height={ghostHeight}
+        layer="back"
+        flipX={false}
+      />
     </div>
   );
 }
@@ -242,6 +295,7 @@ function Portrait32BitViewport({
   activeCount,
   fps,
   loop,
+  playbackSpeed = 1,
   scaleAdjust,
   showGrid,
   flipX = false,
@@ -258,6 +312,7 @@ function Portrait32BitViewport({
   activeCount: number;
   fps: number;
   loop: boolean;
+  playbackSpeed?: number;
   scaleAdjust: number;
   showGrid?: boolean;
   flipX?: boolean;
@@ -266,7 +321,7 @@ function Portrait32BitViewport({
 }) {
   const safeTotal = Math.max(1, totalFrames);
   const safeCount = Math.max(1, activeCount);
-  const clampedCount = Math.min(12, Math.max(2, safeCount));
+  const clampedCount = Math.min(16, Math.max(2, safeCount));
   const frameHeightPx = Math.round((width * frameHeight) / frameWidth);
 
   const txFrom = -((startFrame / safeTotal) * 100);
@@ -274,11 +329,13 @@ function Portrait32BitViewport({
     ? -(((startFrame + safeCount) / safeTotal) * 100)
     : -(((startFrame + Math.max(0, safeCount - 1)) / safeTotal) * 100);
 
+  const safeSpeed = Math.max(0.25, playbackSpeed);
+  const effectiveFps = Math.max(1, fps) * safeSpeed;
   const durationMs = loop
-    ? Math.max(120, Math.round((safeCount / Math.max(1, fps)) * 1000))
+    ? Math.max(120, Math.round((safeCount / effectiveFps) * 1000))
     : Math.max(
         100,
-        Math.round((Math.max(1, safeCount - 1) / Math.max(1, fps)) * 1000),
+        Math.round((Math.max(1, safeCount - 1) / effectiveFps) * 1000),
       );
 
   const animClass =
@@ -337,6 +394,7 @@ export const AnimalSprite = memo(function AnimalSprite({
   mode,
   clip,
   replayNonce = 0,
+  playbackSpeed = 1,
   dashVfx = false,
   ownerId,
   size = 64,
@@ -354,17 +412,58 @@ export const AnimalSprite = memo(function AnimalSprite({
     clip ?? (resolvedState === "action" ? "skill" : "idle");
 
   const clipAsset = resolveSpriteClip(roleId, ownerId, requestedClip);
+  const idleClipAsset = resolveSpriteClip(roleId, ownerId, "idle");
   const legacyAsset = getSpriteAsset(roleId, ownerId);
 
+  const has32BitClips = Boolean(
+    clipAsset.resolvedClip !== null &&
+      clipAsset.variant === "portrait-32bit" &&
+      clipAsset.url,
+  );
+  const identityKey = `${theme?.id ?? ""}:${roleId}:${ownerId ?? "none"}`;
+  const lastValid32BitRef = useRef<{
+    identityKey: string;
+    clip: ResolvedSpriteClip;
+  } | null>(null);
+
   const primaryStatus = useImageStatus(clipAsset.url);
+  const idle32BitStatus = useImageStatus(
+    has32BitClips && idleClipAsset.url && idleClipAsset.url !== clipAsset.url
+      ? idleClipAsset.url
+      : null,
+  );
   const fallbackStatus = useImageStatus(
-    clipAsset.fallbackUrl && clipAsset.fallbackUrl !== clipAsset.url
+    !has32BitClips &&
+      clipAsset.fallbackUrl &&
+      clipAsset.fallbackUrl !== clipAsset.url
       ? clipAsset.fallbackUrl
       : null,
   );
 
-  const usePrimary = Boolean(clipAsset.url && primaryStatus === "ready");
+  // Giữ nguyên clip 32-bit hợp lệ gần nhất cho nhân vật này (chặn tuyệt đối fallback về legacy 8-bit!)
+  let active32BitClip: ResolvedSpriteClip | null = null;
+  if (has32BitClips) {
+    if (primaryStatus === "ready") {
+      active32BitClip = clipAsset;
+      lastValid32BitRef.current = { identityKey, clip: clipAsset };
+    } else if (
+      lastValid32BitRef.current &&
+      lastValid32BitRef.current.identityKey === identityKey &&
+      isSpriteImageReady(lastValid32BitRef.current.clip.url)
+    ) {
+      active32BitClip = lastValid32BitRef.current.clip;
+    } else if (
+      idleClipAsset.url &&
+      (idle32BitStatus === "ready" || isSpriteImageReady(idleClipAsset.url))
+    ) {
+      active32BitClip = idleClipAsset;
+      lastValid32BitRef.current = { identityKey, clip: idleClipAsset };
+    }
+  }
+
+  const usePrimary = !has32BitClips && Boolean(clipAsset.url && primaryStatus === "ready");
   const useFallback =
+    !has32BitClips &&
     !usePrimary &&
     Boolean(
       clipAsset.fallbackUrl &&
@@ -372,20 +471,27 @@ export const AnimalSprite = memo(function AnimalSprite({
         fallbackStatus === "ready",
     );
 
-  const activeUrl = usePrimary
-    ? clipAsset.url
-    : useFallback
-      ? clipAsset.fallbackUrl
-      : null;
-  const activeIsPlayerColored = usePrimary && clipAsset.isPlayerColored;
-  const activeVariant = usePrimary
-    ? clipAsset.variant
-    : useFallback
-      ? "legacy-square"
+  const activeClip = active32BitClip ?? clipAsset;
+  const activeUrl = active32BitClip
+    ? active32BitClip.url
+    : usePrimary
+      ? clipAsset.url
+      : useFallback
+        ? clipAsset.fallbackUrl
+        : null;
+  const activeIsPlayerColored = active32BitClip
+    ? active32BitClip.isPlayerColored
+    : usePrimary && clipAsset.isPlayerColored;
+  const activeVariant = active32BitClip
+    ? active32BitClip.variant
+    : usePrimary
+      ? clipAsset.variant
       : "legacy-square";
 
   // XOR giữa flipX do bối cảnh (đảo cổng Hợi / chạy trốn) và flipX khai báo trong clip metadata
-  const effectiveFlipX = Boolean(flipX) !== Boolean(usePrimary && clipAsset.flipX);
+  const effectiveFlipX =
+    Boolean(flipX) !==
+    Boolean((active32BitClip || usePrimary) && activeClip.flipX);
   const playerColor = ownerId ? getPlayerColor(ownerId) : undefined;
   const ringColor = playerColor?.border;
   const outerSize = size + 4;
@@ -399,12 +505,26 @@ export const AnimalSprite = memo(function AnimalSprite({
     );
   }
 
+  // Khóa chặt: nhân vật đã khai báo sprite 32-bit thì KHÔNG BAO GIỜ rơi về legacy 8-bit
+  if (has32BitClips && !active32BitClip) {
+    const slotHeight = Math.round(
+      (size * clipAsset.baseFrameHeight) / clipAsset.baseFrameWidth,
+    );
+    return (
+      <div
+        style={{ width: size, height: slotHeight }}
+        aria-hidden="true"
+        className={`relative inline-flex shrink-0 self-end select-none ${className}`}
+      />
+    );
+  }
+
   // Sprite chữ nhật 32-bit (hỗ trợ cả multi-clip lẫn combined idle+action sheet)
   if (activeUrl && activeVariant === "portrait-32bit") {
     const isFrameless = activeIsPlayerColored;
-    const isMultiClip = usePrimary && clipAsset.resolvedClip !== null;
+    const isMultiClip = Boolean(active32BitClip) || (usePrimary && activeClip.resolvedClip !== null);
     const totalFrames = isMultiClip
-      ? clipAsset.frames
+      ? activeClip.frames
       : legacyAsset.idleFrames + legacyAsset.actionFrames;
     const startFrame = isMultiClip
       ? 0
@@ -412,28 +532,31 @@ export const AnimalSprite = memo(function AnimalSprite({
         ? legacyAsset.idleFrames
         : 0;
     const activeCount = isMultiClip
-      ? clipAsset.frames
+      ? activeClip.frames
       : resolvedState === "action"
         ? legacyAsset.actionFrames
         : legacyAsset.idleFrames;
-    const isLoop = isMultiClip ? clipAsset.loop : true;
-    const portraitHeight = Math.round(
-      (size * clipAsset.frameHeight) / clipAsset.frameWidth,
+    const isLoop = isMultiClip ? activeClip.loop : true;
+    // Giữ kích thước ô hàng chờ cố định theo baseFrameWidth/Height (180x240)
+    // còn clip rộng như dash (300x240) mở rộng đều sang 2 bên ở đúng tỷ lệ 1:1!
+    const slotHeight = Math.round(
+      (size * activeClip.baseFrameHeight) / activeClip.baseFrameWidth,
     );
-    const showDashEffect =
-      dashVfx ||
-      (isMultiClip &&
-        clipAsset.resolvedClip === "dash" &&
-        spec.roleId === "12_apex");
+    const renderWidth = Math.round(
+      (size * activeClip.frameWidth) / activeClip.baseFrameWidth,
+    );
+    const isDashClip = isMultiClip && activeClip.resolvedClip === "dash";
+    const showDashEffect = isDashClip && (dashVfx || spec.roleId === "12_apex");
+    const enableDashHover = animated && isDashClip;
 
     return (
       <div
         style={
           isFrameless
-            ? { width: size, height: portraitHeight }
+            ? { width: size, height: slotHeight }
             : {
                 width: size + 4,
-                height: portraitHeight + 4,
+                height: slotHeight + 4,
                 borderColor: ringColor ?? theme.palette.boardBorder,
                 boxShadow: ringColor
                   ? `0 0 0 2px #000, inset 0 0 12px ${ringColor}55`
@@ -441,16 +564,20 @@ export const AnimalSprite = memo(function AnimalSprite({
               }
         }
         title={`${meta.name} (Sức mạnh ${spec.rank})`}
-        className={`relative inline-flex shrink-0 items-end justify-center self-end select-none ${
+        className={`relative inline-flex shrink-0 items-end justify-center self-end overflow-visible select-none ${
           isFrameless ? "" : "border-2 bg-black/30"
         } ${className}`}
       >
-        {/* Bóng đổ chân elip nhẹ giúp nhân vật đứng vững trên mặt sân */}
+        {/* Bóng đổ chân elip nhẹ (dịu & gọn hơn khi đang bay lơ lửng clip dash) */}
         <div
           aria-hidden="true"
           style={
             isFrameless
-              ? { backgroundColor: "rgba(0, 0, 0, 0.45)" }
+              ? {
+                  backgroundColor: isDashClip
+                    ? "rgba(0, 0, 0, 0.28)"
+                    : "rgba(0, 0, 0, 0.45)",
+                }
               : ringColor
                 ? {
                     backgroundColor: `${ringColor}66`,
@@ -458,39 +585,62 @@ export const AnimalSprite = memo(function AnimalSprite({
                   }
                 : { backgroundColor: "rgba(0, 0, 0, 0.4)" }
           }
-          className={`pointer-events-none absolute bottom-0.5 left-1/2 h-[12%] w-[70%] -translate-x-1/2 rounded-full ${
-            !isFrameless && ringColor ? "border-2" : ""
+          className={`pointer-events-none absolute bottom-0.5 left-1/2 -translate-x-1/2 rounded-full transition-opacity duration-150 ${
+            isDashClip ? "h-[9%] w-[58%]" : "h-[12%] w-[70%]"
+          } ${!isFrameless && ringColor ? "border-2" : ""}`}
+        />
+
+        {/* Lớp hover nhấp nhô 60fps bọc cả afterimage + sprite (tách khỏi scaleX để flipX khi Đảo Cổng luôn chuẩn) */}
+        <div
+          className={`pointer-events-none relative flex h-full w-full items-end justify-center overflow-visible ${
+            enableDashHover ? "animate-dash-hover" : ""
           }`}
-        />
+        >
+          {showDashEffect && (
+            <DashVfxLayer
+              src={activeUrl}
+              width={renderWidth}
+              frameWidth={activeClip.frameWidth}
+              frameHeight={activeClip.frameHeight}
+              totalFrames={totalFrames}
+              flipX={effectiveFlipX}
+            />
+          )}
 
-        {showDashEffect && (
-          <DashVfxLayer
+          <Portrait32BitViewport
             src={activeUrl}
-            width={size}
-            frameWidth={clipAsset.frameWidth}
-            frameHeight={clipAsset.frameHeight}
+            alt={meta.name}
+            width={renderWidth}
+            frameWidth={activeClip.frameWidth}
+            frameHeight={activeClip.frameHeight}
             totalFrames={totalFrames}
+            startFrame={startFrame}
+            activeCount={activeCount}
+            fps={activeClip.fps}
+            loop={isLoop}
+            playbackSpeed={playbackSpeed}
+            scaleAdjust={activeClip.scaleAdjust}
+            showGrid={showGrid}
             flipX={effectiveFlipX}
+            animated={animated}
+            replayKey={
+              isLoop
+                ? activeUrl
+                : `${activeUrl}-${activeClip.resolvedClip ?? "legacy"}-${replayNonce}`
+            }
           />
-        )}
 
-        <Portrait32BitViewport
-          src={activeUrl}
-          alt={meta.name}
-          width={size}
-          frameWidth={clipAsset.frameWidth}
-          frameHeight={clipAsset.frameHeight}
-          totalFrames={totalFrames}
-          startFrame={startFrame}
-          activeCount={activeCount}
-          fps={clipAsset.fps}
-          loop={isLoop}
-          scaleAdjust={clipAsset.scaleAdjust}
-          showGrid={showGrid}
-          flipX={effectiveFlipX}
-          animated={animated}
-          replayKey={`${activeUrl}-${clipAsset.resolvedClip ?? "legacy"}-${replayNonce}`}
-        />
+          {showDashEffect && (
+            <DashPetalOverlay
+              width={renderWidth}
+              height={Math.round(
+                (renderWidth * activeClip.frameHeight) / activeClip.frameWidth,
+              )}
+              layer="front"
+              flipX={effectiveFlipX}
+            />
+          )}
+        </div>
 
         {!isFrameless && ownerId && playerColor && (
           <span
