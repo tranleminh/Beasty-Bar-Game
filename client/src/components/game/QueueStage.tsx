@@ -176,14 +176,16 @@ const QueueSlotCard = memo(function QueueSlotCard({
           ? 0.38
           : 0.24 / speed;
 
-  const choreoEase =
-    choreography?.ease === "linear"
-      ? "linear"
-      : choreography?.ease === "easeIn"
-        ? "easeIn"
-        : choreography?.ease === "easeInOut"
-          ? "easeInOut"
-          : "easeOut";
+  const choreoEase: "linear" | "easeIn" | "easeOut" | "easeInOut" | [number, number, number, number] =
+    choreography?.ease === "accelerate"
+      ? [0.36, 0.14, 0.72, 0.56]
+      : choreography?.ease === "linear"
+        ? "linear"
+        : choreography?.ease === "easeIn"
+          ? "easeIn"
+          : choreography?.ease === "easeInOut"
+            ? "easeInOut"
+            : "easeOut";
 
   const motionAnimate = choreography
     ? {
@@ -210,7 +212,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
       ? { duration: 0 }
       : {
           duration: (choreography.durationMs ?? Math.round(fxDuration * 1000)) / 1000,
-          ease: choreoEase as "linear" | "easeIn" | "easeOut" | "easeInOut",
+          ease: choreoEase,
         }
     : { duration: fxDuration, ease: "easeOut" as const };
 

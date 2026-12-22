@@ -25,7 +25,7 @@ export interface CardChoreography {
   scale?: number;
   /** Thời lượng transition (ms) riêng cho bước này */
   durationMs?: number;
-  ease?: "linear" | "easeIn" | "easeOut" | "easeInOut";
+  ease?: "linear" | "easeIn" | "easeOut" | "easeInOut" | "accelerate";
   /** Tắt transition (VD đặt vị trí khởi tạo trong Spawn Box ngay frame 0) */
   instant?: boolean;
 }
@@ -101,6 +101,10 @@ const SPAWN_BOX_OUTSIDE_SLOT = 5.15;
 const SPAWN_EDGE_SLOT = 4.25;
 /** Ô #5 (vị trí vào hàng phía sau cùng). */
 const ENTRY_QUEUE_SLOT = 4.0;
+/** Tốc độ di chuyển đều (ms/ô, trước scaleMs) khi đi từ Spawn Box vào ô trống & các pha move của Rồng. */
+const MOVE_MS_PER_SLOT = 196; // ~275ms/ô ở tốc độ 1x (factor 1.4)
+/** Thời lượng chính xác clip 13 frame @ 10fps của roar_front / roar_rear (trước scaleClipMs). */
+const ROAR_CLIP_BASE_MS = 1200;
 
 export function useAnimationPlayer({
   initialState,
@@ -264,8 +268,10 @@ export function useAnimationPlayer({
         await rawWait(36);
         if (isCancelled()) return false;
 
-        // Pha A: Bước ra khỏi Spawn Box qua biên ô #5 -> fade opacity 0 -> 1
-        const exitMs = scaleMs(280);
+        // Tốc độ di chuyển hằng số (linear) xuyên suốt từ Spawn Box đến ô đích cho MỌI linh thú
+        const msPerSlot = scaleMs(MOVE_MS_PER_SLOT);
+        const exitDist = Math.abs(edgeShift - spawnShift);
+        const exitMs = Math.max(40, Math.round(exitDist * msPerSlot));
         setAnimFx((prev) => ({
           ...prev,
           cardMotion: {
@@ -284,7 +290,8 @@ export function useAnimationPlayer({
         if (options?.stopAtMidEntry) {
           // Dừng giữa đường tiến vào để nhánh 3 (Thìn 2 vs Thìn 1) bị roar_rear ngắt ngang
           const midShift = edgeShift + Math.min(0.65, Math.abs(edgeShift) * 0.45);
-          const midMs = scaleMs(220);
+          const midDist = Math.abs(midShift - edgeShift);
+          const midMs = Math.max(40, Math.round(midDist * msPerSlot));
           setAnimFx((prev) => ({
             ...prev,
             cardMotion: {
@@ -301,11 +308,11 @@ export function useAnimationPlayer({
           return !isCancelled();
         }
 
-        // Pha B: Nếu dừng ở #5 (chuẩn bị roar_front / dash của Thìn) thì chỉ bước nhẹ vào giữa ô #5
+        // Pha B: Tiếp tục đi thẳng cùng 1 tốc độ hằng số (`msPerSlot`, linear) vào đúng ô đích
         const targetShift = options?.stopAtEntry ? entryShift : 0;
         const distSlots = Math.abs(targetShift - edgeShift);
         if (distSlots > 0.05) {
-          const walkMs = scaleMs(Math.round(180 + distSlots * 145));
+          const walkMs = Math.max(40, Math.round(distSlots * msPerSlot));
           setAnimFx((prev) => ({
             ...prev,
             cardMotion: {
@@ -314,7 +321,7 @@ export function useAnimationPlayer({
                 slotShift: targetShift,
                 opacity: 1,
                 durationMs: walkMs,
-                ease: "easeOut",
+                ease: "linear",
               },
             },
           }));
@@ -473,6 +480,19 @@ export function useAnimationPlayer({
         return !isCancelled();
       };
 
+      const calcFleeTiming = (distSlots: number) => {
+        const safeDist = Math.max(0.4, distSlots);
+        // Tăng tốc dần rõ rệt & nhanh hơn hẳn MOVE (179 -> ~251 ms/ô @ 1x)
+        const runMs = scaleMs(Math.round(90 + safeDist * 105));
+        const fadeDist = Math.max(0.1, SPAWN_BOX_OUTSIDE_SLOT - SPAWN_EDGE_SLOT);
+        // Pha biến mất giữ tốc độ cuối pha A (mượt hơn, không gắt)
+        const fadeMs = Math.max(
+          scaleMs(105),
+          Math.round(runMs * (fadeDist / Math.max(0.9, safeDist)) * 0.78),
+        );
+        return { runMs, fadeMs };
+      };
+
       /**
        * Quy tắc chung: Chạy `flee` ngược hướng Cổng thẳng vào Invisible Spawn Box -> fade opacity 1 -> 0.
        * Hỗ trợ giữ nguyên các animation đang phát song song (VD Thìn đang chạy `roar_front` / `roar_rear`).
@@ -520,7 +540,7 @@ export function useAnimationPlayer({
           phaseAMotion[id] = {
             slotShift: edgeShift,
             opacity: 1,
-            ease: "easeIn",
+            ease: "accelerate",
           };
           phaseBMotion[id] = {
             slotShift: outsideShift,
@@ -535,12 +555,12 @@ export function useAnimationPlayer({
             options.keepActorClip.replayNonce;
         }
 
-        const runMs = scaleMs(Math.round(240 + maxDist * 130));
+        const { runMs, fadeMs } = calcFleeTiming(maxDist);
         Object.keys(phaseAMotion).forEach((id) => {
           phaseAMotion[id].durationMs = runMs;
         });
 
-        // Pha A: Flip quay lưng -> chạy flee về tới biên Spawn Box
+        // Pha A: Flip quay lưng -> chạy flee tăng tốc về tới biên Spawn Box
         setAnimFx((prev) => ({
           ...prev,
           activeEventType: options?.activeEventType ?? "BANISH",
@@ -563,8 +583,7 @@ export function useAnimationPlayer({
         await rawWait(runMs);
         if (isCancelled()) return false;
 
-        // Pha B: Chạm biên Spawn Box -> chạy nốt vào trong hộp & fade opacity 1 -> 0
-        const fadeMs = scaleMs(240);
+        // Pha B: Chạm biên Spawn Box -> lao nốt ở tốc độ đỉnh vào trong hộp & fade opacity 1 -> 0
         Object.keys(phaseBMotion).forEach((id) => {
           phaseBMotion[id].durationMs = fadeMs;
         });
@@ -587,7 +606,10 @@ export function useAnimationPlayer({
           const sfx = playSfxRef.current;
 
           // =================================================================
-          // CHOREOGRAPHY RIÊNG CỦA THÌN (roleId: 12_apex) — ĐỦ 3 NHÁNH
+          // CHOREOGRAPHY RIÊNG CỦA THÌN (roleId: 12_apex) — ƯU TIÊN 3 NHÁNH:
+          //   1. Đã có Thìn 1 trong hàng (apex_clash) — KỂ CẢ KHI CÓ KHỈ (1A / 1B)
+          //   2. Chưa có Thìn 1, CÓ Khỉ (apex_scare)
+          //   3. Chưa có Thìn 1, KHÔNG có Khỉ (fly hoặc hàng trống)
           // =================================================================
           if (
             event.type === "CARD_PLAYED" &&
@@ -605,181 +627,27 @@ export function useAnimationPlayer({
             );
             const apexAbility = roleText("12_apex").abilityName;
 
-            // --- NHÁNH 1: Có Khỉ (apex_scare) + chưa có Thìn ---
-            if (
-              nextEv?.type === "BANISH" &&
-              nextEv.style === "apex_scare" &&
-              nextEv.actorCardId === event.card.id
-            ) {
-              sfx("card_play");
-              const okSpawn = await spawnFromBoxToSlot(
-                event.card,
-                event.playerId,
-                event.toIndex,
-                {
-                  stopAtEntry: true,
-                  bannerText: tr("events.cardPlayed", {
-                    player: playerName,
-                    animal: cardLabel,
-                    abilityName: apexAbility,
-                  }),
-                },
-              );
-              if (!okSpawn) return;
-
-              // Bước 2: Đứng tại #5 phát roar_front (13 frame @ 10 fps ≈ 1200ms)
-              const roarNonce = nextReplayNonce();
-              const monkeyIds = [...nextEv.targetCardIds];
-              const monkeyNames = monkeyIds
-                .map((id) =>
-                  getCardDisplayName(
-                    findCardInQueue(working, id),
-                    roleText,
-                    unitName,
-                  ),
-                )
-                .join(", ");
-              const apexId = event.card.id;
-              const entryShift = -(ENTRY_QUEUE_SLOT - event.toIndex);
-
-              // Phát roar_front từ frame 0 (F1); SFX nổ đúng Frame 4 (index 3, +300ms @ 10 fps)
-              let roarFrontSfxFired = false;
-              setAnimFx({
-                ...EMPTY_ANIM_FX,
-                activeEventType: "BANISH",
-                actingCardIds: [apexId],
-                cardClips: { [apexId]: "roar_front" },
-                cardFlipX: { [apexId]: false },
-                cardReplayNonce: { [apexId]: roarNonce },
-                cardMotion: {
-                  [apexId]: { slotShift: entryShift, opacity: 1, instant: true },
-                },
-                bannerText: tr("events.banishCard", {
-                  actor: cardLabel,
-                  target: monkeyNames,
-                  count: monkeyIds.length,
-                  abilityName: apexAbility,
-                }),
-              });
-
-              const roarTotalMs = scaleClipMs(1250);
-              const roarCueFrame4Ms = scaleClipMs(300); // Frame 4 (index 3): há miệng gầm
-              const roarAfterCueToWaveMs = scaleClipMs(120); // Frame 4 -> 5 (+420ms tổng): sóng âm & Khỉ chạy
-              const roarStart = Date.now();
-              await rawWait(roarCueFrame4Ms);
-              if (isCancelled()) return;
-
-              if (!roarFrontSfxFired) {
-                roarFrontSfxFired = true;
-                sfx("dragon_roar_front");
-              }
-
-              await rawWait(roarAfterCueToWaveMs);
-              if (isCancelled()) return;
-
-              // Bước 3: Đúng frame 4-5, đồng loạt Khỉ flip & flee vào Spawn Box trong khi Thìn tiếp tục gầm
-              const okFlee = await fleeCardsToSpawnBox(monkeyIds, {
-                keepActorClip: {
-                  actorId: apexId,
-                  clip: "roar_front",
-                  replayNonce: roarNonce,
-                },
-                activeEventType: "BANISH",
-                vfxById: Object.fromEntries(
-                  monkeyIds.map((id) => [id, "dust_spark" as VfxId]),
-                ),
-                bannerText: tr("events.banishCard", {
-                  actor: cardLabel,
-                  target: monkeyNames,
-                  count: monkeyIds.length,
-                  abilityName: apexAbility,
-                }),
-              });
-              if (!okFlee) return;
-
-              // Xóa Khỉ khỏi hàng chờ (vẫn giữ Thìn đứng tại #5 phát hết roar_front)
-              const removedSet = new Set(monkeyIds);
-              working.banishedZone.push(
-                ...working.queue.filter((c) => removedSet.has(c.id)),
-              );
-              working.queue = working.queue.filter(
-                (c) => !removedSet.has(c.id),
-              );
-              const updatedApexIdx = working.queue.findIndex(
-                (c) => c.id === apexId,
-              );
-              const updatedEntryShift = -(ENTRY_QUEUE_SLOT - updatedApexIdx);
-
-              setDisplayState(cloneState(working));
-              setAnimFx((prev) => ({
-                ...prev,
-                cardVfx: {},
-                cardClips: { [apexId]: "roar_front" },
-                cardFlipX: { [apexId]: false },
-                cardReplayNonce: { [apexId]: roarNonce },
-                cardMotion: {
-                  [apexId]: {
-                    slotShift: updatedEntryShift,
-                    opacity: 1,
-                    instant: true,
-                  },
-                },
-              }));
-
-              const elapsed = Date.now() - roarStart;
-              if (elapsed < roarTotalMs) {
-                await rawWait(roarTotalMs - elapsed);
-                if (isCancelled()) return;
-              }
-
-              // Bước 4: Sau khi roar_front kết thúc, Thìn dash từ #5 thẳng lên #1; thú khác flip -> move lùi -> flip lại
-              if (
-                afterEv?.type === "MOVE_POSITION" &&
-                afterEv.cardId === apexId
-              ) {
-                const order = working.queue.map((c) => c.id);
-                const curPos = order.indexOf(apexId);
-                if (curPos !== -1) {
-                  order.splice(curPos, 1);
-                  order.splice(afterEv.toIndex, 0, apexId);
-                }
-                sfx("jump");
-                const okDash = await animateQueueMoveWithDirectionalFlips(
-                  order,
-                  {
-                    actorId: apexId,
-                    actorClip: "dash",
-                    actorDashVfx: true,
-                    initialActorShift: ENTRY_QUEUE_SLOT,
-                    moveBaseMs: 620,
-                    bannerText: tr("events.advance", {
-                      actor: cardLabel,
-                      abilityName: apexAbility,
-                    }),
-                  },
-                );
-                if (!okDash) return;
-                i += 2; // Đã xử lý BANISH(apex_scare) + MOVE_POSITION(fly)
-              } else {
-                setAnimFx(EMPTY_ANIM_FX);
-                i += 1;
-              }
-              continue;
-            }
-
-            // --- NHÁNH 3: Đã có sẵn Thìn 1 trong hàng (apex_clash) ---
+            // --- NHÁNH 1: ĐÃ có sẵn Thìn 1 trong hàng (LUÔN ưu tiên TRƯỚC nhánh Có Khỉ!) ---
             if (
               nextEv?.type === "BANISH" &&
               nextEv.style === "apex_clash" &&
               nextEv.actorCardId === event.card.id
             ) {
               const apex2Id = event.card.id;
-              const standingApex = working.queue.find(
-                (c) => c.id !== apex2Id && c.roleId === "12_apex",
+              const d1Idx = working.queue.findIndex(
+                (c) => c.roleId === "12_apex",
               );
+              const standingApex =
+                d1Idx !== -1 ? working.queue[d1Idx] : undefined;
+              const behindD1Idx = d1Idx !== -1 ? d1Idx + 1 : event.toIndex;
+              // Mọi thú đứng sau lưng Thìn 1 (kể cả Khỉ — KHÔNG kích hoạt roar_front!)
+              const trailingIds =
+                d1Idx !== -1
+                  ? working.queue.slice(d1Idx + 1).map((c) => c.id)
+                  : [];
               const toIdx = event.toIndex;
 
-              // Thêm Thìn 2 vào ô trống đầu tiên (`toIdx`) và đặt ẩn trong Spawn Box
+              // Thêm Thìn 2 vào ô trống đầu tiên (`toIdx`) trong hàng chờ và đặt ẩn trong Spawn Box
               const hand = working.players[event.playerId]?.hand;
               if (hand) {
                 const idx = hand.findIndex((c) => c.id === event.card.id);
@@ -790,11 +658,7 @@ export function useAnimationPlayer({
 
               const spawnShift = -(SPAWN_BOX_OUTSIDE_SLOT - toIdx);
               const edgeShift = -(SPAWN_EDGE_SLOT - toIdx);
-              const isNearSlot5 = toIdx >= 4;
-              // Tốc độ đi bộ đều (linear) xuyên suốt từ lúc rời hộp tới ô trống đầu tiên
-              const msPerSlot = scaleMs(340);
-              const exitDist = Math.abs(edgeShift - spawnShift);
-              const exitMs = Math.max(80, Math.round(exitDist * msPerSlot));
+              const msPerSlot = scaleMs(MOVE_MS_PER_SLOT);
 
               sfx("card_play");
               setDisplayState(cloneState(working));
@@ -819,21 +683,290 @@ export function useAnimationPlayer({
               await rawWait(36);
               if (isCancelled()) return;
 
-              // Bước 1: Thìn 2 bước ra khỏi Spawn Box (đạt opacity=0.35 nếu #5 quá gần, ngược lại opacity=1)
+              // === TRƯỜNG HỢP 1A: CÓ ít nhất 1 thú đứng sau lưng Thìn 1 (bao gồm cả Khỉ!) ===
+              if (trailingIds.length > 0 && standingApex) {
+                const lastOccupiedIdx = d1Idx + trailingIds.length;
+                const approachSlot = Math.min(4, lastOccupiedIdx + 1);
+                const approachShift = -(approachSlot - toIdx);
+                const exitMs = Math.max(
+                  80,
+                  Math.round(Math.abs(edgeShift - spawnShift) * msPerSlot),
+                );
+                const walkApproachDist = Math.abs(approachShift - edgeShift);
+                const walkApproachMs =
+                  walkApproachDist > 0.05
+                    ? Math.max(80, Math.round(walkApproachDist * msPerSlot))
+                    : 0;
+
+                // Bước 1: Rời Spawn Box (opacity 0 -> 1) và move tới `approachSlot` (= lastOccupied + 1, tối đa #5)
+                setAnimFx((prev) => ({
+                  ...prev,
+                  cardMotion: {
+                    ...prev.cardMotion,
+                    [apex2Id]: {
+                      slotShift: edgeShift,
+                      opacity: 1,
+                      durationMs: exitMs,
+                      ease: "linear",
+                    },
+                  },
+                }));
+                await rawWait(exitMs);
+                if (isCancelled()) return;
+
+                if (walkApproachMs > 0) {
+                  setAnimFx((prev) => ({
+                    ...prev,
+                    cardMotion: {
+                      ...prev.cardMotion,
+                      [apex2Id]: {
+                        slotShift: approachShift,
+                        opacity: 1,
+                        durationMs: walkApproachMs,
+                        ease: "linear",
+                      },
+                    },
+                  }));
+                  await rawWait(walkApproachMs);
+                  if (isCancelled()) return;
+                }
+
+                // Bước 2 + 3 + 4: Dash chen vào `behindD1Idx` + visual-only shift (không đổi state, không kick #5!)
+                //                 + gối đầu `roar_rear` sớm ~300ms để Frame 4 khớp đúng lúc Thìn 2 áp sát!
+                const behindShift = -(behindD1Idx - toIdx);
+                const dashTotalMs = Math.max(
+                  scaleClipMs(380),
+                  scaleMs(520),
+                );
+                const roarLeadMs = scaleClipMs(300); // F1 -> F4 của roar_rear
+                const preRoarDashMs = Math.max(40, dashTotalMs - roarLeadMs);
+                const trailingShiftMs = Math.max(
+                  120,
+                  Math.min(preRoarDashMs, Math.round(dashTotalMs * 0.72)),
+                );
+                const roarRearNonce = nextReplayNonce();
+                const roarTotalMs = scaleClipMs(1250);
+                let roarRearSfxFired = false;
+
+                const dashClips: Record<string, SpriteAnimClip> = {
+                  [apex2Id]: "dash",
+                };
+                const dashFlips: Record<string, boolean> = {
+                  [apex2Id]: false,
+                };
+                const dashMotion: Record<string, CardChoreography> = {
+                  [apex2Id]: {
+                    slotShift: behindShift,
+                    opacity: 1,
+                    durationMs: dashTotalMs,
+                    ease: "easeOut",
+                  },
+                };
+                // Xô dịch tạm thời: các thú từ `behindD1Idx`..`lastOccupied` (kể cả Khỉ!) flip -> move lùi 1 ô
+                // Đảm bảo hoàn tất trượt trước khi `preRoarDashMs` kết thúc để không chuyển `idle` giữa đường
+                for (const tid of trailingIds) {
+                  dashClips[tid] = "move";
+                  dashFlips[tid] = true;
+                  dashMotion[tid] = {
+                    slotShift: -1,
+                    opacity: 1,
+                    durationMs: trailingShiftMs,
+                    ease: "easeOut",
+                  };
+                }
+
+                sfx("jump");
+                setAnimFx({
+                  ...EMPTY_ANIM_FX,
+                  activeEventType: "BANISH",
+                  actingCardIds: [standingApex.id, apex2Id],
+                  dashVfxCardIds: [apex2Id],
+                  cardClips: dashClips,
+                  cardFlipX: dashFlips,
+                  cardMotion: dashMotion,
+                  bannerText: tr("events.apexClash", {
+                    actor: cardLabel,
+                    abilityName: apexAbility,
+                  }),
+                });
+                await rawWait(preRoarDashMs);
+                if (isCancelled()) return;
+
+                // Gối đầu: Thìn 1 bắt đầu roar_rear sớm ~300ms trước khi Thìn 2 chạm `behindD1Idx`
+                const roarStart = Date.now();
+                const settledTrailClips: Record<string, SpriteAnimClip> = {};
+                const settledTrailFlips: Record<string, boolean> = {};
+                for (const tid of trailingIds) {
+                  settledTrailClips[tid] = "idle";
+                  settledTrailFlips[tid] = false;
+                }
+                setAnimFx((prev) => ({
+                  ...prev,
+                  cardClips: {
+                    ...prev.cardClips,
+                    ...settledTrailClips,
+                    [standingApex.id]: "roar_rear",
+                  },
+                  cardFlipX: {
+                    ...prev.cardFlipX,
+                    ...settledTrailFlips,
+                    [standingApex.id]: false,
+                  },
+                  cardReplayNonce: {
+                    ...prev.cardReplayNonce,
+                    [standingApex.id]: roarRearNonce,
+                  },
+                }));
+                await rawWait(roarLeadMs);
+                if (isCancelled()) return;
+
+                // Bước 5: Đúng Frame 4 của roar_rear (mắt trắng há miệng + SFX) -> Thìn 2 flip 180° flee vào Spawn Box
+                if (!roarRearSfxFired) {
+                  roarRearSfxFired = true;
+                  sfx("dragon_roar_rear");
+                }
+
+                const edgeBackShift = -(SPAWN_EDGE_SLOT - toIdx);
+                const outsideBackShift = -(SPAWN_BOX_OUTSIDE_SLOT - toIdx);
+                const fleeDist = Math.max(
+                  0.4,
+                  Math.abs(SPAWN_EDGE_SLOT - behindD1Idx),
+                );
+                const { runMs: fleeRunMs, fadeMs: fleeFadeMs } =
+                  calcFleeTiming(fleeDist);
+                const returnDelayMs = Math.min(fleeRunMs, scaleMs(120));
+                const returnMs = scaleMs(280);
+
+                // Tắt dashVfx, bật flee tăng tốc cho Thìn 2 & vẫn giữ roar_rear cho Thìn 1
+                setAnimFx((prev) => ({
+                  ...prev,
+                  dashVfxCardIds: [],
+                  cardClips: {
+                    ...prev.cardClips,
+                    [apex2Id]: "flee",
+                    [standingApex.id]: "roar_rear",
+                  },
+                  cardFlipX: {
+                    ...prev.cardFlipX,
+                    [apex2Id]: true,
+                    [standingApex.id]: false,
+                  },
+                  cardReplayNonce: {
+                    ...prev.cardReplayNonce,
+                    [standingApex.id]: roarRearNonce,
+                  },
+                  cardMotion: {
+                    ...prev.cardMotion,
+                    [apex2Id]: {
+                      slotShift: edgeBackShift,
+                      opacity: 1,
+                      durationMs: fleeRunMs,
+                      ease: "accelerate",
+                    },
+                  },
+                }));
+
+                await rawWait(returnDelayMs);
+                if (isCancelled()) return;
+
+                // Ngay khi Thìn 2 rời khỏi vùng `behindD1Idx`, toàn bộ thú bị đẩy tạm (kể cả Khỉ)
+                // move tiến lên 1 ô (KHÔNG flip, hướng mặt về Cổng!) trở về đúng vị trí ban đầu
+                const returnClips: Record<string, SpriteAnimClip> = {};
+                const returnFlips: Record<string, boolean> = {};
+                const returnMotion: Record<string, CardChoreography> = {};
+                for (const tid of trailingIds) {
+                  returnClips[tid] = "move";
+                  returnFlips[tid] = false;
+                  returnMotion[tid] = {
+                    slotShift: 0,
+                    opacity: 1,
+                    durationMs: returnMs,
+                    ease: "easeOut",
+                  };
+                }
+                setAnimFx((prev) => ({
+                  ...prev,
+                  cardClips: { ...prev.cardClips, ...returnClips },
+                  cardFlipX: { ...prev.cardFlipX, ...returnFlips },
+                  cardMotion: { ...prev.cardMotion, ...returnMotion },
+                }));
+
+                const remRunMs = Math.max(0, fleeRunMs - returnDelayMs);
+                if (remRunMs > 0) {
+                  await rawWait(remRunMs);
+                  if (isCancelled()) return;
+                }
+
+                // Tới biên Spawn Box -> fade Thìn 2 opacity 1 -> 0
+                setAnimFx((prev) => ({
+                  ...prev,
+                  cardMotion: {
+                    ...prev.cardMotion,
+                    [apex2Id]: {
+                      slotShift: outsideBackShift,
+                      opacity: 0,
+                      durationMs: fleeFadeMs,
+                      ease: "linear",
+                    },
+                  },
+                }));
+                await rawWait(fleeFadeMs);
+                if (isCancelled()) return;
+
+                // Gỡ Thìn 2 khỏi queue -> banishedZone, các thú đã về chỗ -> idle
+                const removedApex2 = working.queue.find(
+                  (c) => c.id === apex2Id,
+                );
+                if (removedApex2) working.banishedZone.push(removedApex2);
+                working.queue = working.queue.filter((c) => c.id !== apex2Id);
+                setDisplayState(cloneState(working));
+
+                setAnimFx((prev) => ({
+                  ...prev,
+                  actingCardIds: [standingApex.id],
+                  dashVfxCardIds: [],
+                  cardClips: { [standingApex.id]: "roar_rear" },
+                  cardFlipX: { [standingApex.id]: false },
+                  cardReplayNonce: { [standingApex.id]: roarRearNonce },
+                  cardMotion: {},
+                }));
+
+                const elapsed = Date.now() - roarStart;
+                if (elapsed < roarTotalMs) {
+                  await rawWait(roarTotalMs - elapsed);
+                  if (isCancelled()) return;
+                }
+                setAnimFx(EMPTY_ANIM_FX);
+                i += 1;
+                continue;
+              }
+
+              // === TRƯỜNG HỢP 1B: KHÔNG có thú nào đứng sau lưng Thìn 1 ===
+              const exitDist = Math.abs(edgeShift - spawnShift);
+              const exitMs = Math.max(80, Math.round(exitDist * msPerSlot));
+              const roarLeadMs = scaleClipMs(300); // F1 -> F4 của roar_rear
+              const isNearSlot5 = toIdx >= 4;
               const triggerOpacity = isNearSlot5 ? 0.35 : 1.0;
-              const triggerShift =
+              const totalWalkToBehind = Math.abs(0 - spawnShift);
+              const startShiftAfterExit =
                 spawnShift + (edgeShift - spawnShift) * triggerOpacity;
+              const walkRemainingDist = Math.abs(0 - startShiftAfterExit);
+              const walkRemainingMs = Math.max(
+                80,
+                Math.round(walkRemainingDist * msPerSlot),
+              );
+
+              // Nếu quãng đường còn lại dài hơn roarLeadMs, đợi Thìn 2 đi tới đúng cách `behindD1Slot` ~300ms mới gầm
               const phaseExitMs = Math.max(
                 40,
                 Math.round(exitMs * triggerOpacity),
               );
-
               setAnimFx((prev) => ({
                 ...prev,
                 cardMotion: {
                   ...prev.cardMotion,
                   [apex2Id]: {
-                    slotShift: triggerShift,
+                    slotShift: startShiftAfterExit,
                     opacity: triggerOpacity,
                     durationMs: phaseExitMs,
                     ease: "linear",
@@ -843,101 +976,101 @@ export function useAnimationPlayer({
               await rawWait(phaseExitMs);
               if (isCancelled()) return;
 
-              // Bước 2: Kích hoạt roar_rear trên Thìn 1 SONG SONG trong lúc Thìn 2 tiếp tục tiến thẳng tới ô trống `toIdx`
-              const roarRearNonce = nextReplayNonce();
-              const roarStart = Date.now();
-              const roarTotalMs = scaleClipMs(1250);
-              const roarCueFrame4Ms = scaleClipMs(300); // Frame 4 (index 3): mắt trắng há miệng -> phát SFX
-              const roarAfterCueMs = scaleClipMs(40); // Ngay nhịp gầm (+340ms): ngắt Thìn 2 & chạy flee
-              const remainingDist = Math.abs(0 - triggerShift);
-              const walkForwardMs = Math.max(
-                80,
-                Math.round(remainingDist * msPerSlot),
-              );
-              // Khi còn opacity < 1 (trường hợp #5 rất gần), vẫn fade nốt lên 1.0 trong khi tiến tới ô đích
               const walkStart = Date.now();
               let apex2Arrived = false;
               let roarRearSfxFired = false;
+              const roarRearNonce = nextReplayNonce();
+              const roarTotalMs = scaleClipMs(1250);
+              const preRoarWalkMs = Math.max(0, walkRemainingMs - roarLeadMs);
 
+              // Bắt đầu đi thẳng mạch (linear, KHÔNG dash!) hướng về `behindD1Slot`
+              setAnimFx((prev) => ({
+                ...prev,
+                cardMotion: {
+                  ...prev.cardMotion,
+                  [apex2Id]: {
+                    slotShift: 0,
+                    opacity: 1,
+                    durationMs: walkRemainingMs,
+                    ease: "linear",
+                  },
+                },
+              }));
+
+              if (preRoarWalkMs > 40) {
+                await rawWait(preRoarWalkMs);
+                if (isCancelled()) return;
+              }
+
+              // Kích hoạt roar_rear song song khi Thìn 2 còn cách `behindD1Slot` ~300ms (hoặc ngay khi ra hộp nếu #5 quá gần)
+              const roarStart = Date.now();
               setAnimFx((prev) => ({
                 ...prev,
                 activeEventType: "BANISH",
                 actingCardIds: standingApex ? [standingApex.id] : [],
                 cardClips: {
-                  [apex2Id]: "move",
+                  ...prev.cardClips,
+                  [apex2Id]: apex2Arrived ? "idle" : "move",
                   ...(standingApex ? { [standingApex.id]: "roar_rear" } : {}),
                 },
                 cardFlipX: {
+                  ...prev.cardFlipX,
                   [apex2Id]: false,
                   ...(standingApex ? { [standingApex.id]: false } : {}),
                 },
                 cardReplayNonce: standingApex
                   ? { [standingApex.id]: roarRearNonce }
                   : {},
-                cardMotion: {
-                  [apex2Id]: {
-                    slotShift: 0,
-                    opacity: 1,
-                    durationMs: walkForwardMs,
-                    ease: "linear",
-                  },
-                },
                 bannerText: tr("events.apexClash", {
                   actor: cardLabel,
                   abilityName: apexAbility,
                 }),
               }));
 
-              // Helper chống dậm chân tại chỗ: nếu Thìn 2 chạm ô đích trước Frame 4 thì lập tức đổi sang idle
-              const waitWithAntiTreadmill = async (waitMs: number): Promise<boolean> => {
+              const waitWithAntiTreadmill = async (
+                waitMs: number,
+              ): Promise<boolean> => {
                 if (waitMs <= 0) return true;
-                const elapsed = Date.now() - walkStart;
-                const remWalk = walkForwardMs - elapsed;
-                if (!apex2Arrived && remWalk > 0 && remWalk < waitMs) {
-                  await rawWait(remWalk);
+                const elapsedW = Date.now() - walkStart;
+                const remW = walkRemainingMs - elapsedW;
+                if (!apex2Arrived && remW > 0 && remW < waitMs) {
+                  await rawWait(remW);
                   if (isCancelled()) return false;
                   apex2Arrived = true;
                   setAnimFx((prev) => ({
                     ...prev,
-                    cardClips: {
-                      ...prev.cardClips,
-                      [apex2Id]: "idle",
-                    },
+                    cardClips: { ...prev.cardClips, [apex2Id]: "idle" },
                   }));
-                  await rawWait(waitMs - remWalk);
+                  await rawWait(waitMs - remW);
                   return !isCancelled();
                 }
                 await rawWait(waitMs);
                 if (isCancelled()) return false;
-                if (!apex2Arrived && Date.now() - walkStart >= walkForwardMs) {
+                if (!apex2Arrived && Date.now() - walkStart >= walkRemainingMs) {
                   apex2Arrived = true;
                   setAnimFx((prev) => ({
                     ...prev,
-                    cardClips: {
-                      ...prev.cardClips,
-                      [apex2Id]: "idle",
-                    },
+                    cardClips: { ...prev.cardClips, [apex2Id]: "idle" },
                   }));
                 }
                 return true;
               };
 
-              if (!(await waitWithAntiTreadmill(roarCueFrame4Ms))) return;
+              if (!(await waitWithAntiTreadmill(roarLeadMs))) return;
 
+              // Đúng Frame 4: nổ SFX & ngắt chuyển động tiến tại đúng tọa độ x thực tế -> flip 180° -> flee
               if (!roarRearSfxFired) {
                 roarRearSfxFired = true;
                 sfx("dragon_roar_rear");
               }
 
-              if (!(await waitWithAntiTreadmill(roarAfterCueMs))) return;
-
-              // Bước 3: Tính đúng tọa độ thực tế theo frame hiện tại (KHÔNG snap về #5!) -> flip 180° -> flee
               const elapsedWalk = Date.now() - walkStart;
               const progress = Math.min(
                 1,
-                Math.max(0, elapsedWalk / Math.max(1, walkForwardMs)),
+                Math.max(0, elapsedWalk / Math.max(1, walkRemainingMs)),
               );
-              const interruptedShift = triggerShift * (1 - progress);
+              const interruptedShift = startShiftAfterExit * (1 - progress);
+              void totalWalkToBehind;
 
               const okFlee = await fleeCardsToSpawnBox([apex2Id], {
                 startShiftById: { [apex2Id]: interruptedShift },
@@ -956,13 +1089,11 @@ export function useAnimationPlayer({
               });
               if (!okFlee) return;
 
-              // Gỡ Thìn 2 khỏi queue -> banishedZone
               const removedApex2 = working.queue.find((c) => c.id === apex2Id);
               if (removedApex2) working.banishedZone.push(removedApex2);
               working.queue = working.queue.filter((c) => c.id !== apex2Id);
               setDisplayState(cloneState(working));
 
-              // Bước 4: Đợi Thìn 1 chạy hết phần thu đầu (3 -> 2 -> 1) của roar_rear rồi về idle
               if (standingApex) {
                 setAnimFx((prev) => ({
                   ...prev,
@@ -979,23 +1110,331 @@ export function useAnimationPlayer({
                 if (isCancelled()) return;
               }
               setAnimFx(EMPTY_ANIM_FX);
-              i += 1; // Đã xử lý BANISH(apex_clash)
+              i += 1;
               continue;
             }
 
-            // --- NHÁNH 2: KHÔNG có Khỉ & chưa có Thìn ---
+            // --- NHÁNH 2: Chưa có Thìn 1, CÓ Khỉ (apex_scare) ---
             if (
-              nextEv?.type === "MOVE_POSITION" &&
-              nextEv.cardId === event.card.id &&
-              nextEv.style === "fly"
+              nextEv?.type === "BANISH" &&
+              nextEv.style === "apex_scare" &&
+              nextEv.actorCardId === event.card.id
             ) {
               sfx("card_play");
+              // Giữ nguyên roar_front tại ô #5 (làm tín hiệu đuổi Khỉ phía trước)
               const okSpawn = await spawnFromBoxToSlot(
                 event.card,
                 event.playerId,
                 event.toIndex,
                 {
                   stopAtEntry: true,
+                  bannerText: tr("events.cardPlayed", {
+                    player: playerName,
+                    animal: cardLabel,
+                    abilityName: apexAbility,
+                  }),
+                },
+              );
+              if (!okSpawn) return;
+
+              const roarNonce = nextReplayNonce();
+              const monkeyIds = [...nextEv.targetCardIds];
+              const monkeyNames = monkeyIds
+                .map((id) =>
+                  getCardDisplayName(
+                    findCardInQueue(working, id),
+                    roleText,
+                    unitName,
+                  ),
+                )
+                .join(", ");
+              const apexId = event.card.id;
+              const entryShift = -(ENTRY_QUEUE_SLOT - event.toIndex);
+
+              let roarFrontSfxFired = false;
+              setAnimFx({
+                ...EMPTY_ANIM_FX,
+                activeEventType: "BANISH",
+                actingCardIds: [apexId],
+                cardClips: { [apexId]: "roar_front" },
+                cardFlipX: { [apexId]: false },
+                cardReplayNonce: { [apexId]: roarNonce },
+                cardMotion: {
+                  [apexId]: { slotShift: entryShift, opacity: 1, instant: true },
+                },
+                bannerText: tr("events.banishCard", {
+                  actor: cardLabel,
+                  target: monkeyNames,
+                  count: monkeyIds.length,
+                  abilityName: apexAbility,
+                }),
+              });
+
+              const roarTotalMs = scaleClipMs(ROAR_CLIP_BASE_MS);
+              const roarCueFrame4Ms = scaleClipMs(300); // Frame 4 (index 3): há miệng + SFX
+              const roarAfterCueToWaveMs = scaleClipMs(120); // Frame 4 -> 5 (+420ms): sóng âm & Khỉ flee
+              const roarStart = Date.now();
+              // Hết đúng 13 frame roar_front -> tự chuyển sang `idle` chờ (không đóng băng ở frame cuối!)
+              const roarIdleTimerId = window.setTimeout(() => {
+                timersRef.current.delete(roarIdleTimerId);
+                if (isCancelled()) return;
+                setAnimFx((prev) =>
+                  prev.cardClips[apexId] === "roar_front"
+                    ? {
+                        ...prev,
+                        cardClips: { ...prev.cardClips, [apexId]: "idle" },
+                      }
+                    : prev,
+                );
+              }, roarTotalMs);
+              timersRef.current.add(roarIdleTimerId);
+
+              await rawWait(roarCueFrame4Ms);
+              if (isCancelled()) return;
+
+              if (!roarFrontSfxFired) {
+                roarFrontSfxFired = true;
+                sfx("dragon_roar_front");
+              }
+
+              await rawWait(roarAfterCueToWaveMs);
+              if (isCancelled()) return;
+
+              // Khỉ flip & flee vào Spawn Box trong khi Thìn tiếp tục gầm
+              const okFlee = await fleeCardsToSpawnBox(monkeyIds, {
+                keepActorClip: {
+                  actorId: apexId,
+                  clip: "roar_front",
+                  replayNonce: roarNonce,
+                },
+                activeEventType: "BANISH",
+                vfxById: Object.fromEntries(
+                  monkeyIds.map((id) => [id, "dust_spark" as VfxId]),
+                ),
+                bannerText: tr("events.banishCard", {
+                  actor: cardLabel,
+                  target: monkeyNames,
+                  count: monkeyIds.length,
+                  abilityName: apexAbility,
+                }),
+              });
+              if (!okFlee) return;
+
+              // Xóa Khỉ khỏi hàng chờ & cho các thú sống sót (nếu từng bị Khỉ chắn) move dồn lên lấp trống
+              const removedSet = new Set(monkeyIds);
+              const oldIdxMap = new Map<string, number>();
+              working.queue.forEach((c, idx) => oldIdxMap.set(c.id, idx));
+              working.banishedZone.push(
+                ...working.queue.filter((c) => removedSet.has(c.id)),
+              );
+              working.queue = working.queue.filter(
+                (c) => !removedSet.has(c.id),
+              );
+
+              const updatedApexIdx = working.queue.findIndex(
+                (c) => c.id === apexId,
+              );
+              const updatedEntryShift = -(ENTRY_QUEUE_SLOT - updatedApexIdx);
+
+              // Luôn chuyển về `idle` trước khi remount `queueIndex` mới để KHÔNG bao giờ replay lại roar_front!
+              window.clearTimeout(roarIdleTimerId);
+              timersRef.current.delete(roarIdleTimerId);
+
+              const gapClips: Record<string, SpriteAnimClip> = {
+                [apexId]: "idle",
+              };
+              const gapFlips: Record<string, boolean> = { [apexId]: false };
+              const gapPreMotion: Record<string, CardChoreography> = {
+                [apexId]: {
+                  slotShift: updatedEntryShift,
+                  opacity: 1,
+                  instant: true,
+                },
+              };
+              const gapTargetMotion: Record<string, CardChoreography> = {};
+              const gapMs = scaleMs(320);
+              let anyGapClose = false;
+
+              working.queue.forEach((c, newIdx) => {
+                if (c.id === apexId) return;
+                const oldIdx = oldIdxMap.get(c.id) ?? newIdx;
+                if (newIdx !== oldIdx) {
+                  anyGapClose = true;
+                  gapClips[c.id] = "move";
+                  gapFlips[c.id] = false;
+                  gapPreMotion[c.id] = {
+                    slotShift: -(oldIdx - newIdx),
+                    opacity: 1,
+                    instant: true,
+                  };
+                  gapTargetMotion[c.id] = {
+                    slotShift: 0,
+                    opacity: 1,
+                    durationMs: gapMs,
+                    ease: "easeOut",
+                  };
+                }
+              });
+
+              // Chốt vị trí ban đầu tại #5 sau khi remount (cả khi 3b không có thú sống sót -> tránh teleport lên #1!)
+              setDisplayState(cloneState(working));
+              setAnimFx((prev) => ({
+                ...prev,
+                cardVfx: {},
+                cardClips: gapClips,
+                cardFlipX: gapFlips,
+                cardReplayNonce: {},
+                cardMotion: gapPreMotion,
+              }));
+              await rawWait(36);
+              if (isCancelled()) return;
+
+              if (anyGapClose) {
+                setAnimFx((prev) => ({
+                  ...prev,
+                  cardMotion: { ...prev.cardMotion, ...gapTargetMotion },
+                }));
+                await rawWait(gapMs);
+                if (isCancelled()) return;
+                // Trả các thú đã dồn hàng về idle, giữ Thìn đứng `idle` tại #5
+                setAnimFx((prev) => ({
+                  ...prev,
+                  cardClips: { [apexId]: "idle" },
+                  cardMotion: {
+                    [apexId]: {
+                      slotShift: updatedEntryShift,
+                      opacity: 1,
+                      instant: true,
+                    },
+                  },
+                }));
+              }
+
+              const elapsed = Date.now() - roarStart;
+              if (elapsed < roarTotalMs) {
+                await rawWait(roarTotalMs - elapsed);
+                if (isCancelled()) return;
+              }
+
+              // Kiểm tra số thú còn lại trong hàng (không tính Thìn)
+              const remainingCount = working.queue.filter(
+                (c) => c.id !== apexId,
+              ).length;
+
+              if (remainingCount === 0) {
+                // Toàn Khỉ -> hàng trống trơn: MOVE đều tốc độ hằng số từ #5 thẳng lên #1 (KHÔNG dash, KHÔNG teleport!)
+                const moveMs = Math.max(
+                  80,
+                  scaleMs(Math.round(ENTRY_QUEUE_SLOT * MOVE_MS_PER_SLOT)),
+                );
+                setAnimFx({
+                  ...EMPTY_ANIM_FX,
+                  activeEventType: "MOVE_POSITION",
+                  cardClips: { [apexId]: "move" },
+                  cardFlipX: { [apexId]: false },
+                  cardMotion: {
+                    [apexId]: {
+                      slotShift: 0,
+                      opacity: 1,
+                      durationMs: moveMs,
+                      ease: "linear",
+                    },
+                  },
+                  bannerText: tr("events.advance", {
+                    actor: cardLabel,
+                    abilityName: apexAbility,
+                  }),
+                });
+                await rawWait(moveMs);
+                if (isCancelled()) return;
+                setAnimFx(EMPTY_ANIM_FX);
+                i += afterEv?.type === "MOVE_POSITION" && afterEv.cardId === apexId ? 2 : 1;
+                continue;
+              }
+
+              // Còn thú thường -> move đều tốc độ hằng số lên approachSlot (= remainingCount) trước, rồi mới dash lên #1!
+              const approachSlot = Math.min(ENTRY_QUEUE_SLOT, remainingCount);
+              if (approachSlot < ENTRY_QUEUE_SLOT) {
+                const approachShift = -(approachSlot - updatedApexIdx);
+                const approachDist = ENTRY_QUEUE_SLOT - approachSlot;
+                const approachMs = Math.max(
+                  80,
+                  scaleMs(Math.round(approachDist * MOVE_MS_PER_SLOT)),
+                );
+                setAnimFx({
+                  ...EMPTY_ANIM_FX,
+                  activeEventType: "MOVE_POSITION",
+                  cardClips: { [apexId]: "move" },
+                  cardFlipX: { [apexId]: false },
+                  cardMotion: {
+                    [apexId]: {
+                      slotShift: approachShift,
+                      opacity: 1,
+                      durationMs: approachMs,
+                      ease: "linear",
+                    },
+                  },
+                  bannerText: tr("events.advance", {
+                    actor: cardLabel,
+                    abilityName: apexAbility,
+                  }),
+                });
+                await rawWait(approachMs);
+                if (isCancelled()) return;
+              }
+
+              if (
+                afterEv?.type === "MOVE_POSITION" &&
+                afterEv.cardId === apexId
+              ) {
+                const order = working.queue.map((c) => c.id);
+                const curPos = order.indexOf(apexId);
+                if (curPos !== -1) {
+                  order.splice(curPos, 1);
+                  order.splice(afterEv.toIndex, 0, apexId);
+                }
+                sfx("jump");
+                const dashDist = Math.max(
+                  1,
+                  Math.abs(approachSlot - afterEv.toIndex),
+                );
+                const okDash = await animateQueueMoveWithDirectionalFlips(
+                  order,
+                  {
+                    actorId: apexId,
+                    actorClip: "dash",
+                    actorDashVfx: true,
+                    initialActorShift: approachSlot,
+                    moveBaseMs: Math.round(180 + dashDist * 110),
+                    bannerText: tr("events.advance", {
+                      actor: cardLabel,
+                      abilityName: apexAbility,
+                    }),
+                  },
+                );
+                if (!okDash) return;
+                i += 2;
+              } else {
+                setAnimFx(EMPTY_ANIM_FX);
+                i += 1;
+              }
+              continue;
+            }
+
+            // --- NHÁNH 3: Chưa có Thìn 1, KHÔNG có Khỉ ---
+            if (
+              nextEv?.type === "MOVE_POSITION" &&
+              nextEv.cardId === event.card.id &&
+              nextEv.style === "fly"
+            ) {
+              // Hàng có 1-4 thú: Thìn rời Spawn Box move thẳng tới đúng lastOccupied + 1 (event.toIndex), rồi mới dash lên #1!
+              sfx("card_play");
+              const okSpawn = await spawnFromBoxToSlot(
+                event.card,
+                event.playerId,
+                event.toIndex,
+                {
+                  stopAtEntry: false,
                   bannerText: tr("events.cardPlayed", {
                     player: playerName,
                     animal: cardLabel,
@@ -1012,23 +1451,28 @@ export function useAnimationPlayer({
                 order.splice(nextEv.toIndex, 0, event.card.id);
               }
               sfx("jump");
+              const startSlot = Math.min(ENTRY_QUEUE_SLOT, event.toIndex);
+              const dashDist = Math.max(
+                1,
+                Math.abs(startSlot - nextEv.toIndex),
+              );
               const okDash = await animateQueueMoveWithDirectionalFlips(order, {
                 actorId: event.card.id,
                 actorClip: "dash",
                 actorDashVfx: true,
-                initialActorShift: ENTRY_QUEUE_SLOT,
-                moveBaseMs: 620,
+                initialActorShift: startSlot,
+                moveBaseMs: Math.round(180 + dashDist * 110),
                 bannerText: tr("events.advance", {
                   actor: cardLabel,
                   abilityName: apexAbility,
                 }),
               });
               if (!okDash) return;
-              i += 1; // Đã xử lý MOVE_POSITION(fly)
+              i += 1;
               continue;
             }
 
-            // Trường hợp hàng đang trống hoàn toàn: Thìn đi từ Spawn Box tới #5 rồi dash lên #1
+            // Hàng trống hoàn toàn (0/5): Thìn chỉ MOVE thẳng từ Spawn Box lên #1 -> idle (KHÔNG dash!)
             if (working.queue.length === 0) {
               sfx("card_play");
               const okSpawn = await spawnFromBoxToSlot(
@@ -1036,7 +1480,7 @@ export function useAnimationPlayer({
                 event.playerId,
                 event.toIndex,
                 {
-                  stopAtEntry: true,
+                  stopAtEntry: false,
                   bannerText: tr("events.cardPlayed", {
                     player: playerName,
                     animal: cardLabel,
@@ -1045,23 +1489,6 @@ export function useAnimationPlayer({
                 },
               );
               if (!okSpawn) return;
-
-              sfx("jump");
-              const okDash = await animateQueueMoveWithDirectionalFlips(
-                [event.card.id],
-                {
-                  actorId: event.card.id,
-                  actorClip: "dash",
-                  actorDashVfx: true,
-                  initialActorShift: ENTRY_QUEUE_SLOT,
-                  moveBaseMs: 620,
-                  bannerText: tr("events.advance", {
-                    actor: cardLabel,
-                    abilityName: apexAbility,
-                  }),
-                },
-              );
-              if (!okDash) return;
               continue;
             }
           }

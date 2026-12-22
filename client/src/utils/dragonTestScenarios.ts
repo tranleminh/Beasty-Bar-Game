@@ -10,7 +10,10 @@ export type DragonScenarioId =
   | "dragon_move"
   | "dragon_dash"
   | "dragon_vs_monkey"
-  | "dragon_vs_dragon"
+  | "dragon_vs_monkey_all"
+  | "dragon_vs_dragon_with_others"
+  | "dragon_vs_dragon_alone"
+  | "dragon_vs_dragon_with_monkey"
   | "dragon_flee_effect"
   | "dragon_flee_full";
 
@@ -25,37 +28,55 @@ export const DRAGON_SCENARIOS: readonly DragonScenarioMeta[] = [
   {
     id: "dragon_move",
     shortLabel: "1. Move",
-    title: "1. Dragon Move (Tiến & Lùi)",
-    hint: "Lượt 1 (P1): Đánh Thìn (move từ Spawn Box → dash #1). Lượt 2 (P2): Đánh Tuất chọn nhảy qua 1 con để ép Thìn flip → move lùi → flip lại.",
+    title: "1. Dragon Move (Hàng trống & Đẩy lùi)",
+    hint: "Hàng trống 0/5 — Lượt 1 (P1): Đánh Thìn chỉ MOVE thẳng lên #1 (không dash). Lượt 2 (P2): Đánh Tuất chọn nhảy qua 1 con để ép Thìn flip → move lùi → flip lại.",
   },
   {
     id: "dragon_dash",
     shortLabel: "2. Dash",
-    title: "2. Dragon Dash (Không có Khỉ)",
-    hint: "Đánh Thìn: Spawn Box (opacity 0 → 1) → move vào #5 → dash thẳng lên #1 (hoa đào tóc/lưng/đuôi), thú khác flip move lùi 1 ô.",
+    title: "2. Dragon Dash (Bắt đầu sau thú cuối)",
+    hint: "Hàng có #1 Ngọ, #2 Dậu — Đánh Thìn: move từ Spawn Box thẳng tới #3 rồi mới DASH lên #1 (Ngọ & Dậu flip move lùi).",
   },
   {
     id: "dragon_vs_monkey",
-    shortLabel: "3. vs Khỉ",
-    title: "3. Dragon vs Monkey (Roar Front + Dash)",
-    hint: "Đánh Thìn: move vào #5 → roar_front (13f) → frame 4–5 Khỉ đồng loạt flip flee vào Spawn Box → Thìn dash lên #1.",
+    shortLabel: "3a. vs Khỉ+",
+    title: "3a. Dragon vs Monkey (Còn thú thường)",
+    hint: "Hàng có #1 Khỉ, #2 Ngọ — Đánh Thìn vào #5 roar_front đuổi Khỉ → Ngọ dồn lên #1 → Thìn move từ #5 lên #2 rồi DASH lên #1.",
   },
   {
-    id: "dragon_vs_dragon",
-    shortLabel: "4. vs Rồng",
-    title: "4. Dragon vs Dragon (Roar Rear + Flee)",
-    hint: "Đánh Thìn 2: tiến ra khỏi Spawn Box → Thìn 1 phát roar_rear (13f) → nhịp gầm Thìn 2 khựng tại chỗ, flip flee về Spawn Box.",
+    id: "dragon_vs_monkey_all",
+    shortLabel: "3b. Toàn Khỉ",
+    title: "3b. Dragon vs Monkey (Toàn Khỉ → Không Dash)",
+    hint: "Hàng chỉ có #1–#2 Khỉ — Đánh Thìn vào #5 roar_front đuổi sạch Khỉ → hàng trống → Thìn chỉ MOVE từ #5 lên #1 (KHÔNG dash).",
+  },
+  {
+    id: "dragon_vs_dragon_with_others",
+    shortLabel: "4a. Rồng+Thú",
+    title: "4a. Dragon vs Dragon (Có thú sau lưng Thìn 1)",
+    hint: "Hàng #1 Thìn 1, #2 Ngọ, #3 Sửu — Đánh Thìn 2 move tới #4 → dash chen #2 (đẩy tạm Ngọ & Sửu sang #3–#4) → Thìn 1 roar_rear → Thìn 2 flee → Ngọ & Sửu move về #2–#3.",
+  },
+  {
+    id: "dragon_vs_dragon_alone",
+    shortLabel: "4b. Rồng 1 mình",
+    title: "4b. Dragon vs Dragon (Không thú sau lưng Thìn 1)",
+    hint: "Hàng chỉ có #1 Thìn 1 — Đánh Thìn 2 chỉ MOVE thẳng về #2 (không dash) → Thìn 1 gối đầu roar_rear → Frame 4 ngắt đà, Thìn 2 flip flee.",
+  },
+  {
+    id: "dragon_vs_dragon_with_monkey",
+    shortLabel: "4c. Rồng+Khỉ",
+    title: "4c. Dragon vs Dragon + Monkey (Khỉ không bị đuổi)",
+    hint: "Hàng #1 Thìn 1, #2 Khỉ, #3 Ngọ — Đánh Thìn 2: KHÔNG có roar_front, Khỉ đứng yên → dash chen #2 (đẩy tạm) → Thìn 1 roar_rear → Thìn 2 flee → Khỉ & Ngọ tự về #2–#3.",
   },
   {
     id: "dragon_flee_effect",
     shortLabel: "5. Bị đuổi",
-    title: "5. Dragon Flee (Effect đuổi)",
+    title: "5. Dragon Flee (Bị đuổi bởi Effect thú khác)",
     hint: "Đánh Gà (chọn Thìn) hoặc Chuột (pháo tép) → Thìn flip quay lưng → chạy flee vào Spawn Box (fade 1 → 0).",
   },
   {
     id: "dragon_flee_full",
     shortLabel: "6. Full #5",
-    title: "6. Dragon Flee (Đứng #5 khi Full)",
+    title: "6. Dragon Flee (Đứng #5 khi hàng Full)",
     hint: "Đánh Tuất → chọn nhảy qua 1 con (đẩy Thìn xuống #5) → hàng đủ 5/5 → Thìn flee vào Spawn Box (fade 1 → 0).",
   },
 ];
@@ -79,8 +100,12 @@ export function createDragonScenarioState(
   scenarioId: DragonScenarioId,
   nonce = Date.now(),
 ): GameState {
-  const mk = (tag: string, owner: PlayerId, role: AnimalRoleId, turn: number | null = null) =>
-    makeTestCard(nonce, tag, owner, role, turn);
+  const mk = (
+    tag: string,
+    owner: PlayerId,
+    role: AnimalRoleId,
+    turn: number | null = null,
+  ) => makeTestCard(nonce, tag, owner, role, turn);
 
   let queue: CardInstance[] = [];
   let p1Hand: CardInstance[] = [];
@@ -88,10 +113,10 @@ export function createDragonScenarioState(
 
   switch (scenarioId) {
     case "dragon_move":
-      queue = [mk("q0", "p2", "07_blocker", 1)];
+      queue = [];
       p1Hand = [
         mk("h0", "p1", "12_apex"),
-        mk("h1", "p1", "03_jumper"),
+        mk("h1", "p1", "11_charger"),
         mk("h2", "p1", "09_sorter"),
         mk("h3", "p1", "06_reverser"),
       ];
@@ -124,9 +149,8 @@ export function createDragonScenarioState(
 
     case "dragon_vs_monkey":
       queue = [
-        mk("q0", "p2", "07_blocker", 1),
-        mk("q1", "p2", "04_swarm", 2),
-        mk("q2", "p2", "04_swarm", 3),
+        mk("q0", "p2", "04_swarm", 1),
+        mk("q1", "p2", "07_blocker", 2),
       ];
       p1Hand = [
         mk("h0", "p1", "12_apex"),
@@ -142,10 +166,66 @@ export function createDragonScenarioState(
       ];
       break;
 
-    case "dragon_vs_dragon":
+    case "dragon_vs_monkey_all":
+      queue = [
+        mk("q0", "p2", "04_swarm", 1),
+        mk("q1", "p2", "04_swarm", 2),
+      ];
+      p1Hand = [
+        mk("h0", "p1", "12_apex"),
+        mk("h1", "p1", "07_blocker"),
+        mk("h2", "p1", "08_stepper"),
+        mk("h3", "p1", "11_charger"),
+      ];
+      p2Hand = [
+        mk("p2h0", "p2", "08_stepper"),
+        mk("p2h1", "p2", "07_blocker"),
+        mk("p2h2", "p2", "03_jumper"),
+        mk("p2h3", "p2", "06_reverser"),
+      ];
+      break;
+
+    case "dragon_vs_dragon_with_others":
       queue = [
         mk("q0", "p2", "12_apex", 1),
         mk("q1", "p2", "07_blocker", 2),
+        mk("q2", "p2", "11_charger", 3),
+      ];
+      p1Hand = [
+        mk("h0", "p1", "12_apex"),
+        mk("h1", "p1", "07_blocker"),
+        mk("h2", "p1", "08_stepper"),
+        mk("h3", "p1", "11_charger"),
+      ];
+      p2Hand = [
+        mk("p2h0", "p2", "08_stepper"),
+        mk("p2h1", "p2", "07_blocker"),
+        mk("p2h2", "p2", "03_jumper"),
+        mk("p2h3", "p2", "06_reverser"),
+      ];
+      break;
+
+    case "dragon_vs_dragon_alone":
+      queue = [mk("q0", "p2", "12_apex", 1)];
+      p1Hand = [
+        mk("h0", "p1", "12_apex"),
+        mk("h1", "p1", "07_blocker"),
+        mk("h2", "p1", "08_stepper"),
+        mk("h3", "p1", "11_charger"),
+      ];
+      p2Hand = [
+        mk("p2h0", "p2", "08_stepper"),
+        mk("p2h1", "p2", "07_blocker"),
+        mk("p2h2", "p2", "03_jumper"),
+        mk("p2h3", "p2", "06_reverser"),
+      ];
+      break;
+
+    case "dragon_vs_dragon_with_monkey":
+      queue = [
+        mk("q0", "p2", "12_apex", 1),
+        mk("q1", "p2", "04_swarm", 2),
+        mk("q2", "p2", "07_blocker", 3),
       ];
       p1Hand = [
         mk("h0", "p1", "12_apex"),

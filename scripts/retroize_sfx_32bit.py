@@ -1,29 +1,36 @@
 #!/usr/bin/env python3
-"""Reusable 32-bit retro SFX converter (PS1 / Mega Man X4-X6 & SNES SPC700 styles)
-for all 12 zodiac characters.
+"""Arcade / 16-32bit Retro SFX Converter (SNES / CPS2 / PS1) for Zodiac Bar.
 
-Pure Python (wave + numpy + scipy) with optional ffmpeg encoding when available on PATH
-for .ogg/.mp3 outputs.
+Processes raw WAV roars (and future zodiac SFX) using pure Python (numpy + scipy)
+with optional ffmpeg encoding when available on PATH for .ogg/.mp3 outputs.
 
-Pipeline:
-  1. Read uncompressed PCM WAV (any sample rate, mono/stereo, 16/24/32-bit) -> Mono float64.
-  2. Trim leading silence below --trim-db (default -45 dB) + short 8 ms anti-click fade-in.
-  3. Cap dry body at --max-dry-ms (NO atempo time-stretching -> zero voice distortion!)
-     with smooth exponential fade-out (--dry-fade-ms, default 250 ms).
-  4. Append --tail-pad-ms silence (default 300 ms) for natural reverb decay.
-  5. 32-bit hardware coloration:
-       - Zero-phase band-pass filter (PS1: 130-7500 Hz | SNES: 180-5800 Hz)
-       - Soft tanh saturation for arcade punch
-       - Short room reverb (~260 ms decay, --reverb-wet 0.22)
-       - High-quality polyphase resample (PS1: 22,050 Hz | SNES: 16,000 Hz)
-       - Gentle 12-bit quantization (authentic ADPCM grit, NOT harsh 8-bit fuzz)
-  6. Final 80 ms tail fade-out & loudness normalization (-14 LUFS K-weighted, peak <= -1.0 dBFS).
+DSP Chain (at 44,100 Hz internal):
+  1. Mono conversion, trim leading silence (-45 dB) + 6 ms fade-in, pitch-shift via
+     resampling to differentiate roar_front (-1.25 st) vs roar_rear (+1.75 st), cap dry body.
+  2. Smooth Closing Sweep over the final 320 ms of dry body: simultaneous cosine/exp
+     fade-out + dynamic State-Variable Low-Pass sweep (5,000 Hz -> 1,400 Hz).
+  3. Retro Synth Glue Layer: pitch-drop saw/square growl following the raw amplitude
+     envelope with ~34-37 Hz vibrato/tremolo + short 0-90 ms retro noise burst, then
+     Mid-range Arcade EQ (HP 160 Hz, +3 dB @ 2 kHz, preset LPF) + Compressor / Soft-Clip.
+  4. Arcade Tail (+850 ms pad): darkening Multi-Tap Arcade Delay + warm PS1/SNES
+     convolutional Reverb (LPF 3.2 kHz).
+  5. True Retro Degradation (AFTER Echo/Reverb so the tail stays retro):
+       - Zero-Order Hold (Sample-and-Hold) downsampling to preset SR then nearest/repeat
+         upsampling back to 44,100 Hz + gentle 6.5 kHz anti-harsh LPF
+       - Nonlinear quantization (mu-law 8.5b / pure-Python IMA-ADPCM roundtrip / mu-law 9.5b)
+     Final 120 ms tail fade-out to exact 0.0 and loudness normalize to -13.5 LUFS (peak -1 dBFS).
 
-Example:
-  python scripts/retroize_sfx_32bit.py \
-    --input scratch/sfx/12_roar_front_raw.wav \
-    --output client/public/themes/tet_zodiac/audio/12_roar_front.wav \
-    --style ps1 --max-dry-ms 1100 --dry-fade-ms 250 --tail-pad-ms 300 --reverb-wet 0.22
+Usage:
+  # Build all 6 previews into scratch/sfx/preview/ AND apply arcade_cps2 to the game
+  python scripts/retroize_sfx_32bit.py
+
+  # Switch active in-game preset in one command
+  python scripts/retroize_sfx_32bit.py --preset snes_16bit --apply
+  python scripts/retroize_sfx_32bit.py --preset arcade_cps2 --apply
+  python scripts/retroize_sfx_32bit.py --preset ps1_heavy --apply
+
+  # Single-file mode (reusable for other zodiac animals)
+  python scripts/retroize_sfx_32bit.py --input raw.wav --output out.wav --preset arcade_cps2 --variant roar_front
 """
 
 from __future__ import annotations
@@ -35,30 +42,114 @@ import sys
 import wave
 from fractions import Fraction
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from scipy import signal
 
-STYLE_PRESETS = {
-    "ps1": {
-        "target_sr": 22050,
-        "bp_low": 130.0,
-        "bp_high": 7500.0,
-        "drive": 1.65,
-        "reverb_decay_ms": 260.0,
-        "reverb_lpf_hz": 4800.0,
-        "bits": 12,
+INTERNAL_SR = 44100
+DEFAULT_TARGET_LUFS = -13.5
+DEFAULT_PEAK_CEIL_DB = -1.0
+DEFAULT_TAIL_PAD_MS = 850.0
+DEFAULT_CLOSING_SWEEP_MS = 320.0
+DEFAULT_END_FADE_MS = 120.0
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PREVIEW_DIR = REPO_ROOT / "scratch" / "sfx" / "preview"
+GAME_AUDIO_DIR = REPO_ROOT / "client" / "public" / "themes" / "tet_zodiac" / "audio"
+
+PRESETS: dict[str, dict[str, Any]] = {
+    "snes_16bit": {
+        "label": "SNES 16-bit (SPC700)",
+        "crush_sr": 11025,
+        "synth_mix": 0.20,
+        "eq_high_cut_hz": 4500.0,
+        "drive": 1.95,
+        "reverb_decay_s": 0.72,
+        "reverb_wet": 0.40,
+        "quant_mode": "mulaw",
+        "quant_bits": 8.5,
     },
-    "snes": {
-        "target_sr": 16000,
-        "bp_low": 180.0,
-        "bp_high": 5800.0,
-        "drive": 1.45,
-        "reverb_decay_ms": 220.0,
-        "reverb_lpf_hz": 3600.0,
-        "bits": 12,
+    "arcade_cps2": {
+        "label": "Arcade CPS2 (Capcom QSound)",
+        "crush_sr": 14000,
+        "synth_mix": 0.14,
+        "eq_high_cut_hz": 5000.0,
+        "drive": 1.75,
+        "reverb_decay_s": 0.62,
+        "reverb_wet": 0.36,
+        "quant_mode": "ima_adpcm",
+        "quant_bits": 9.0,
+    },
+    "ps1_heavy": {
+        "label": "PS1 Heavy (Mega Man X4-X6)",
+        "crush_sr": 16000,
+        "synth_mix": 0.08,
+        "eq_high_cut_hz": 5500.0,
+        "drive": 1.60,
+        "reverb_decay_s": 0.56,
+        "reverb_wet": 0.34,
+        "quant_mode": "mulaw",
+        "quant_bits": 9.5,
     },
 }
+
+VARIANTS: dict[str, dict[str, Any]] = {
+    "roar_front": {
+        "raw_candidates": [
+            REPO_ROOT / "scratch" / "sfx" / "raw" / "12_roar_front_raw.wav",
+            REPO_ROOT / "scratch" / "sfx" / "12_roar_front_raw.wav",
+        ],
+        "base_name": "12_roar_front",
+        "pitch_semitones": -1.25,
+        "max_dry_ms": 1050.0,
+        "synth_f0_start": 140.0,
+        "synth_f0_end": 75.0,
+        "vibrato_hz": 34.0,
+        "delay_taps": [
+            (105.0, 0.42, 4200.0),
+            (215.0, 0.26, 3300.0),
+            (330.0, 0.15, 2500.0),
+            (450.0, 0.08, 1900.0),
+        ],
+        "seed": 1201,
+    },
+    "roar_rear": {
+        "raw_candidates": [
+            REPO_ROOT / "scratch" / "sfx" / "raw" / "12_roar_rear_raw.wav",
+            REPO_ROOT / "scratch" / "sfx" / "12_roar_rear_raw.wav",
+        ],
+        "base_name": "12_roar_rear",
+        "pitch_semitones": 1.75,
+        "max_dry_ms": 950.0,
+        "synth_f0_start": 190.0,
+        "synth_f0_end": 115.0,
+        "vibrato_hz": 37.0,
+        "delay_taps": [
+            (85.0, 0.38, 4400.0),
+            (175.0, 0.21, 3300.0),
+            (270.0, 0.10, 2400.0),
+        ],
+        "seed": 1202,
+    },
+}
+
+# Standard IMA ADPCM tables (identical to ffmpeg adpcm_ima_wav)
+_IMA_INDEX_TABLE = np.array(
+    [-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8], dtype=np.int32
+)
+_IMA_STEP_TABLE = np.array(
+    [
+        7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
+        34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
+        157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544,
+        598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878,
+        2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894,
+        6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818,
+        18500, 20350, 22385, 24623, 27086, 29794, 32767,
+    ],
+    dtype=np.int32,
+)
 
 
 def read_wav_mono(path: Path) -> tuple[np.ndarray, int, int, int]:
@@ -103,145 +194,468 @@ def write_wav_pcm16(path: Path, mono: np.ndarray, sr: int) -> None:
         wf.writeframes(pcm.tobytes())
 
 
-def make_ps1_room_ir(sr: int, decay_ms: float, lpf_hz: float) -> np.ndarray:
-    """Create a deterministic, lush short room impulse response modeled after PS1 SPU reverb."""
-    n = max(16, int(round(sr * (decay_ms / 1000.0) * 1.45)))
-    t = np.arange(n, dtype=np.float64) / sr
-    tau = max(0.03, (decay_ms / 1000.0) / 4.6)  # ~-40 dB at decay_ms
-    env = np.exp(-t / tau)
+def resample_to_rate(x: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray:
+    if src_sr == dst_sr:
+        return x.copy()
+    frac = Fraction(dst_sr, src_sr).limit_denominator(1000)
+    return signal.resample_poly(x, frac.numerator, frac.denominator).astype(np.float64)
 
-    # Deterministic seeded noise + early reflection taps for tight hardware space
-    rng = np.random.default_rng(12042026)
-    ir = rng.standard_normal(n) * env * 0.25
-    taps_ms = [(11, 0.72), (19, -0.58), (29, 0.48), (43, -0.38), (61, 0.28), (83, -0.22)]
-    for ms, amp in taps_ms:
+
+def pitch_shift_by_resample(x: np.ndarray, semitones: float) -> np.ndarray:
+    """Classic sampler pitch-shift (changes speed & formants slightly for arcade punch)."""
+    if abs(semitones) < 1e-4:
+        return x.copy()
+    ratio = 2.0 ** (semitones / 12.0)  # >1 = higher/faster, <1 = lower/slower
+    new_len = max(16, int(round(len(x) / ratio)))
+    pos = np.linspace(0.0, len(x) - 1.0, new_len, dtype=np.float64)
+    return np.interp(pos, np.arange(len(x), dtype=np.float64), x)
+
+
+def dynamic_lpf_closing_sweep(
+    x: np.ndarray,
+    sr: int,
+    sweep_ms: float = DEFAULT_CLOSING_SWEEP_MS,
+    start_hz: float = 5000.0,
+    end_hz: float = 1400.0,
+) -> np.ndarray:
+    """Apply smooth cosine/exp fade-out + dynamic 2-pole SVF low-pass closing sweep on tail."""
+    out = x.copy()
+    n_sweep = min(len(out), max(16, int(round(sr * (sweep_ms / 1000.0)))))
+    start_idx = len(out) - n_sweep
+
+    # Exponential cutoff glide from 5,000 Hz down to 1,400 Hz
+    t_norm = np.linspace(0.0, 1.0, n_sweep, dtype=np.float64)
+    cutoffs = start_hz * ((end_hz / start_hz) ** t_norm)
+
+    # Filter the full tail segment with Chamberlin SVF (warm, stable, zero zipper clicks)
+    # Pre-warm filter state on up to 64 ms prior audio so there is no step discontinuity
+    warm_n = min(start_idx, int(round(sr * 0.064)))
+    low = 0.0
+    band = 0.0
+    q_damp = 0.85  # Slight musical warmth without ringing
+
+    if warm_n > 0:
+        f_warm = 2.0 * np.sin(np.pi * min(start_hz, sr * 0.22) / sr)
+        for sample in out[start_idx - warm_n : start_idx]:
+            low = low + f_warm * band
+            high = sample - low - q_damp * band
+            band = band + f_warm * high
+
+    filtered = np.empty(n_sweep, dtype=np.float64)
+    for i in range(n_sweep):
+        fc = min(cutoffs[i], sr * 0.22)
+        f = 2.0 * np.sin(np.pi * fc / sr)
+        sample = out[start_idx + i]
+        low = low + f * band
+        high = sample - low - q_damp * band
+        band = band + f * high
+        filtered[i] = low
+
+    # Crossfade smoothly into filtered tail during the first 25 ms of the sweep
+    xfade_n = min(n_sweep, int(round(sr * 0.025)))
+    if xfade_n > 1:
+        w = np.linspace(0.0, 1.0, xfade_n, dtype=np.float64)
+        filtered[:xfade_n] = out[start_idx : start_idx + xfade_n] * (1.0 - w) + filtered[:xfade_n] * w
+
+    # Cosine * exponential envelope down cleanly to exact 0.0
+    cos_env = 0.5 * (1.0 + np.cos(np.pi * t_norm))
+    exp_env = np.exp(-2.8 * t_norm)
+    env = cos_env * (0.45 + 0.55 * exp_env)
+    env[-1] = 0.0
+    out[start_idx:] = filtered * env
+    return out
+
+
+def build_retro_synth_glue(
+    dry_ref: np.ndarray,
+    sr: int,
+    f0_start: float,
+    f0_end: float,
+    vibrato_hz: float,
+    seed: int,
+) -> np.ndarray:
+    """Synthesize a pitch-drop saw/square growl tracking the raw roar envelope + 0-90 ms noise burst."""
+    n = len(dry_ref)
+    t = np.arange(n, dtype=np.float64) / sr
+    t_norm = t / max(t[-1], 1e-9)
+
+    # Extract smooth amplitude envelope from raw roar
+    abs_ref = np.abs(dry_ref)
+    nyq = sr * 0.5
+    sos_env = signal.butter(2, 26.0 / nyq, btype="lowpass", output="sos")
+    env = signal.sosfiltfilt(sos_env, abs_ref)
+    env = np.clip(env, 0.0, None)
+    env_max = float(env.max())
+    if env_max > 1e-9:
+        env /= env_max
+
+    # Pitch-drop growl with ~32-38 Hz vibrato/tremolo matching pixel shockwave rings
+    base_freq = f0_start * ((f0_end / f0_start) ** (t_norm ** 0.72))
+    vib_pitch = 1.0 + 0.032 * np.sin(2.0 * np.pi * vibrato_hz * t)
+    inst_freq = base_freq * vib_pitch
+    phase = np.cumsum(inst_freq / sr) % 1.0
+
+    saw = 2.0 * phase - 1.0
+    sq = np.where(phase < 0.5, 1.0, -1.0)
+    osc = 0.62 * saw + 0.38 * sq
+
+    trem = 0.66 + 0.34 * np.sin(2.0 * np.pi * vibrato_hz * t)
+    growl = osc * env * trem
+
+    # Soften extreme harshness of pure digital saw/square above 4.2 kHz
+    sos_growl = signal.butter(2, 4200.0 / nyq, btype="lowpass", output="sos")
+    growl = signal.sosfiltfilt(sos_growl, growl)
+
+    # Short 0-90 ms retro noise burst at mouth-open attack for crisp arcade bite
+    rng = np.random.default_rng(seed)
+    burst_n = min(n, int(round(sr * 0.090)))
+    burst = np.zeros(n, dtype=np.float64)
+    if burst_n > 8:
+        tb = np.linspace(0.0, 1.0, burst_n, dtype=np.float64)
+        noise = rng.standard_normal(burst_n)
+        sos_nb = signal.butter(2, [650.0 / nyq, 4800.0 / nyq], btype="bandpass", output="sos")
+        noise = signal.sosfilt(sos_nb, noise)
+        noise /= max(float(np.abs(noise).max()), 1e-9)
+        burst_env = (1.0 - tb) ** 2.2
+        fade_in_b = min(burst_n, int(round(sr * 0.004)))
+        if fade_in_b > 1:
+            burst_env[:fade_in_b] *= np.linspace(0.0, 1.0, fade_in_b)
+        burst[:burst_n] = noise * burst_env * 0.68
+
+    glue = growl * 0.85 + burst
+    # Match RMS scale cleanly to dry_ref so synth_mix behaves intuitively
+    ref_rms = float(np.sqrt(np.mean(dry_ref * dry_ref)))
+    glue_rms = float(np.sqrt(np.mean(glue * glue)))
+    if glue_rms > 1e-9 and ref_rms > 1e-9:
+        glue *= ref_rms / glue_rms
+    return glue
+
+
+def peaking_eq_biquad(x: np.ndarray, sr: int, fc: float, gain_db: float, q: float = 0.9) -> np.ndarray:
+    """Audio EQ Cookbook peaking filter via second-order section."""
+    a = 10.0 ** (gain_db / 40.0)
+    w0 = 2.0 * np.pi * fc / sr
+    alpha = np.sin(w0) / (2.0 * q)
+    cos_w0 = np.cos(w0)
+
+    b0 = 1.0 + alpha * a
+    b1 = -2.0 * cos_w0
+    b2 = 1.0 - alpha * a
+    a0 = 1.0 + alpha / a
+    a1 = -2.0 * cos_w0
+    a2 = 1.0 - alpha / a
+    sos = np.array([[b0 / a0, b1 / a0, b2 / a0, 1.0, a1 / a0, a2 / a0]], dtype=np.float64)
+    return signal.sosfiltfilt(sos, x)
+
+
+def arcade_compressor(x: np.ndarray, sr: int, threshold_db: float = -16.0, ratio: float = 3.5) -> np.ndarray:
+    """Lightweight feed-forward RMS-ish compressor so roar sits boldly above bit-BGM."""
+    nyq = sr * 0.5
+    sos_env = signal.butter(1, 35.0 / nyq, btype="lowpass", output="sos")
+    env = np.maximum(signal.sosfilt(sos_env, np.abs(x)), 1e-6)
+    env_db = 20.0 * np.log10(env)
+    over_db = np.maximum(env_db - threshold_db, 0.0)
+    gain_db = -over_db * (1.0 - 1.0 / ratio)
+    gain = 10.0 ** (gain_db / 20.0)
+    # Mild makeup gain to restore punch
+    return x * gain * 1.45
+
+
+def apply_multitap_delay(
+    x: np.ndarray, sr: int, taps: list[tuple[float, float, float]]
+) -> np.ndarray:
+    """Progressive darkening multi-tap arcade delay."""
+    out = x.copy()
+    nyq = sr * 0.5
+    for delay_ms, gain, lpf_hz in taps:
+        shift = int(round(sr * (delay_ms / 1000.0)))
+        if shift <= 0 or shift >= len(out):
+            continue
+        tap_sig = np.zeros_like(x)
+        tap_sig[shift:] = x[:-shift]
+        sos = signal.butter(2, min(lpf_hz, nyq * 0.92) / nyq, btype="lowpass", output="sos")
+        tap_sig = signal.sosfilt(sos, tap_sig)
+        out += tap_sig * gain
+    return out
+
+
+def make_retro_reverb_ir(sr: int, decay_s: float, lpf_hz: float = 3200.0, seed: int = 9001) -> np.ndarray:
+    """Warm PS1/SNES-style diffused plate/hall IR (LPF 3.2 kHz for smooth non-harsh tail)."""
+    n = max(64, int(round(sr * decay_s * 1.35)))
+    t = np.arange(n, dtype=np.float64) / sr
+    tau = max(0.06, decay_s / 5.2)  # ~-45 dB at decay_s
+    env = np.exp(-t / tau)
+    # Gentle pre-attack build so tail feels plush instead of metallic
+    build_n = min(n, int(round(sr * 0.018)))
+    if build_n > 1:
+        env[:build_n] *= np.linspace(0.25, 1.0, build_n)
+
+    rng = np.random.default_rng(seed)
+    ir = rng.standard_normal(n) * env * 0.34
+    # Sparse early reflections for unmistakable 90s arcade hall feel
+    early = [
+        (13, 0.72), (23, -0.58), (37, 0.52), (53, -0.44),
+        (71, 0.34), (97, -0.26), (127, 0.20), (163, -0.15),
+    ]
+    for ms, amp in early:
         idx = int(round(sr * ms / 1000.0))
         if idx < n:
             ir[idx] += amp
 
-    # Warm low-pass damping on reverb tail
     nyq = sr * 0.5
-    if lpf_hz < nyq * 0.95:
-        sos = signal.butter(2, lpf_hz / nyq, btype="lowpass", output="sos")
-        ir = signal.sosfilt(sos, ir)
+    sos = signal.butter(3, min(lpf_hz, nyq * 0.92) / nyq, btype="lowpass", output="sos")
+    ir = signal.sosfilt(sos, ir)
 
-    # Zero-out ultra-short direct spike (dry stays pure!) & normalize energy
-    pre = min(n, int(round(sr * 0.008)))
+    pre = min(n, int(round(sr * 0.009)))
     ir[:pre] = 0.0
-    norm = np.sqrt(np.sum(ir * ir))
+    norm = float(np.sqrt(np.sum(ir * ir)))
     if norm > 1e-9:
         ir /= norm
     return ir
 
 
+def zero_order_hold_crush(x: np.ndarray, src_sr: int, crush_sr: int) -> np.ndarray:
+    """True arcade Sample-and-Hold downsampling + nearest-neighbor staircase upsampling back to src_sr."""
+    # Downsample to crush_sr with gentle band-limit so fundamentals stay intact
+    low = resample_to_rate(x, src_sr, crush_sr)
+    # Upsample back via zero-order hold (repeat/nearest index) -> crisp aliasing shimmer!
+    idx = np.floor(np.arange(len(x), dtype=np.float64) * (len(low) / len(x))).astype(np.int64)
+    idx = np.clip(idx, 0, len(low) - 1)
+    held = low[idx]
+
+    # Only light anti-harsh LPF at 6.5 kHz so arcade crunch stays sparkling without piercing
+    nyq = src_sr * 0.5
+    sos_ah = signal.butter(2, min(6500.0, nyq * 0.92) / nyq, btype="lowpass", output="sos")
+    return signal.sosfiltfilt(sos_ah, held)
+
+
+def mulaw_quantize(x: np.ndarray, bits: float) -> np.ndarray:
+    """Nonlinear mu-law bit quantization (smooth retro grit without linear 8-bit buzz)."""
+    peak = max(float(np.abs(x).max()), 1e-9)
+    xn = np.clip(x / peak * 0.96, -1.0, 1.0)
+    mu = 255.0
+    comp = np.sign(xn) * np.log1p(mu * np.abs(xn)) / np.log1p(mu)
+    half_levels = max(16.0, (2.0 ** bits) * 0.5 - 1.0)
+    comp_q = np.round(comp * half_levels) / half_levels
+    exp_q = np.sign(comp_q) * (1.0 / mu) * ((1.0 + mu) ** np.abs(comp_q) - 1.0)
+    return exp_q * peak / 0.96
+
+
+def ima_adpcm_roundtrip_python(x: np.ndarray) -> np.ndarray:
+    """Pure-Python 4-bit IMA ADPCM encode+decode roundtrip (Capcom CPS2 / arcade grit)."""
+    peak = max(float(np.abs(x).max()), 1e-9)
+    scale = peak / 0.94
+    pcm = np.clip(np.round((x / scale) * 32767.0), -32768, 32767).astype(np.int32)
+
+    out = np.empty_like(pcm)
+    predictor = 0
+    step_index = 0
+    step = int(_IMA_STEP_TABLE[0])
+
+    for i in range(len(pcm)):
+        diff = int(pcm[i]) - predictor
+        nibble = 0
+        if diff < 0:
+            nibble = 8
+            diff = -diff
+        vpdiff = step >> 3
+        if diff >= step:
+            nibble |= 4
+            diff -= step
+            vpdiff += step
+        if diff >= (step >> 1):
+            nibble |= 2
+            diff -= step >> 1
+            vpdiff += step >> 1
+        if diff >= (step >> 2):
+            nibble |= 1
+            vpdiff += step >> 2
+        if nibble & 8:
+            predictor -= vpdiff
+        else:
+            predictor += vpdiff
+        if predictor > 32767:
+            predictor = 32767
+        elif predictor < -32768:
+            predictor = -32768
+        step_index += int(_IMA_INDEX_TABLE[nibble])
+        if step_index < 0:
+            step_index = 0
+        elif step_index > 88:
+            step_index = 88
+        step = int(_IMA_STEP_TABLE[step_index])
+        out[i] = predictor
+
+    return (out.astype(np.float64) / 32767.0) * scale
+
+
+def ima_adpcm_roundtrip(x: np.ndarray, sr: int) -> np.ndarray:
+    """Use ffmpeg adpcm_ima_wav roundtrip when on PATH, else exact pure-Python IMA ADPCM."""
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        return ima_adpcm_roundtrip_python(x)
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
+        in_wav = td_path / "in.wav"
+        adp_wav = td_path / "adp.wav"
+        out_wav = td_path / "out.wav"
+        peak = max(float(np.abs(x).max()), 1e-9)
+        scale = peak / 0.94
+        write_wav_pcm16(in_wav, x / scale, sr)
+        r1 = subprocess.run(
+            [ffmpeg, "-y", "-i", str(in_wav), "-c:a", "adpcm_ima_wav", str(adp_wav)],
+            capture_output=True,
+        )
+        r2 = subprocess.run(
+            [ffmpeg, "-y", "-i", str(adp_wav), "-c:a", "pcm_s16le", str(out_wav)],
+            capture_output=True,
+        )
+        if r1.returncode != 0 or r2.returncode != 0 or not out_wav.is_file():
+            return ima_adpcm_roundtrip_python(x)
+        dec, _, _, _ = read_wav_mono(out_wav)
+        if len(dec) > len(x):
+            dec = dec[: len(x)]
+        elif len(dec) < len(x):
+            dec = np.pad(dec, (0, len(x) - len(dec)))
+        return dec * scale
+
+
 def estimate_lufs_mono(x: np.ndarray, sr: int) -> float:
-    """Approximate ITU-R BS.1770 integrated loudness (K-weighted gated RMS) for mono signal."""
+    """Approximate ITU-R BS.1770 K-weighted integrated loudness (gated RMS) for mono signal."""
     nyq = sr * 0.5
-    # High-pass pre-filter (~60 Hz) + mild presence weighting approximating K-weighting shelf
-    hp_fc = min(60.0, nyq * 0.2)
-    sos_hp = signal.butter(2, hp_fc / nyq, btype="highpass", output="sos")
+    sos_hp = signal.butter(2, min(60.0, nyq * 0.2) / nyq, btype="highpass", output="sos")
     y = signal.sosfilt(sos_hp, x)
 
-    # 100 ms blocks for simple absolute gating (-70 LUFS)
+    # Mild high-shelf approximation (+4 dB above 1.5 kHz) matching K-weighting curve
+    sos_shelf = signal.butter(1, min(1500.0, nyq * 0.85) / nyq, btype="highpass", output="sos")
+    y = y + 0.58 * signal.sosfilt(sos_shelf, y)
+
     blk = max(1, int(round(sr * 0.1)))
     if len(y) < blk:
         ms = float(np.mean(y * y))
     else:
         n_blk = len(y) // blk
-        blocks = y[:n_blk * blk].reshape(n_blk, blk)
+        blocks = y[: n_blk * blk].reshape(n_blk, blk)
         ms_blocks = np.mean(blocks * blocks, axis=1)
-        gate = 10.0 ** ((-70.0 + 0.691) / 10.0)
-        valid = ms_blocks[ms_blocks > gate]
-        ms = float(np.mean(valid)) if len(valid) > 0 else float(np.mean(ms_blocks))
+        gate_abs = 10.0 ** ((-70.0 + 0.691) / 10.0)
+        valid = ms_blocks[ms_blocks > gate_abs]
+        if len(valid) > 0:
+            # Relative gate -10 LU below ungated average
+            rel_gate = float(np.mean(valid)) * (10.0 ** (-10.0 / 10.0))
+            rel_valid = valid[valid > rel_gate]
+            ms = float(np.mean(rel_valid)) if len(rel_valid) > 0 else float(np.mean(valid))
+        else:
+            ms = float(np.mean(ms_blocks))
     return -0.691 + 10.0 * np.log10(max(ms, 1e-12))
 
 
 def process_sfx(
     raw_mono: np.ndarray,
     src_sr: int,
-    style: str,
-    max_dry_ms: float,
-    dry_fade_ms: float,
-    tail_pad_ms: float,
-    reverb_wet: float,
+    preset_name: str,
+    variant_name: str,
     trim_db: float = -45.0,
-    target_lufs: float = -14.0,
-    peak_ceiling_db: float = -1.0,
-) -> tuple[np.ndarray, dict[str, float | int]]:
-    preset = STYLE_PRESETS[style]
+    target_lufs: float = DEFAULT_TARGET_LUFS,
+    peak_ceiling_db: float = DEFAULT_PEAK_CEIL_DB,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    preset = PRESETS[preset_name]
+    var = VARIANTS[variant_name]
+    sr = INTERNAL_SR
     orig_dur_ms = len(raw_mono) / src_sr * 1000.0
 
-    # 1. Trim leading silence below trim_db
-    thr = 10.0 ** (trim_db / 20.0)
-    nz = np.where(np.abs(raw_mono) >= thr)[0]
-    start_idx = int(nz[0]) if len(nz) > 0 else 0
-    lead_trim_ms = start_idx / src_sr * 1000.0
-    dry = raw_mono[start_idx:].copy()
-    after_trim_ms = len(dry) / src_sr * 1000.0
+    # Work internally at 44,100 Hz
+    x = resample_to_rate(raw_mono, src_sr, sr)
 
-    # 2. Cap dry body at max_dry_ms (no time-stretch) + smooth exponential fade-out + 8 ms fade-in
-    max_dry_n = max(1, int(round(src_sr * (max_dry_ms / 1000.0))))
+    # 1. Trim leading silence (-45 dB) + 6 ms fade-in + pitch-shift + cap dry body
+    thr = 10.0 ** (trim_db / 20.0)
+    nz = np.where(np.abs(x) >= thr)[0]
+    start_idx = int(nz[0]) if len(nz) > 0 else 0
+    lead_trim_ms = start_idx / sr * 1000.0
+    dry = x[start_idx:].copy()
+
+    dry = pitch_shift_by_resample(dry, float(var["pitch_semitones"]))
+    max_dry_n = max(16, int(round(sr * (float(var["max_dry_ms"]) / 1000.0))))
     if len(dry) > max_dry_n:
         dry = dry[:max_dry_n]
 
-    fade_in_n = min(len(dry), int(round(src_sr * 0.008)))
+    fade_in_n = min(len(dry), int(round(sr * 0.006)))
     if fade_in_n > 1:
         dry[:fade_in_n] *= np.linspace(0.0, 1.0, fade_in_n, dtype=np.float64)
 
-    dry_fade_n = min(len(dry), int(round(src_sr * (dry_fade_ms / 1000.0))))
-    if dry_fade_n > 1:
-        # Smooth exponential curve reaching ~0.001 (-60 dB) cleanly at cut edge
-        t_norm = np.linspace(0.0, 1.0, dry_fade_n, dtype=np.float64)
-        exp_env = np.exp(-5.5 * t_norm) * (1.0 - t_norm ** 4)
-        dry[-dry_fade_n:] *= exp_env
+    dry_dur_ms = len(dry) / sr * 1000.0
 
-    # 3. Append silence padding so reverb blooms smoothly without truncating
-    pad_n = max(0, int(round(src_sr * (tail_pad_ms / 1000.0))))
-    padded = np.concatenate([dry, np.zeros(pad_n, dtype=np.float64)])
+    # 2. Smooth closing sweep (last 320 ms): cosine/exp fade + LPF 5,000 Hz -> 1,400 Hz
+    dry_swept = dynamic_lpf_closing_sweep(
+        dry, sr, sweep_ms=DEFAULT_CLOSING_SWEEP_MS, start_hz=5000.0, end_hz=1400.0
+    )
 
-    # 4. Band-pass filter (130 Hz - 7,500 Hz for PS1; 180 Hz - 5,800 Hz for SNES)
-    nyq = src_sr * 0.5
-    bp_lo = preset["bp_low"] / nyq
-    bp_hi = min(preset["bp_high"], nyq * 0.96) / nyq
-    sos_bp = signal.butter(4, [bp_lo, bp_hi], btype="bandpass", output="sos")
-    sig = signal.sosfiltfilt(sos_bp, padded)
+    # 3. Retro Synth Glue Layer + Arcade EQ + Compressor / Soft-Clip
+    synth_mix = float(preset["synth_mix"])
+    glue = build_retro_synth_glue(
+        dry_swept,
+        sr=sr,
+        f0_start=float(var["synth_f0_start"]),
+        f0_end=float(var["synth_f0_end"]),
+        vibrato_hz=float(var["vibrato_hz"]),
+        seed=int(var["seed"]),
+    )
+    blended = dry_swept * (1.0 - synth_mix * 0.45) + glue * synth_mix
 
-    # 5. Soft saturation (warm retro thickness)
+    # Mid-range Arcade EQ: cut hard <160 Hz, boost +3 dB @ 2.0 kHz (1.2-3.0 kHz), steep preset LPF
+    nyq = sr * 0.5
+    sos_hp = signal.butter(4, 160.0 / nyq, btype="highpass", output="sos")
+    sig = signal.sosfiltfilt(sos_hp, blended)
+    sig = peaking_eq_biquad(sig, sr, fc=2000.0, gain_db=3.0, q=0.9)
+    sos_lp = signal.butter(4, min(float(preset["eq_high_cut_hz"]), nyq * 0.92) / nyq, btype="lowpass", output="sos")
+    sig = signal.sosfiltfilt(sos_lp, sig)
+
+    # Compressor + Soft-Clip for arcade presence over bit-style BGM
+    sig = arcade_compressor(sig, sr)
     drive = float(preset["drive"])
-    sig = np.tanh(sig * drive) / np.tanh(drive)
-
-    # 6. Short PS1 room reverb
-    if reverb_wet > 0.0:
-        ir = make_ps1_room_ir(
-            src_sr,
-            decay_ms=float(preset["reverb_decay_ms"]),
-            lpf_hz=float(preset["reverb_lpf_hz"]),
-        )
-        wet = signal.fftconvolve(sig, ir, mode="full")[: len(sig)]
-        sig = sig * (1.0 - reverb_wet * 0.45) + wet * reverb_wet
-
-    # 7. High-quality polyphase resample -> target_sr (22,050 Hz PS1 / 16,000 Hz SNES)
-    target_sr = int(preset["target_sr"])
-    if src_sr != target_sr:
-        frac = Fraction(target_sr, src_sr).limit_denominator(1000)
-        sig = signal.resample_poly(sig, frac.numerator, frac.denominator)
-
-    # 8. Gentle 12-bit quantization (authentic PS1 ADPCM crispness, NOT harsh 8-bit fizz)
-    bits = int(preset["bits"])
-    levels = float(1 << (bits - 1)) - 1.0
     peak_pre = max(float(np.abs(sig).max()), 1e-9)
-    sig_norm = sig / peak_pre * 0.92
-    sig_q = np.round(sig_norm * levels) / levels
+    sig = np.tanh((sig / peak_pre) * drive) / np.tanh(drive)
 
-    # 9. Final 80 ms soft fade-out at end of total file
-    end_fade_n = min(len(sig_q), int(round(target_sr * 0.080)))
+    # 4. Append 850 ms reverb/echo pad -> Multi-Tap Arcade Delay -> Lush Reverb (LPF 3.2 kHz)
+    pad_n = int(round(sr * (DEFAULT_TAIL_PAD_MS / 1000.0)))
+    padded = np.concatenate([sig, np.zeros(pad_n, dtype=np.float64)])
+    delayed = apply_multitap_delay(padded, sr, list(var["delay_taps"]))
+
+    ir = make_retro_reverb_ir(
+        sr,
+        decay_s=float(preset["reverb_decay_s"]),
+        lpf_hz=3200.0,
+        seed=int(var["seed"]) + 50,
+    )
+    reverb_wet = float(preset["reverb_wet"])
+    wet_tail = signal.fftconvolve(delayed, ir, mode="full")[: len(delayed)]
+    sig_tail = delayed * (1.0 - reverb_wet * 0.38) + wet_tail * reverb_wet
+
+    # 5. True Retro Degradation AFTER Echo/Reverb so the tail carries arcade grit!
+    crush_sr = int(preset["crush_sr"])
+    sig_crushed = zero_order_hold_crush(sig_tail, src_sr=sr, crush_sr=crush_sr)
+
+    quant_mode = str(preset["quant_mode"])
+    if quant_mode == "ima_adpcm":
+        sig_q = ima_adpcm_roundtrip(sig_crushed, sr)
+        quant_desc = "ima_adpcm_4b"
+    else:
+        bits = float(preset["quant_bits"])
+        sig_q = mulaw_quantize(sig_crushed, bits=bits)
+        quant_desc = f"mulaw_{bits}b"
+
+    # Final ultra-soft 120 ms fade-out at exact end -> guaranteed clean 0.0
+    end_fade_n = min(len(sig_q), int(round(sr * (DEFAULT_END_FADE_MS / 1000.0))))
     if end_fade_n > 1:
-        sig_q[-end_fade_n:] *= np.linspace(1.0, 0.0, end_fade_n, dtype=np.float64) ** 1.5
+        tf = np.linspace(0.0, 1.0, end_fade_n, dtype=np.float64)
+        fade_curve = 0.5 * (1.0 + np.cos(np.pi * tf))
+        fade_curve[-1] = 0.0
+        sig_q[-end_fade_n:] *= fade_curve
 
-    # 10. Loudness normalize to -14 LUFS with strict peak ceiling <= -1.0 dBFS
-    cur_lufs = estimate_lufs_mono(sig_q, target_sr)
-    gain_db = target_lufs - cur_lufs
-    sig_out = sig_q * (10.0 ** (gain_db / 20.0))
+    # Normalize loudness to -13.5 LUFS with strict peak ceiling -1.0 dBFS
+    cur_lufs = estimate_lufs_mono(sig_q, sr)
+    sig_out = sig_q * (10.0 ** ((target_lufs - cur_lufs) / 20.0))
 
     peak_lin = float(np.abs(sig_out).max())
     ceil_lin = 10.0 ** (peak_ceiling_db / 20.0)
@@ -249,33 +663,38 @@ def process_sfx(
         sig_out *= ceil_lin / peak_lin
 
     final_peak_db = 20.0 * np.log10(max(float(np.abs(sig_out).max()), 1e-12))
-    final_lufs = estimate_lufs_mono(sig_out, target_sr)
-    final_dur_ms = len(sig_out) / target_sr * 1000.0
+    final_lufs = estimate_lufs_mono(sig_out, sr)
+    final_dur_ms = len(sig_out) / sr * 1000.0
 
     return sig_out, {
+        "preset": preset_name,
+        "variant": variant_name,
         "orig_dur_ms": round(orig_dur_ms, 1),
         "lead_trim_ms": round(lead_trim_ms, 1),
-        "after_trim_ms": round(after_trim_ms, 1),
+        "dry_dur_ms": round(dry_dur_ms, 1),
         "final_dur_ms": round(final_dur_ms, 1),
-        "target_sr": target_sr,
-        "bits": bits,
+        "out_sr": sr,
+        "crush_sr": crush_sr,
+        "quant_desc": quant_desc,
+        "synth_mix": synth_mix,
         "final_peak_db": round(final_peak_db, 2),
         "final_lufs": round(final_lufs, 2),
+        "end_sample": round(float(sig_out[-1]), 6),
     }
 
 
-def save_output(path: Path, mono: np.ndarray, sr: int) -> None:
+def save_output(path: Path, mono: np.ndarray, sr: int) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
     ext = path.suffix.lower()
     if ext == ".wav":
         write_wav_pcm16(path, mono, sr)
-        return
+        return path
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
-        # Fallback safely to .wav when ffmpeg is unavailable
         wav_path = path.with_suffix(".wav")
         write_wav_pcm16(wav_path, mono, sr)
         print(f"[WARN] ffmpeg not found; wrote WAV instead: {wav_path}")
-        return
+        return wav_path
     tmp_wav = path.with_suffix(".tmp.wav")
     write_wav_pcm16(tmp_wav, mono, sr)
     try:
@@ -283,7 +702,7 @@ def save_output(path: Path, mono: np.ndarray, sr: int) -> None:
         if ext == ".ogg":
             cmd += ["-c:a", "libvorbis", "-q:a", "5"]
         elif ext == ".mp3":
-            cmd += ["-c:a", "libmp3lame", "-b:a", "96k"]
+            cmd += ["-c:a", "libmp3lame", "-b:a", "112k"]
         cmd.append(str(path))
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0:
@@ -291,45 +710,80 @@ def save_output(path: Path, mono: np.ndarray, sr: int) -> None:
     finally:
         if tmp_wav.exists():
             tmp_wav.unlink()
+    return path
+
+
+def resolve_raw_path(variant_name: str) -> Path:
+    for cand in VARIANTS[variant_name]["raw_candidates"]:
+        if cand.is_file():
+            return cand
+    searched = ", ".join(str(p) for p in VARIANTS[variant_name]["raw_candidates"])
+    raise FileNotFoundError(f"Raw WAV for '{variant_name}' not found. Checked: {searched}")
+
+
+def run_one(in_path: Path, out_path: Path, preset_name: str, variant_name: str) -> dict[str, Any]:
+    mono, src_sr, ch, bits = read_wav_mono(in_path)
+    processed, stats = process_sfx(mono, src_sr=src_sr, preset_name=preset_name, variant_name=variant_name)
+    saved_path = save_output(out_path, processed, int(stats["out_sr"]))
+    size_kb = saved_path.stat().st_size / 1024.0
+    print(
+        f"[{preset_name:11s}] {variant_name:10s} | {in_path.name} ({src_sr}Hz {ch}ch {bits}b) -> {saved_path.name} "
+        f"({stats['crush_sr']}Hz ZOH->{stats['out_sr']}Hz, {stats['quant_desc']}, synth={int(stats['synth_mix']*100)}%, {size_kb:.1f} KB) | "
+        f"dry={stats['dry_dur_ms']:.0f}ms -> total={stats['final_dur_ms']:.0f}ms | "
+        f"peak={stats['final_peak_db']} dBFS, lufs~={stats['final_lufs']}, end={stats['end_sample']}"
+    )
+    return stats
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Convert raw SFX WAV into 32-bit retro PS1/SNES audio.")
-    parser.add_argument("--input", required=True, help="Input raw WAV path")
-    parser.add_argument("--output", required=True, help="Output file path (.wav/.ogg/.mp3)")
-    parser.add_argument("--style", choices=["ps1", "snes"], default="ps1", help="Retro hardware style (default: ps1)")
-    parser.add_argument("--max-dry-ms", type=float, default=1100.0, help="Max dry body duration in ms (default: 1100)")
-    parser.add_argument("--dry-fade-ms", type=float, default=250.0, help="Exponential dry fade-out in ms (default: 250)")
-    parser.add_argument("--tail-pad-ms", type=float, default=300.0, help="Silence padding for reverb tail in ms (default: 300)")
-    parser.add_argument("--reverb-wet", type=float, default=0.22, help="Reverb wet mix 0..1 (default: 0.22)")
-    parser.add_argument("--trim-db", type=float, default=-45.0, help="Leading silence trim threshold in dB (default: -45)")
+    parser = argparse.ArgumentParser(description="Arcade 16/32-bit retro SFX converter (SNES / CPS2 / PS1).")
+    parser.add_argument("--preset", choices=list(PRESETS.keys()), help="Preset name (snes_16bit, arcade_cps2, ps1_heavy)")
+    parser.add_argument("--apply", action="store_true", help="Copy/write the selected preset directly into the game audio folder")
+    parser.add_argument("--no-apply", action="store_true", help="Only generate previews without touching the game audio folder")
+    parser.add_argument("--input", help="Optional single-file input WAV path")
+    parser.add_argument("--output", help="Optional single-file output path (.wav/.ogg/.mp3)")
+    parser.add_argument("--variant", choices=list(VARIANTS.keys()), default="roar_front", help="Variant profile for single-file mode")
     args = parser.parse_args()
 
-    in_path = Path(args.input)
-    out_path = Path(args.output)
-    if not in_path.is_file():
-        print(f"ERROR: Input file not found: {in_path}", file=sys.stderr)
-        return 1
+    # Single-file reusable mode
+    if args.input and args.output:
+        preset_name = args.preset or "arcade_cps2"
+        in_path = Path(args.input)
+        if not in_path.is_file():
+            print(f"ERROR: Input file not found: {in_path}", file=sys.stderr)
+            return 1
+        run_one(in_path, Path(args.output), preset_name=preset_name, variant_name=args.variant)
+        return 0
 
-    mono, src_sr, ch, bit_depth = read_wav_mono(in_path)
-    processed, stats = process_sfx(
-        mono,
-        src_sr=src_sr,
-        style=args.style,
-        max_dry_ms=args.max_dry_ms,
-        dry_fade_ms=args.dry_fade_ms,
-        tail_pad_ms=args.tail_pad_ms,
-        reverb_wet=args.reverb_wet,
-        trim_db=args.trim_db,
-    )
-    save_output(out_path, processed, int(stats["target_sr"]))
-    size_kb = out_path.stat().st_size / 1024.0 if out_path.exists() else 0.0
-    print(
-        f"[{args.style.upper()}] {in_path.name} ({src_sr}Hz {ch}ch {bit_depth}b) -> {out_path.name} "
-        f"({stats['target_sr']}Hz 1ch {stats['bits']}b-q, {size_kb:.1f} KB) | "
-        f"dur={stats['orig_dur_ms']}ms -> trim(-{stats['lead_trim_ms']}ms)={stats['after_trim_ms']}ms -> final={stats['final_dur_ms']}ms | "
-        f"peak={stats['final_peak_db']} dBFS, lufs~={stats['final_lufs']}"
-    )
+    # Quick switch mode: --preset <name> --apply
+    if args.preset and args.apply:
+        print(f"=== Applying preset '{args.preset}' ({PRESETS[args.preset]['label']}) -> {GAME_AUDIO_DIR} ===")
+        for var_name, var in VARIANTS.items():
+            raw_path = resolve_raw_path(var_name)
+            out_path = GAME_AUDIO_DIR / f"{var['base_name']}.wav"
+            run_one(raw_path, out_path, preset_name=args.preset, variant_name=var_name)
+        return 0
+
+    # Default / preview batch mode: generate all 6 previews + apply arcade_cps2 unless --no-apply
+    selected_presets = [args.preset] if args.preset else list(PRESETS.keys())
+    print(f"=== Generating previews -> {PREVIEW_DIR} ===")
+    PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    for preset_name in selected_presets:
+        for var_name, var in VARIANTS.items():
+            raw_path = resolve_raw_path(var_name)
+            preview_path = PREVIEW_DIR / f"{var['base_name']}_{preset_name}.wav"
+            run_one(raw_path, preview_path, preset_name=preset_name, variant_name=var_name)
+
+    if not args.no_apply:
+        default_apply = args.preset or "arcade_cps2"
+        print(f"\n=== Applying default preset '{default_apply}' -> {GAME_AUDIO_DIR} ===")
+        for var_name, var in VARIANTS.items():
+            src_preview = PREVIEW_DIR / f"{var['base_name']}_{default_apply}.wav"
+            dst_game = GAME_AUDIO_DIR / f"{var['base_name']}.wav"
+            dst_game.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_preview, dst_game)
+            print(f"  Copied {src_preview.name} -> {dst_game} ({dst_game.stat().st_size / 1024.0:.1f} KB)")
+
     return 0
 
 
