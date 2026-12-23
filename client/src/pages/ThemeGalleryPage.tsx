@@ -25,13 +25,6 @@ import { AbilityDescription } from "../components/game/AbilityDescription";
 import { HandCard } from "../components/game/HandCard";
 import { CardDetailModal } from "../components/game/CardDetailModal";
 
-const CARD_COMPARE_ROLES: readonly AnimalRoleId[] = [
-  "12_apex",
-  "11_charger",
-  "10_predator",
-  "02_banisher",
-];
-
 export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
   const {
     themeId,
@@ -48,6 +41,9 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [zoomScale, setZoomScale] = useState<1 | 2 | 3>(2);
   const [showGrid, setShowGrid] = useState(false);
+  const [cardGridOwner, setCardGridOwner] = useState<PlayerId>("p1");
+  const [mobileFrame375, setMobileFrame375] = useState(false);
+  const [showHitboxes, setShowHitboxes] = useState(false);
   const [inspectedCard, setInspectedCard] = useState<{
     roleId: AnimalRoleId;
     ownerId?: PlayerId;
@@ -280,7 +276,7 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
         {/* Xem trước HandCard mới (Ticket 8.3) */}
         <HandCardPreview />
 
-        {/* Lưới đối chiếu 4×4 lá bài Pre-baked (Thìn, Sửu, Dần, Dậu × P1–P4) */}
+        {/* Lưới đủ 12 lá bài Pre-baked (P1 / P2 / P3 / P4 + Mô phỏng Mobile 375px) */}
         <section
           style={{
             backgroundColor: theme.palette.panelBg,
@@ -288,87 +284,143 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
           }}
           className="mt-6 border-2 p-4 shadow-[4px_4px_0_0_#000]"
         >
-          <div className="mb-3">
-            <h2
-              style={{ color: theme.palette.accent }}
-              className="text-3xl leading-none"
-            >
-              Lưới Đối Chiếu 4×4 — Lá Bài Pre-baked (Thìn · Sửu · Dần · Dậu × P1–P4)
-            </h2>
-            <p
-              style={{ color: theme.palette.textMuted }}
-              className="mt-1 text-base"
-            >
-              So trực tiếp độ đồng đều màu nền, độ bo góc, khung vàng và chữ/icon
-              giữa 4 loài (mode: <strong>{theme.cardArtMode ?? "full-baked"}</strong>
-              ). Bấm nút <strong>?</strong> trên từng lá để kiểm tra popup & vùng chạm.
-            </p>
-          </div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2
+                style={{ color: theme.palette.accent }}
+                className="text-3xl leading-none"
+              >
+                Lưới 12 Lá Bài Pre-baked ({ANIMAL_ROLE_IDS.length} lá ·{" "}
+                {theme.cardArtMode ?? "full-baked"})
+              </h2>
+              <p
+                style={{ color: theme.palette.textMuted }}
+                className="mt-1 text-base"
+              >
+                Chuyển nhanh màu phe <strong>P1–P4</strong>, bật khung mô phỏng{" "}
+                <strong>Mobile 375px</strong> (4 lá/hàng), và bấm nút{" "}
+                <strong>?</strong> góc trên-phải từng lá để kiểm tra vùng bấm
+                & popup chi tiết.
+              </p>
+            </div>
 
-          <div className="overflow-x-auto pb-1">
-            <div className="min-w-[680px]">
-              {/* Tiêu đề 4 cột phe P1..P4 */}
-              <div className="mb-2 grid grid-cols-[128px_repeat(4,minmax(0,1fr))] items-center gap-3">
-                <div className="text-sm text-amber-200/70">Loài \ Phe</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex border-2 border-black bg-black/40 p-0.5">
                 {ALL_PLAYER_IDS.map((pid) => {
                   const pColor = getPlayerColor(pid);
+                  const active = cardGridOwner === pid;
                   return (
-                    <div key={pid} className="flex justify-center">
-                      <span
-                        style={{
-                          backgroundColor: pColor.badgeBg,
-                          color: pColor.badgeText,
-                        }}
-                        className="border border-black px-3 py-0.5 text-sm font-bold"
-                      >
-                        {pColor.shortLabel}
-                      </span>
-                    </div>
+                    <button
+                      key={pid}
+                      type="button"
+                      onClick={() => setCardGridOwner(pid)}
+                      style={
+                        active
+                          ? {
+                              backgroundColor: pColor.badgeBg,
+                              color: pColor.badgeText,
+                            }
+                          : { color: pColor.border }
+                      }
+                      className="cursor-pointer px-3 py-1 text-sm font-bold transition-colors"
+                    >
+                      {pColor.shortLabel}
+                    </button>
                   );
                 })}
               </div>
 
-              {/* 4 hàng loài × 4 cột phe (cùng kích thước tuyệt đối) */}
-              <div className="flex flex-col gap-3">
-                {CARD_COMPARE_ROLES.map((roleId) => {
+              <button
+                type="button"
+                onClick={() => setMobileFrame375((v) => !v)}
+                style={{
+                  borderColor: mobileFrame375
+                    ? "#22d3ee"
+                    : theme.palette.boardBorder,
+                }}
+                className="cursor-pointer border-2 bg-black/40 px-3 py-1 text-sm font-bold"
+              >
+                Mobile 375px: <strong>{mobileFrame375 ? "BẬT" : "TẮT"}</strong>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowHitboxes((v) => !v)}
+                style={{
+                  borderColor: showHitboxes
+                    ? "#fde047"
+                    : theme.palette.boardBorder,
+                }}
+                className="cursor-pointer border-2 bg-black/40 px-3 py-1 text-sm font-bold"
+              >
+                Viền nút ?: <strong>{showHitboxes ? "BẬT" : "TẮT"}</strong>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex justify-center">
+            <div
+              className={
+                mobileFrame375
+                  ? "w-[375px] max-w-full rounded-xl border-2 border-dashed border-cyan-400/80 bg-black/45 p-2 shadow-[0_0_24px_rgba(34,211,238,0.18)]"
+                  : "w-full"
+              }
+            >
+              {mobileFrame375 && (
+                <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] font-bold text-cyan-300">
+                  <span>Khung mô phỏng Mobile</span>
+                  <span>375px · 4 lá/hàng</span>
+                </div>
+              )}
+
+              <div
+                className={
+                  mobileFrame375
+                    ? "grid grid-cols-4 gap-1.5"
+                    : "grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
+                }
+              >
+                {ANIMAL_ROLE_IDS.map((roleId) => {
                   const spec = ANIMAL_ROLE_SPECS[roleId];
                   const roleText = getRoleText(roleId);
                   return (
                     <div
-                      key={roleId}
-                      className="grid grid-cols-[128px_repeat(4,minmax(0,1fr))] items-center gap-3 border border-white/10 bg-black/25 p-2"
+                      key={`${cardGridOwner}-${roleId}`}
+                      className="flex flex-col items-center gap-1"
                     >
-                      <div className="px-1 leading-tight">
-                        <div className="text-xl font-bold text-amber-200">
-                          {roleText.shortName}
-                        </div>
-                        <div className="text-sm opacity-75">
-                          #{spec.rank} · ★{spec.points}
-                        </div>
-                        <div className="mt-0.5 text-xs opacity-55">
-                          {roleId}
-                        </div>
+                      <div className="relative aspect-[3/4] w-full">
+                        <HandCard
+                          card={{
+                            id: `grid-12-${cardGridOwner}-${roleId}`,
+                            ownerId: cardGridOwner,
+                            roleId,
+                            playedOnTurn: null,
+                          }}
+                          spriteSize={mobileFrame375 ? 52 : 92}
+                          compact={mobileFrame375}
+                          onInspect={(rid, oid) =>
+                            setInspectedCard({ roleId: rid, ownerId: oid })
+                          }
+                        />
+                        {showHitboxes && (
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-[5%] right-[5%] z-30 h-[14%] w-[20%] rounded-sm border-2 border-dashed border-cyan-300 bg-cyan-300/20"
+                          />
+                        )}
                       </div>
-
-                      {ALL_PLAYER_IDS.map((pid) => (
-                        <div key={pid} className="flex justify-center">
-                          <div className="aspect-[3/4] h-[216px] w-auto">
-                            <HandCard
-                              card={{
-                                id: `grid-4x4-${pid}-${roleId}`,
-                                ownerId: pid,
-                                roleId,
-                                playedOnTurn: null,
-                              }}
-                              spriteSize={92}
-                              compact={false}
-                              onInspect={(rid, oid) =>
-                                setInspectedCard({ roleId: rid, ownerId: oid })
-                              }
-                            />
-                          </div>
-                        </div>
-                      ))}
+                      <div
+                        className={`w-full truncate text-center leading-tight ${
+                          mobileFrame375 ? "text-[10px]" : "text-xs"
+                        }`}
+                      >
+                        <strong className="text-amber-200">
+                          {spec.rank}. {roleText.shortName}
+                        </strong>
+                        {!mobileFrame375 && (
+                          <span className="ml-1 opacity-65">★{spec.points}</span>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

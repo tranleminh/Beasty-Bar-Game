@@ -544,25 +544,34 @@ def save_card_webp(
     return kb, bright_corner_px
 
 
-def build_4x4_preview(
+def build_grid_preview(
     cards: list[tuple[dict[str, object], np.ndarray]],
     out_path: Path,
-    role_order: list[int] = [12, 11, 10, 2],
+    role_order: list[int] | None = None,
     player_order: list[str] = ["p1", "p2", "p3", "p4"],
 ) -> None:
+    """Build comparison grid: columns = roles (1..12), rows = players (P1..P4)."""
     lookup = {(int(m["role"]), str(m["player"])): arr for m, arr in cards}
-    cw, ch = 225, 300
-    gap, pad = 12, 16
-    grid_w = len(player_order) * cw + (len(player_order) - 1) * gap + pad * 2
-    grid_h = len(role_order) * ch + (len(role_order) - 1) * gap + pad * 2
+    roles = role_order if role_order is not None else sorted({int(m["role"]) for m, _ in cards})
+    # Scale tile size so 12 columns stay crisp yet compact (~2,300px wide)
+    cw, ch = (180, 240) if len(roles) >= 8 else (225, 300)
+    gap, pad, label_h, label_w = 8, 16, 26, 44
+    grid_w = label_w + len(roles) * cw + (len(roles) - 1) * gap + pad * 2
+    grid_h = label_h + len(player_order) * ch + (len(player_order) - 1) * gap + pad * 2
     canvas = Image.new("RGBA", (grid_w, grid_h), (41, 7, 7, 255))
-    for ri, r_id in enumerate(role_order):
-        for ci, pid in enumerate(player_order):
+    draw = ImageDraw.Draw(canvas)
+    for ci, r_id in enumerate(roles):
+        cx = pad + label_w + ci * (cw + gap) + cw // 2
+        draw.text((cx - 10, pad + 4), f"#{r_id}", fill=(253, 224, 71, 255))
+    for ri, pid in enumerate(player_order):
+        ry = pad + label_h + ri * (ch + gap)
+        draw.text((pad + 6, ry + ch // 2 - 6), pid.upper(), fill=(254, 243, 199, 255))
+        for ci, r_id in enumerate(roles):
             arr = lookup.get((r_id, pid))
             if arr is None:
                 continue
             im = Image.fromarray(arr, "RGBA").resize((cw, ch), Image.Resampling.LANCZOS)
-            canvas.paste(im, (pad + ci * (cw + gap), pad + ri * (ch + gap)), im)
+            canvas.paste(im, (pad + label_w + ci * (cw + gap), ry), im)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_path, "PNG")
 
@@ -688,8 +697,8 @@ def main() -> int:
 
     if args.preview:
         preview_path = Path(args.preview)
-        build_4x4_preview(final_cards, preview_path)
-        print(f"\nSaved 4x4 preview: {preview_path}")
+        build_grid_preview(final_cards, preview_path)
+        print(f"\nSaved comparison grid preview: {preview_path}")
 
     print(f"Done! Packed {len(final_cards)} card(s) into {out_base}")
     return 0
