@@ -9,7 +9,7 @@
   "cardArtMode": "full-baked",
   "spriteArtPattern": "sprites/{playerId}/{roleId}.webp",
   "clipArtPattern": "sprites/{playerId}/{roleId}/{clip}.webp",
-  "spriteArtRoles": [12],
+  "spriteArtRoles": [12, 2],
   "stringsFile": "strings.json",
   "palette": {
     "boardBg": "#450a0a",
@@ -150,7 +150,37 @@
       "shortLabel": "DẬU",
       "abilitySummary": "Gáy vang trời đuổi thẳng 1 con bất kỳ trong hàng xuống Hạ Giới.",
       "color": "#e11d48",
-      "spriteFile": "sprites/02_banisher.png"
+      "spriteFile": "sprites/02_banisher.png",
+      "spriteVariant": "portrait-32bit",
+      "frameWidth": 180,
+      "frameHeight": 240,
+      "fps": 6,
+      "clips": {
+        "idle": {
+          "file": "idle.webp",
+          "frames": 6,
+          "fps": 6,
+          "loop": true,
+          "frameWidth": 220,
+          "frameHeight": 240
+        },
+        "move": {
+          "file": "move.webp",
+          "frames": 4,
+          "fps": 6,
+          "loop": true,
+          "frameWidth": 220,
+          "frameHeight": 240
+        },
+        "flee": {
+          "file": "flee.webp",
+          "frames": 4,
+          "fps": 9,
+          "loop": true,
+          "frameWidth": 280,
+          "frameHeight": 240
+        }
+      }
     },
     "01_disruptor": {
       "name": "Tí (Chuột)",

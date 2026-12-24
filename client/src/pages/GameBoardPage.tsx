@@ -100,41 +100,44 @@ function useResponsiveSpriteSizes() {
   if (width >= 2200 && height >= 1200) {
     return {
       queueSprite: 216,
-      handSprite: 128,
+      handSprite: 136,
       isWideDesktop: true,
       isCompactHand: false,
       is2kPc: true,
       isLargePc: true,
       isTallFullHd: true,
       isWideHandTray: true,
+      isMediumPc: true,
       isShortLaptop: false,
     };
   }
-  // PC màn rộng (1920x1080 @ 100%): hiển thị 1:1 chuẩn 180x240 + khay bài lớn hơn
+  // PC màn rộng (1920x1080 @ 100%): hiển thị 1:1 chuẩn 180x240 + khay bài lớn rõ chi tiết
   if (width >= 1536 && height >= 940) {
     return {
       queueSprite: 180,
-      handSprite: 112,
+      handSprite: 120,
       isWideDesktop: true,
       isCompactHand: false,
       is2kPc: false,
       isLargePc: true,
       isTallFullHd: height >= 1010,
       isWideHandTray: true,
+      isMediumPc: true,
       isShortLaptop: false,
     };
   }
-  // PC / Laptop cao (>= 1200 & cao >= 790)
+  // PC / Laptop cao (>= 1200 & cao >= 790) — bao gồm 1536x864 & 1440x900
   if (width >= 1200 && height >= 790) {
     return {
       queueSprite: 144,
-      handSprite: 92,
+      handSprite: 100,
       isWideDesktop: width >= 1400,
       isCompactHand: false,
       is2kPc: false,
       isLargePc: false,
       isTallFullHd: false,
-      isWideHandTray: width >= 1536 && height >= 900,
+      isWideHandTray: width >= 1400 && height >= 850,
+      isMediumPc: true,
       isShortLaptop: false,
     };
   }
@@ -149,6 +152,7 @@ function useResponsiveSpriteSizes() {
       isLargePc: false,
       isTallFullHd: false,
       isWideHandTray: false,
+      isMediumPc: false,
       isShortLaptop: true,
     };
   }
@@ -162,6 +166,7 @@ function useResponsiveSpriteSizes() {
       isLargePc: false,
       isTallFullHd: false,
       isWideHandTray: false,
+      isMediumPc: false,
       isShortLaptop: false,
     };
   }
@@ -175,6 +180,7 @@ function useResponsiveSpriteSizes() {
     isLargePc: false,
     isTallFullHd: false,
     isWideHandTray: false,
+    isMediumPc: false,
     isShortLaptop: false,
   };
 }
@@ -665,6 +671,7 @@ export function GameBoardPage({
     isLargePc,
     isTallFullHd,
     isWideHandTray,
+    isMediumPc,
     isShortLaptop,
   } = useResponsiveSpriteSizes();
 
@@ -1819,12 +1826,14 @@ export function GameBoardPage({
         <div
           className={`mx-auto w-full ${
             is2kPc
-              ? "max-w-[1340px]"
+              ? "max-w-[1520px]"
               : isTallFullHd
-                ? "max-w-[1160px]"
+                ? "max-w-[1320px]"
                 : isWideHandTray
-                  ? "max-w-[1040px]"
-                  : "max-w-[760px]"
+                  ? "max-w-[1160px]"
+                  : isMediumPc
+                    ? "max-w-[980px]"
+                    : "max-w-[760px]"
           }`}
         >
           {/* Thanh điều khiển cố định chiều cao; thu gọn khoảng trống thừa trên PC rộng để lá bài sát gọn lên trên */}
@@ -2055,14 +2064,16 @@ export function GameBoardPage({
           <div
             className={`grid grid-cols-4 justify-items-center overflow-visible pt-2 ${
               is2kPc
-                ? "h-[424px] gap-6"
+                ? "h-[468px] gap-6"
                 : isTallFullHd
-                  ? "h-[336px] gap-5"
+                  ? "h-[392px] gap-6"
                   : isWideHandTray
-                    ? "h-[304px] gap-4"
-                    : isShortLaptop
-                      ? "h-[200px] gap-2.5"
-                      : "h-[146px] gap-1.5 sm:h-[180px] sm:gap-2.5 md:h-[216px] lg:h-[236px] lg:gap-3 xl:h-[242px]"
+                    ? "h-[336px] gap-5"
+                    : isMediumPc
+                      ? "h-[288px] gap-4"
+                      : isShortLaptop
+                        ? "h-[200px] gap-2.5"
+                        : "h-[146px] gap-1.5 sm:h-[180px] sm:gap-2.5 md:h-[216px] lg:h-[236px] lg:gap-3 xl:h-[242px]"
             }`}
           >
             {myPlayer.hand.length === 0 ? (

@@ -254,6 +254,61 @@ def collect_frame_paths(input_dir: str | None, explicit_frames: Iterable[str] | 
     return paths
 
 
+def save_ghost_overlay(
+    clip_frame: Image.Image,
+    ghost_ref_path: Path,
+    ghost_out_path: Path,
+    ref_frame_w: int | None = None,
+    floor_y: int = FLOOR_Y,
+) -> None:
+    """Create a Cyan (idle ref) vs Magenta (new clip) diagnostic overlay PNG on dark background."""
+    ref_strip = Image.open(ghost_ref_path).convert("RGBA")
+    if ref_frame_w and ref_frame_w <= ref_strip.width and ref_strip.width % ref_frame_w == 0:
+        rw = ref_frame_w
+    elif ref_strip.width % 220 == 0:
+        rw = 220
+    elif ref_strip.width % 180 == 0:
+        rw = 180
+    else:
+        rw = min(ref_strip.width, clip_frame.width)
+    rh = ref_strip.height
+    ref_f0 = ref_strip.crop((0, 0, rw, rh))
+
+    cw = max(clip_frame.width, ref_f0.width)
+    ch = max(clip_frame.height, ref_f0.height)
+    bg = np.full((ch, cw, 4), (18, 10, 14, 255), dtype=np.uint8)
+
+    # Paste both centered horizontally & bottom-aligned to the same canvas
+    ref_canvas = np.zeros((ch, cw), dtype=bool)
+    rx = (cw - ref_f0.width) // 2
+    ry = ch - ref_f0.height
+    ref_arr = np.array(ref_f0, dtype=np.uint8)
+    ref_canvas[ry : ry + ref_f0.height, rx : rx + ref_f0.width] = ref_arr[:, :, 3] >= ALPHA_THRESHOLD
+
+    clip_canvas = np.zeros((ch, cw), dtype=bool)
+    cx = (cw - clip_frame.width) // 2
+    cy = ch - clip_frame.height
+    clip_arr = np.array(clip_frame, dtype=np.uint8)
+    clip_canvas[cy : cy + clip_frame.height, cx : cx + clip_frame.width] = clip_arr[:, :, 3] >= ALPHA_THRESHOLD
+
+    # Additive-style diagnostic colors: Cyan = idle only, Magenta = move only, White = exact overlap!
+    only_ref = ref_canvas & ~clip_canvas
+    only_clip = clip_canvas & ~ref_canvas
+    both = ref_canvas & clip_canvas
+    bg[only_ref, :3] = (0, 235, 255)    # Cyan
+    bg[only_clip, :3] = (255, 45, 200)  # Magenta
+    bg[both, :3] = (242, 242, 248)      # White overlap
+
+    # Draw subtle horizontal guide at floor_y - 1 (bottommost pixel line)
+    if 0 <= floor_y - 1 < ch:
+        bg[floor_y - 1, :, :3] = (80, 255, 120)
+
+    ghost_out_path.parent.mkdir(parents=True, exist_ok=True)
+    # Save at 2x nearest zoom so pixel alignment is super easy to inspect
+    Image.fromarray(bg, "RGBA").resize((cw * 2, ch * 2), Image.Resampling.NEAREST).save(ghost_out_path, "PNG")
+    print(f"Saved ghost overlay: {ghost_out_path} ({cw}x{ch} @ 2x) | Cyan=ref, Magenta=new, White=overlap")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Pack PNG frames into a 180x240 lossless horizontal WebP clip.")
     parser.add_argument("--role", required=True, help="Role numeric ID (1..12, e.g. 12 for Thin)")
@@ -277,6 +332,8 @@ def main() -> int:
     parser.add_argument("--orig-ref", dest="orig_ref", default=None, help="Optional unkeyed reference PNG/dir matching frame size for auto-healing small interior holes")
     parser.add_argument("--defringe-light", action="store_true", default=False, help="Peel bright low-saturation anti-alias halo pixels on the exterior outline edge (protects eyes & warm/saturated colors)")
     parser.add_argument("--defringe-passes", type=int, default=2, help="Number of outer-edge defringe passes when --defringe-light is enabled (default: 2)")
+    parser.add_argument("--ghost-ref", dest="ghost_ref", default=None, help="Optional reference idle.webp path for Cyan/Magenta alignment ghost overlay")
+    parser.add_argument("--ghost-out", dest="ghost_out", default=None, help="Output PNG path for --ghost-ref overlay")
     args = parser.parse_args()
 
     role_id = str(args.role).strip()
@@ -338,6 +395,19 @@ def main() -> int:
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     strip.save(out_path, format="WEBP", lossless=True, quality=100, method=6)
+
+    if args.ghost_ref and args.ghost_out:
+        ref_p = Path(args.ghost_ref)
+        if ref_p.is_file():
+            save_ghost_overlay(
+                normalized[0],
+                ghost_ref_path=ref_p,
+                ghost_out_path=Path(args.ghost_out),
+                ref_frame_w=canvas_w,
+                floor_y=args.floor_y,
+            )
+        else:
+            print(f"[WARN] --ghost-ref not found: {ref_p}")
 
     meta = {
         "frames": len(normalized),

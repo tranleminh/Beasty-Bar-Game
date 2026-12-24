@@ -334,7 +334,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
                 color: playerColor.badgeText,
                 boxShadow: "1px 1px 0 #000",
               }}
-              className="pointer-events-none absolute -top-1 -left-1 z-20 border-2 px-1 text-[11px] leading-none font-bold tabular-nums sm:px-1.5 sm:text-sm"
+              className="pointer-events-none absolute -top-1 -left-1 z-30 border-2 px-1 text-[11px] leading-none font-bold tabular-nums sm:px-1.5 sm:text-sm"
             >
               {spec.rank}
             </span>
@@ -344,7 +344,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
               <span
                 title={t("ui.timingRecurring")}
                 aria-label={t("ui.timingRecurring")}
-                className="pointer-events-none absolute top-0 right-0 z-20 inline-flex h-4 min-w-[16px] items-center justify-center border border-black bg-amber-300 px-0.5 text-[11px] leading-none font-bold text-black shadow-[1px_1px_0_#000] sm:h-[18px] sm:min-w-[18px] sm:text-xs"
+                className="pointer-events-none absolute top-0 right-0 z-30 inline-flex h-4 min-w-[16px] items-center justify-center border border-black bg-amber-300 px-0.5 text-[11px] leading-none font-bold text-black shadow-[1px_1px_0_#000] sm:h-[18px] sm:min-w-[18px] sm:text-xs"
               >
                 ↻
               </span>
