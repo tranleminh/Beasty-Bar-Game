@@ -477,14 +477,22 @@ export function ThemeProvider({
     [bundle, getSpriteAsset],
   );
 
-  // Preload nhẹ các clip 32-bit đã khai báo để chuyển trạng thái (VD idle -> roar_front) không nháy hình
+  // Preload trước toàn bộ clip 32-bit & VFX của theme vào cache đồng bộ để không chớp hình khi mount/chuyển clip
   useEffect(() => {
     const currentTheme = bundle?.theme;
-    if (
-      !currentTheme ||
-      currentTheme.spriteMode !== "spritesheet" ||
-      !currentTheme.spriteArtRoles?.length
-    ) {
+    if (!currentTheme || currentTheme.spriteMode !== "spritesheet") {
+      return;
+    }
+
+    if (currentTheme.vfx) {
+      for (const vfxMeta of Object.values(currentTheme.vfx)) {
+        if (vfxMeta?.spriteFile) {
+          preloadSpriteImage(`/themes/${currentTheme.id}/${vfxMeta.spriteFile}`);
+        }
+      }
+    }
+
+    if (!currentTheme.spriteArtRoles?.length) {
       return;
     }
 

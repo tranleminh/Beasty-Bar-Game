@@ -231,6 +231,21 @@ button,
   animation: sprite-pop-action 0.45s steps(3, end) infinite;
 }
 
+@keyframes crow-hit-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  14% { transform: translate3d(-5px, 0, 0); }
+  28% { transform: translate3d(5px, 0, 0); }
+  42% { transform: translate3d(-4px, 0, 0); }
+  57% { transform: translate3d(4px, 0, 0); }
+  71% { transform: translate3d(-3px, 0, 0); }
+  85% { transform: translate3d(2px, 0, 0); }
+}
+
+.animate-crow-hit-shake {
+  animation: crow-hit-shake 0.28s linear infinite;
+  will-change: transform;
+}
+
 /* Tạm dừng toàn bộ sprite khi người chơi chuyển app / ẩn tab */
 html.is-tab-hidden .sprite-anim-4,
 html.is-tab-hidden .sprite-anim-2-idle,

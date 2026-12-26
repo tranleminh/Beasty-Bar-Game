@@ -194,17 +194,17 @@ export function ThemeGalleryPage({ onBack }: { onBack?: () => void }) {
                 ← Quay lại
               </button>
             )}
-            {/* Danh sách 4 Hiệu Ứng Pixel (VFX) */}
+            {/* Danh sách Hiệu Ứng Pixel (VFX) */}
             {theme.vfx && (
               <section className="mt-8 pb-8">
                 <h2
                   style={{ color: theme.palette.accent }}
                   className="mb-3 text-3xl"
                 >
-                  4 Hiệu Ứng Pixel — VFX ({VFX_IDS.length})
+                  Hiệu Ứng Pixel — VFX ({VFX_IDS.length})
                 </h2>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                   {VFX_IDS.map((vfxId) => {
                     const meta = theme.vfx?.[vfxId];
                     if (!meta) return null;

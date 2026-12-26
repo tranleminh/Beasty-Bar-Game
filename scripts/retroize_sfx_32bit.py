@@ -29,8 +29,12 @@ Usage:
   python scripts/retroize_sfx_32bit.py --preset arcade_cps2 --apply
   python scripts/retroize_sfx_32bit.py --preset ps1_heavy --apply
 
+  # Build / switch Dau (Rooster crow) previews & apply to rooster_banish.wav
+  python scripts/retroize_sfx_32bit.py --target dau
+  python scripts/retroize_sfx_32bit.py --target dau --preset snes_16bit --apply
+
   # Single-file mode (reusable for other zodiac animals)
-  python scripts/retroize_sfx_32bit.py --input raw.wav --output out.wav --preset arcade_cps2 --variant roar_front
+  python scripts/retroize_sfx_32bit.py --input raw.wav --output out.wav --preset arcade_cps2 --profile crow
 """
 
 from __future__ import annotations
@@ -69,6 +73,10 @@ PRESETS: dict[str, dict[str, Any]] = {
         "reverb_wet": 0.40,
         "quant_mode": "mulaw",
         "quant_bits": 8.5,
+        # High-register crow profile overrides
+        "crow_synth_mix": 0.10,
+        "crow_eq_high_cut_hz": 4800.0,
+        "crow_drive": 1.55,
     },
     "arcade_cps2": {
         "label": "Arcade CPS2 (Capcom QSound)",
@@ -80,6 +88,10 @@ PRESETS: dict[str, dict[str, Any]] = {
         "reverb_wet": 0.36,
         "quant_mode": "ima_adpcm",
         "quant_bits": 9.0,
+        # High-register crow profile overrides
+        "crow_synth_mix": 0.06,
+        "crow_eq_high_cut_hz": 5400.0,
+        "crow_drive": 1.45,
     },
     "ps1_heavy": {
         "label": "PS1 Heavy (Mega Man X4-X6)",
@@ -91,6 +103,10 @@ PRESETS: dict[str, dict[str, Any]] = {
         "reverb_wet": 0.34,
         "quant_mode": "mulaw",
         "quant_bits": 9.5,
+        # High-register crow profile overrides
+        "crow_synth_mix": 0.03,
+        "crow_eq_high_cut_hz": 6000.0,
+        "crow_drive": 1.35,
     },
 }
 
@@ -101,6 +117,9 @@ VARIANTS: dict[str, dict[str, Any]] = {
             REPO_ROOT / "scratch" / "sfx" / "12_roar_front_raw.wav",
         ],
         "base_name": "12_roar_front",
+        "game_name": "12_roar_front",
+        "profile": "roar",
+        "target": "dragon",
         "pitch_semitones": -1.25,
         "max_dry_ms": 1050.0,
         "synth_f0_start": 140.0,
@@ -120,6 +139,9 @@ VARIANTS: dict[str, dict[str, Any]] = {
             REPO_ROOT / "scratch" / "sfx" / "12_roar_rear_raw.wav",
         ],
         "base_name": "12_roar_rear",
+        "game_name": "12_roar_rear",
+        "profile": "roar",
+        "target": "dragon",
         "pitch_semitones": 1.75,
         "max_dry_ms": 950.0,
         "synth_f0_start": 190.0,
@@ -131,6 +153,26 @@ VARIANTS: dict[str, dict[str, Any]] = {
             (270.0, 0.10, 2400.0),
         ],
         "seed": 1202,
+    },
+    "crow": {
+        "raw_candidates": [
+            REPO_ROOT / "scratch" / "sfx" / "raw" / "2_crow_raw.wav",
+            REPO_ROOT / "scratch" / "sfx" / "2_crow_raw.wav",
+        ],
+        "base_name": "2_crow",
+        "game_name": "rooster_banish",
+        "profile": "crow",
+        "target": "dau",
+        "pitch_semitones": 0.0,
+        "max_keep_ms": 1250.0,
+        "target_dry_ms": 1140.0,
+        "delay_taps": [
+            (95.0, 0.36, 4600.0),
+            (195.0, 0.22, 3600.0),
+            (300.0, 0.12, 2700.0),
+            (410.0, 0.06, 2000.0),
+        ],
+        "seed": 2001,
     },
 }
 
@@ -324,6 +366,195 @@ def build_retro_synth_glue(
 
     glue = growl * 0.85 + burst
     # Match RMS scale cleanly to dry_ref so synth_mix behaves intuitively
+    ref_rms = float(np.sqrt(np.mean(dry_ref * dry_ref)))
+    glue_rms = float(np.sqrt(np.mean(glue * glue)))
+    if glue_rms > 1e-9 and ref_rms > 1e-9:
+        glue *= ref_rms / glue_rms
+    return glue
+
+
+def tighten_internal_gaps(
+    x: np.ndarray,
+    sr: int,
+    low_db: float = -26.0,
+    min_gap_ms: float = 70.0,
+    keep_gap_ms: float = 32.0,
+    xfade_ms: float = 12.0,
+) -> tuple[np.ndarray, int]:
+    """Shorten quiet dead-air gaps between rooster syllables with raised-cosine crossfades.
+
+    Preserves every syllable peak and natural pitch/timbre completely untouched.
+    """
+    blk = max(1, int(round(sr * 0.010)))  # 10 ms RMS analysis blocks
+    n_blk = len(x) // blk
+    if n_blk < 10:
+        return x.copy(), 0
+
+    thr = 10.0 ** (low_db / 20.0)
+    rms = np.sqrt(np.mean(x[: n_blk * blk].reshape(n_blk, blk) ** 2, axis=1))
+    is_low = rms < thr
+
+    min_gap_blk = max(1, int(round(min_gap_ms / 10.0)))
+    keep_half = max(1, int(round((keep_gap_ms * 0.5 / 1000.0) * sr)))
+    xfade_n = max(4, int(round((xfade_ms / 1000.0) * sr)))
+
+    # Collect strictly internal low runs (neither touching start nor end)
+    cuts: list[tuple[int, int]] = []
+    i = 0
+    while i < n_blk:
+        if not is_low[i]:
+            i += 1
+            continue
+        j = i
+        while j < n_blk and is_low[j]:
+            j += 1
+        if i > 0 and j < n_blk and (j - i) >= min_gap_blk:
+            s_idx = i * blk + keep_half
+            e_idx = j * blk - keep_half
+            if e_idx > s_idx + xfade_n:
+                cuts.append((s_idx, e_idx))
+        i = j
+
+    if not cuts:
+        return x.copy(), 0
+
+    # Stitch kept segments with smooth raised-cosine overlap crossfade
+    pieces: list[np.ndarray] = []
+    prev_end = 0
+    for s_idx, e_idx in cuts:
+        pieces.append(x[prev_end : s_idx + xfade_n])
+        prev_end = e_idx
+    pieces.append(x[prev_end:])
+
+    out = pieces[0].copy()
+    t = np.linspace(0.0, 1.0, xfade_n, dtype=np.float64)
+    w_out = 0.5 * (1.0 + np.cos(np.pi * t))
+    w_in = 1.0 - w_out
+    for nxt in pieces[1:]:
+        if len(out) >= xfade_n and len(nxt) >= xfade_n:
+            overlap = out[-xfade_n:] * w_out + nxt[:xfade_n] * w_in
+            out = np.concatenate([out[:-xfade_n], overlap, nxt[xfade_n:]])
+        else:
+            out = np.concatenate([out, nxt])
+
+    return out, len(cuts)
+
+
+def wsola_time_compress(
+    x: np.ndarray,
+    sr: int,
+    ratio: float,
+    win_ms: float = 28.0,
+    search_ms: float = 12.0,
+) -> np.ndarray:
+    """Pure-Python pitch-preserving WSOLA time compression (ratio > 1.0 = faster/shorter)."""
+    if ratio <= 1.01 or len(x) < int(sr * 0.08):
+        return x.copy()
+
+    win_n = max(128, int(round(sr * (win_ms / 1000.0))))
+    if win_n % 2 != 0:
+        win_n += 1
+    syn_hop = win_n // 2
+    ana_hop = syn_hop * ratio
+    search_n = max(16, int(round(sr * (search_ms / 1000.0))))
+
+    window = np.hanning(win_n)
+    out_len = max(win_n, int(round(len(x) / ratio)))
+    out = np.zeros(out_len + win_n, dtype=np.float64)
+    norm = np.zeros_like(out)
+
+    # First frame verbatim
+    out[:win_n] += x[:win_n] * window
+    norm[:win_n] += window
+
+    syn_pos = syn_hop
+    frame_idx = 1
+    # Reference tail (expected continuation of previous chosen grain)
+    prev_end = win_n
+    while syn_pos + win_n < out_len + win_n:
+        nom_pos = int(round(frame_idx * ana_hop))
+        if nom_pos + win_n > len(x):
+            break
+
+        # Match overlap region against continuation of previous grain using normalized correlation
+        ref_start = max(0, min(prev_end - syn_hop, len(x) - syn_hop))
+        ref = x[ref_start : ref_start + syn_hop]
+        ref_norm = float(np.sqrt(np.sum(ref * ref)))
+
+        lo = max(0, nom_pos - search_n)
+        hi = min(len(x) - win_n, nom_pos + search_n)
+        best_pos = nom_pos
+        if ref_norm > 1e-6 and hi > lo:
+            best_score = -1e18
+            # Step by 2 samples for speed while remaining phase-accurate at 44.1 kHz
+            for cand in range(lo, hi + 1, 2):
+                seg = x[cand : cand + syn_hop]
+                seg_norm = float(np.sqrt(np.sum(seg * seg)))
+                if seg_norm > 1e-6:
+                    score = float(np.dot(ref, seg)) / (ref_norm * seg_norm)
+                    if score > best_score:
+                        best_score = score
+                        best_pos = cand
+
+        grain = x[best_pos : best_pos + win_n]
+        out[syn_pos : syn_pos + win_n] += grain * window
+        norm[syn_pos : syn_pos + win_n] += window
+        prev_end = best_pos + win_n
+        syn_pos += syn_hop
+        frame_idx += 1
+
+    valid_len = min(out_len, syn_pos + syn_hop)
+    out = out[:valid_len]
+    norm = norm[:valid_len]
+    out = np.where(norm > 1e-4, out / np.maximum(norm, 1e-4), out)
+    return out
+
+
+def build_crow_synth_glue(dry_ref: np.ndarray, sr: int, seed: int) -> np.ndarray:
+    """Subtle high-register retro synth glue for rooster crow (NO bass sawtooth!).
+
+    Layers:
+      - Short 0-45 ms band-passed retro noise transient at beak-open attack.
+      - Soft 25%-duty pulse wave tracking the crow's amplitude envelope in its natural
+        high register (~920 -> 890 Hz, filtered warm at 3.8 kHz) so it glues into bit BGM.
+    """
+    n = len(dry_ref)
+    t = np.arange(n, dtype=np.float64) / sr
+    t_norm = t / max(t[-1], 1e-9)
+    nyq = sr * 0.5
+
+    # Amplitude envelope following the 4 rooster syllables
+    sos_env = signal.butter(2, 28.0 / nyq, btype="lowpass", output="sos")
+    env = np.clip(signal.sosfiltfilt(sos_env, np.abs(dry_ref)), 0.0, None)
+    env_max = float(env.max())
+    if env_max > 1e-9:
+        env /= env_max
+
+    # Gentle high-register 25% duty pulse wave (matches rooster ~873-941 Hz pitch contour)
+    f_curve = 910.0 + 35.0 * np.sin(np.pi * np.clip(t_norm * 1.15, 0.0, 1.0)) - 25.0 * t_norm
+    vib = 1.0 + 0.018 * np.sin(2.0 * np.pi * 24.0 * t)
+    phase = np.cumsum((f_curve * vib) / sr) % 1.0
+    pulse_25 = np.where(phase < 0.25, 1.0, -0.3333)
+    sos_lp = signal.butter(3, 3800.0 / nyq, btype="lowpass", output="sos")
+    pulse_layer = signal.sosfiltfilt(sos_lp, pulse_25) * env
+
+    # Crisp 0-45 ms retro noise burst at mouth-open onset
+    rng = np.random.default_rng(seed)
+    burst_n = min(n, int(round(sr * 0.045)))
+    burst = np.zeros(n, dtype=np.float64)
+    if burst_n > 8:
+        tb = np.linspace(0.0, 1.0, burst_n, dtype=np.float64)
+        noise = rng.standard_normal(burst_n)
+        sos_nb = signal.butter(2, [1200.0 / nyq, 5200.0 / nyq], btype="bandpass", output="sos")
+        noise = signal.sosfilt(sos_nb, noise)
+        noise /= max(float(np.abs(noise).max()), 1e-9)
+        burst_env = (1.0 - tb) ** 2.4
+        fi = min(burst_n, int(round(sr * 0.003)))
+        if fi > 1:
+            burst_env[:fi] *= np.linspace(0.0, 1.0, fi)
+        burst[:burst_n] = noise * burst_env * 0.85
+
+    glue = pulse_layer * 0.80 + burst
     ref_rms = float(np.sqrt(np.mean(dry_ref * dry_ref)))
     glue_rms = float(np.sqrt(np.mean(glue * glue)))
     if glue_rms > 1e-9 and ref_rms > 1e-9:
@@ -559,78 +790,154 @@ def process_sfx(
     trim_db: float = -45.0,
     target_lufs: float = DEFAULT_TARGET_LUFS,
     peak_ceiling_db: float = DEFAULT_PEAK_CEIL_DB,
+    profile_override: str | None = None,
 ) -> tuple[np.ndarray, dict[str, Any]]:
     preset = PRESETS[preset_name]
     var = VARIANTS[variant_name]
+    profile = profile_override or str(var.get("profile", "roar"))
     sr = INTERNAL_SR
     orig_dur_ms = len(raw_mono) / src_sr * 1000.0
 
     # Work internally at 44,100 Hz
     x = resample_to_rate(raw_mono, src_sr, sr)
 
-    # 1. Trim leading silence (-45 dB) + 6 ms fade-in + pitch-shift + cap dry body
+    # Leading trim (-45 dB)
     thr = 10.0 ** (trim_db / 20.0)
     nz = np.where(np.abs(x) >= thr)[0]
     start_idx = int(nz[0]) if len(nz) > 0 else 0
     lead_trim_ms = start_idx / sr * 1000.0
-    dry = x[start_idx:].copy()
+    end_nz = int(nz[-1]) + 1 if len(nz) > 0 else len(x)
+    raw_trimmed_ms = (end_nz - start_idx) / sr * 1000.0
 
-    dry = pitch_shift_by_resample(dry, float(var["pitch_semitones"]))
-    max_dry_n = max(16, int(round(sr * (float(var["max_dry_ms"]) / 1000.0))))
-    if len(dry) > max_dry_n:
-        dry = dry[:max_dry_n]
-
-    fade_in_n = min(len(dry), int(round(sr * 0.006)))
-    if fade_in_n > 1:
-        dry[:fade_in_n] *= np.linspace(0.0, 1.0, fade_in_n, dtype=np.float64)
-
-    dry_dur_ms = len(dry) / sr * 1000.0
-
-    # 2. Smooth closing sweep (last 320 ms): cosine/exp fade + LPF 5,000 Hz -> 1,400 Hz
-    dry_swept = dynamic_lpf_closing_sweep(
-        dry, sr, sweep_ms=DEFAULT_CLOSING_SWEEP_MS, start_hz=5000.0, end_hz=1400.0
-    )
-
-    # 3. Retro Synth Glue Layer + Arcade EQ + Compressor / Soft-Clip
-    synth_mix = float(preset["synth_mix"])
-    glue = build_retro_synth_glue(
-        dry_swept,
-        sr=sr,
-        f0_start=float(var["synth_f0_start"]),
-        f0_end=float(var["synth_f0_end"]),
-        vibrato_hz=float(var["vibrato_hz"]),
-        seed=int(var["seed"]),
-    )
-    blended = dry_swept * (1.0 - synth_mix * 0.45) + glue * synth_mix
-
-    # Mid-range Arcade EQ: cut hard <160 Hz, boost +3 dB @ 2.0 kHz (1.2-3.0 kHz), steep preset LPF
     nyq = sr * 0.5
-    sos_hp = signal.butter(4, 160.0 / nyq, btype="highpass", output="sos")
-    sig = signal.sosfiltfilt(sos_hp, blended)
-    sig = peaking_eq_biquad(sig, sr, fc=2000.0, gain_db=3.0, q=0.9)
-    sos_lp = signal.butter(4, min(float(preset["eq_high_cut_hz"]), nyq * 0.92) / nyq, btype="lowpass", output="sos")
-    sig = signal.sosfiltfilt(sos_lp, sig)
+    tempo_ratio = 1.0
+    gaps_tightened = 0
 
-    # Compressor + Soft-Clip for arcade presence over bit-style BGM
-    sig = arcade_compressor(sig, sr)
-    drive = float(preset["drive"])
-    peak_pre = max(float(np.abs(sig).max()), 1e-9)
-    sig = np.tanh((sig / peak_pre) * drive) / np.tanh(drive)
+    if profile == "crow":
+        dry = x[start_idx:end_nz].copy()
+        max_keep_ms = float(var.get("max_keep_ms", 1250.0))
+        target_dry_ms = float(var.get("target_dry_ms", 1140.0))
 
-    # 4. Append 850 ms reverb/echo pad -> Multi-Tap Arcade Delay -> Lush Reverb (LPF 3.2 kHz)
-    pad_n = int(round(sr * (DEFAULT_TAIL_PAD_MS / 1000.0)))
-    padded = np.concatenate([sig, np.zeros(pad_n, dtype=np.float64)])
-    delayed = apply_multitap_delay(padded, sr, list(var["delay_taps"]))
+        # Preserve full crow verbatim when <= 1.25s; otherwise tighten quiet dips + gentle WSOLA
+        if (len(dry) / sr * 1000.0) > max_keep_ms:
+            # Trim excess trailing decay below -28 dB (keep 25 ms cushion)
+            tail_thr = 10.0 ** (-28.0 / 20.0)
+            nz_t = np.where(np.abs(dry) >= tail_thr)[0]
+            if len(nz_t) > 0:
+                cushion = int(round(sr * 0.025))
+                dry = dry[: min(len(dry), int(nz_t[-1]) + cushion)]
 
-    ir = make_retro_reverb_ir(
-        sr,
-        decay_s=float(preset["reverb_decay_s"]),
-        lpf_hz=3200.0,
-        seed=int(var["seed"]) + 50,
-    )
-    reverb_wet = float(preset["reverb_wet"])
-    wet_tail = signal.fftconvolve(delayed, ir, mode="full")[: len(delayed)]
-    sig_tail = delayed * (1.0 - reverb_wet * 0.38) + wet_tail * reverb_wet
+            # Tighten silent inter-syllable dips without altering pitch/timbre
+            dry, gaps_tightened = tighten_internal_gaps(
+                dry, sr, low_db=-26.0, min_gap_ms=70.0, keep_gap_ms=32.0, xfade_ms=12.0
+            )
+
+            cur_ms = len(dry) / sr * 1000.0
+            if cur_ms > target_dry_ms:
+                # Pitch-preserving time compression (capped at 1.38x so crow stays natural & crisp)
+                tempo_ratio = min(1.38, cur_ms / target_dry_ms)
+                dry = wsola_time_compress(dry, sr, ratio=tempo_ratio)
+
+        # 6 ms fade-in anti-click
+        fade_in_n = min(len(dry), int(round(sr * 0.006)))
+        if fade_in_n > 1:
+            dry[:fade_in_n] *= np.linspace(0.0, 1.0, fade_in_n, dtype=np.float64)
+
+        dry_dur_ms = len(dry) / sr * 1000.0
+
+        # Smooth closing sweep over final 250 ms: LPF 5,500 Hz -> 1,800 Hz + cosine/exp fade
+        dry_swept = dynamic_lpf_closing_sweep(
+            dry, sr, sweep_ms=250.0, start_hz=5500.0, end_hz=1800.0
+        )
+
+        # High-register retro synth glue (NO bass sawtooth!)
+        synth_mix = float(preset["crow_synth_mix"])
+        glue = build_crow_synth_glue(dry_swept, sr=sr, seed=int(var["seed"]))
+        blended = dry_swept * (1.0 - synth_mix * 0.35) + glue * synth_mix
+
+        # Arcade Vocal EQ: HP 300 Hz, +2.5 dB across 1.5-4.0 kHz, steep preset LPF (4.8-6.0 kHz)
+        sos_hp = signal.butter(4, 300.0 / nyq, btype="highpass", output="sos")
+        sig = signal.sosfiltfilt(sos_hp, blended)
+        sig = peaking_eq_biquad(sig, sr, fc=2500.0, gain_db=2.5, q=0.72)
+        sos_lp = signal.butter(
+            4, min(float(preset["crow_eq_high_cut_hz"]), nyq * 0.92) / nyq, btype="lowpass", output="sos"
+        )
+        sig = signal.sosfiltfilt(sos_lp, sig)
+
+        sig = arcade_compressor(sig, sr, threshold_db=-16.0, ratio=3.0)
+        drive = float(preset["crow_drive"])
+        peak_pre = max(float(np.abs(sig).max()), 1e-9)
+        sig = np.tanh((sig / peak_pre) * drive) / np.tanh(drive)
+
+        # Append 750 ms pad -> Multi-Tap Arcade Echo -> Warm PS1/SNES Reverb (decay 0.55s, wet 30%, LPF 3.4 kHz)
+        pad_n = int(round(sr * 0.750))
+        padded = np.concatenate([sig, np.zeros(pad_n, dtype=np.float64)])
+        delayed = apply_multitap_delay(padded, sr, list(var["delay_taps"]))
+
+        ir = make_retro_reverb_ir(sr, decay_s=0.55, lpf_hz=3400.0, seed=int(var["seed"]) + 50)
+        reverb_wet = 0.30
+        wet_tail = signal.fftconvolve(delayed, ir, mode="full")[: len(delayed)]
+        sig_tail = delayed * (1.0 - reverb_wet * 0.38) + wet_tail * reverb_wet
+        end_fade_ms = 100.0
+    else:
+        # Original dragon roar chain (100% preserved)
+        dry = x[start_idx:].copy()
+        dry = pitch_shift_by_resample(dry, float(var["pitch_semitones"]))
+        max_dry_n = max(16, int(round(sr * (float(var["max_dry_ms"]) / 1000.0))))
+        if len(dry) > max_dry_n:
+            dry = dry[:max_dry_n]
+
+        fade_in_n = min(len(dry), int(round(sr * 0.006)))
+        if fade_in_n > 1:
+            dry[:fade_in_n] *= np.linspace(0.0, 1.0, fade_in_n, dtype=np.float64)
+
+        dry_dur_ms = len(dry) / sr * 1000.0
+
+        # 2. Smooth closing sweep (last 320 ms): cosine/exp fade + LPF 5,000 Hz -> 1,400 Hz
+        dry_swept = dynamic_lpf_closing_sweep(
+            dry, sr, sweep_ms=DEFAULT_CLOSING_SWEEP_MS, start_hz=5000.0, end_hz=1400.0
+        )
+
+        # 3. Retro Synth Glue Layer + Arcade EQ + Compressor / Soft-Clip
+        synth_mix = float(preset["synth_mix"])
+        glue = build_retro_synth_glue(
+            dry_swept,
+            sr=sr,
+            f0_start=float(var["synth_f0_start"]),
+            f0_end=float(var["synth_f0_end"]),
+            vibrato_hz=float(var["vibrato_hz"]),
+            seed=int(var["seed"]),
+        )
+        blended = dry_swept * (1.0 - synth_mix * 0.45) + glue * synth_mix
+
+        # Mid-range Arcade EQ: cut hard <160 Hz, boost +3 dB @ 2.0 kHz (1.2-3.0 kHz), steep preset LPF
+        sos_hp = signal.butter(4, 160.0 / nyq, btype="highpass", output="sos")
+        sig = signal.sosfiltfilt(sos_hp, blended)
+        sig = peaking_eq_biquad(sig, sr, fc=2000.0, gain_db=3.0, q=0.9)
+        sos_lp = signal.butter(4, min(float(preset["eq_high_cut_hz"]), nyq * 0.92) / nyq, btype="lowpass", output="sos")
+        sig = signal.sosfiltfilt(sos_lp, sig)
+
+        # Compressor + Soft-Clip for arcade presence over bit-style BGM
+        sig = arcade_compressor(sig, sr)
+        drive = float(preset["drive"])
+        peak_pre = max(float(np.abs(sig).max()), 1e-9)
+        sig = np.tanh((sig / peak_pre) * drive) / np.tanh(drive)
+
+        # 4. Append 850 ms reverb/echo pad -> Multi-Tap Arcade Delay -> Lush Reverb (LPF 3.2 kHz)
+        pad_n = int(round(sr * (DEFAULT_TAIL_PAD_MS / 1000.0)))
+        padded = np.concatenate([sig, np.zeros(pad_n, dtype=np.float64)])
+        delayed = apply_multitap_delay(padded, sr, list(var["delay_taps"]))
+
+        ir = make_retro_reverb_ir(
+            sr,
+            decay_s=float(preset["reverb_decay_s"]),
+            lpf_hz=3200.0,
+            seed=int(var["seed"]) + 50,
+        )
+        reverb_wet = float(preset["reverb_wet"])
+        wet_tail = signal.fftconvolve(delayed, ir, mode="full")[: len(delayed)]
+        sig_tail = delayed * (1.0 - reverb_wet * 0.38) + wet_tail * reverb_wet
+        end_fade_ms = DEFAULT_END_FADE_MS
 
     # 5. True Retro Degradation AFTER Echo/Reverb so the tail carries arcade grit!
     crush_sr = int(preset["crush_sr"])
@@ -645,8 +952,8 @@ def process_sfx(
         sig_q = mulaw_quantize(sig_crushed, bits=bits)
         quant_desc = f"mulaw_{bits}b"
 
-    # Final ultra-soft 120 ms fade-out at exact end -> guaranteed clean 0.0
-    end_fade_n = min(len(sig_q), int(round(sr * (DEFAULT_END_FADE_MS / 1000.0))))
+    # Final ultra-soft fade-out at exact end -> guaranteed clean 0.0
+    end_fade_n = min(len(sig_q), int(round(sr * (end_fade_ms / 1000.0))))
     if end_fade_n > 1:
         tf = np.linspace(0.0, 1.0, end_fade_n, dtype=np.float64)
         fade_curve = 0.5 * (1.0 + np.cos(np.pi * tf))
@@ -669,8 +976,12 @@ def process_sfx(
     return sig_out, {
         "preset": preset_name,
         "variant": variant_name,
+        "profile": profile,
         "orig_dur_ms": round(orig_dur_ms, 1),
         "lead_trim_ms": round(lead_trim_ms, 1),
+        "raw_trimmed_ms": round(raw_trimmed_ms, 1),
+        "gaps_tightened": gaps_tightened,
+        "tempo_ratio": round(tempo_ratio, 3),
         "dry_dur_ms": round(dry_dur_ms, 1),
         "final_dur_ms": round(final_dur_ms, 1),
         "out_sr": sr,
@@ -721,28 +1032,53 @@ def resolve_raw_path(variant_name: str) -> Path:
     raise FileNotFoundError(f"Raw WAV for '{variant_name}' not found. Checked: {searched}")
 
 
-def run_one(in_path: Path, out_path: Path, preset_name: str, variant_name: str) -> dict[str, Any]:
+def run_one(
+    in_path: Path,
+    out_path: Path,
+    preset_name: str,
+    variant_name: str,
+    profile_override: str | None = None,
+) -> dict[str, Any]:
     mono, src_sr, ch, bits = read_wav_mono(in_path)
-    processed, stats = process_sfx(mono, src_sr=src_sr, preset_name=preset_name, variant_name=variant_name)
+    processed, stats = process_sfx(
+        mono,
+        src_sr=src_sr,
+        preset_name=preset_name,
+        variant_name=variant_name,
+        profile_override=profile_override,
+    )
     saved_path = save_output(out_path, processed, int(stats["out_sr"]))
     size_kb = saved_path.stat().st_size / 1024.0
+    extra = (
+        f", tempo={stats['tempo_ratio']:.2f}x, gaps={stats['gaps_tightened']}"
+        if stats["profile"] == "crow"
+        else ""
+    )
     print(
         f"[{preset_name:11s}] {variant_name:10s} | {in_path.name} ({src_sr}Hz {ch}ch {bits}b) -> {saved_path.name} "
-        f"({stats['crush_sr']}Hz ZOH->{stats['out_sr']}Hz, {stats['quant_desc']}, synth={int(stats['synth_mix']*100)}%, {size_kb:.1f} KB) | "
-        f"dry={stats['dry_dur_ms']:.0f}ms -> total={stats['final_dur_ms']:.0f}ms | "
+        f"({stats['crush_sr']}Hz ZOH->{stats['out_sr']}Hz, {stats['quant_desc']}, synth={int(stats['synth_mix']*100)}%{extra}, {size_kb:.1f} KB) | "
+        f"orig={stats['orig_dur_ms']:.0f}ms trim={stats['raw_trimmed_ms']:.0f}ms dry={stats['dry_dur_ms']:.0f}ms -> total={stats['final_dur_ms']:.0f}ms | "
         f"peak={stats['final_peak_db']} dBFS, lufs~={stats['final_lufs']}, end={stats['end_sample']}"
     )
     return stats
 
 
+def select_variants_for_target(target: str) -> list[str]:
+    if target == "all":
+        return list(VARIANTS.keys())
+    return [name for name, cfg in VARIANTS.items() if cfg.get("target") == target]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Arcade 16/32-bit retro SFX converter (SNES / CPS2 / PS1).")
+    parser.add_argument("--target", choices=["dragon", "dau", "all"], default="dragon", help="Character batch target (default: dragon)")
     parser.add_argument("--preset", choices=list(PRESETS.keys()), help="Preset name (snes_16bit, arcade_cps2, ps1_heavy)")
     parser.add_argument("--apply", action="store_true", help="Copy/write the selected preset directly into the game audio folder")
     parser.add_argument("--no-apply", action="store_true", help="Only generate previews without touching the game audio folder")
     parser.add_argument("--input", help="Optional single-file input WAV path")
     parser.add_argument("--output", help="Optional single-file output path (.wav/.ogg/.mp3)")
     parser.add_argument("--variant", choices=list(VARIANTS.keys()), default="roar_front", help="Variant profile for single-file mode")
+    parser.add_argument("--profile", choices=["roar", "crow"], help="Optional DSP profile override for single-file mode")
     args = parser.parse_args()
 
     # Single-file reusable mode
@@ -752,34 +1088,40 @@ def main() -> int:
         if not in_path.is_file():
             print(f"ERROR: Input file not found: {in_path}", file=sys.stderr)
             return 1
-        run_one(in_path, Path(args.output), preset_name=preset_name, variant_name=args.variant)
+        var_name = "crow" if args.profile == "crow" and args.variant == "roar_front" else args.variant
+        run_one(in_path, Path(args.output), preset_name=preset_name, variant_name=var_name, profile_override=args.profile)
         return 0
+
+    selected_variants = select_variants_for_target(args.target)
 
     # Quick switch mode: --preset <name> --apply
     if args.preset and args.apply:
-        print(f"=== Applying preset '{args.preset}' ({PRESETS[args.preset]['label']}) -> {GAME_AUDIO_DIR} ===")
-        for var_name, var in VARIANTS.items():
+        print(f"=== Applying preset '{args.preset}' ({PRESETS[args.preset]['label']}) for target='{args.target}' -> {GAME_AUDIO_DIR} ===")
+        for var_name in selected_variants:
+            var = VARIANTS[var_name]
             raw_path = resolve_raw_path(var_name)
-            out_path = GAME_AUDIO_DIR / f"{var['base_name']}.wav"
+            out_path = GAME_AUDIO_DIR / f"{var.get('game_name', var['base_name'])}.wav"
             run_one(raw_path, out_path, preset_name=args.preset, variant_name=var_name)
         return 0
 
-    # Default / preview batch mode: generate all 6 previews + apply arcade_cps2 unless --no-apply
+    # Default / preview batch mode: generate previews + apply arcade_cps2 unless --no-apply
     selected_presets = [args.preset] if args.preset else list(PRESETS.keys())
-    print(f"=== Generating previews -> {PREVIEW_DIR} ===")
+    print(f"=== Generating previews for target='{args.target}' -> {PREVIEW_DIR} ===")
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     for preset_name in selected_presets:
-        for var_name, var in VARIANTS.items():
+        for var_name in selected_variants:
+            var = VARIANTS[var_name]
             raw_path = resolve_raw_path(var_name)
             preview_path = PREVIEW_DIR / f"{var['base_name']}_{preset_name}.wav"
             run_one(raw_path, preview_path, preset_name=preset_name, variant_name=var_name)
 
     if not args.no_apply:
         default_apply = args.preset or "arcade_cps2"
-        print(f"\n=== Applying default preset '{default_apply}' -> {GAME_AUDIO_DIR} ===")
-        for var_name, var in VARIANTS.items():
+        print(f"\n=== Applying default preset '{default_apply}' for target='{args.target}' -> {GAME_AUDIO_DIR} ===")
+        for var_name in selected_variants:
+            var = VARIANTS[var_name]
             src_preview = PREVIEW_DIR / f"{var['base_name']}_{default_apply}.wav"
-            dst_game = GAME_AUDIO_DIR / f"{var['base_name']}.wav"
+            dst_game = GAME_AUDIO_DIR / f"{var.get('game_name', var['base_name'])}.wav"
             dst_game.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src_preview, dst_game)
             print(f"  Copied {src_preview.name} -> {dst_game} ({dst_game.stat().st_size / 1024.0:.1f} KB)")

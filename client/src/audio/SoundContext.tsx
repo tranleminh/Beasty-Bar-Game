@@ -38,7 +38,7 @@ const SFX_VOLUME: Record<SfxId, number> = {
   impact: 0.38,
   jump: 0.3,
   firecracker: 0.3,
-  rooster_banish: 0.26,
+  rooster_banish: 0.46,
   kick_thunder: 0.34,
   enter_gate: 0.3,
   victory: 0.36,

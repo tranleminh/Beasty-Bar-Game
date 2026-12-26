@@ -121,7 +121,7 @@ const QueueSlotCard = memo(function QueueSlotCard({
   debugMode?: boolean;
   onInspectZone?: (zone: InspectableZone) => void;
 }) {
-  const { theme, t, getRoleText, getSpriteAsset } = useTheme();
+  const { theme, t, getRoleText, getSpriteAsset, resolveSpriteClip } = useTheme();
   const holdTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -352,8 +352,72 @@ const QueueSlotCard = memo(function QueueSlotCard({
           </>
         )}
 
+        {/* Lớp VFX sóng âm `crow_hit` bám đúng khung `frameWidth × frameHeight` của clip hiện tại (idle vs flee) & lật theo `flipX` */}
+        {vfxId === "crow_hit" && (() => {
+          const requestedClip: SpriteAnimClip =
+            clip ??
+            (isActing || isSelectedTarget || isMimicSource ? "skill" : "idle");
+          const resolvedClip = resolveSpriteClip(
+            card.roleId,
+            card.ownerId,
+            requestedClip,
+          );
+          const is32Bit =
+            resolvedClip.variant === "portrait-32bit" &&
+            resolvedClip.resolvedClip !== null;
+          const renderW = is32Bit
+            ? Math.round(
+                (spriteSize * resolvedClip.frameWidth) /
+                  resolvedClip.baseFrameWidth,
+              )
+            : spriteSize;
+          const renderH = is32Bit
+            ? Math.round(
+                (spriteSize * resolvedClip.frameHeight) /
+                  resolvedClip.baseFrameWidth,
+              )
+            : spriteSize;
+
+          const animalMeta = theme?.animals[card.roleId];
+          const isFleePose =
+            clip === "flee" ||
+            resolvedClip.resolvedClip === "flee" ||
+            isBanishing;
+          const anchor =
+            isFleePose && animalMeta?.fleeHeadAnchor
+              ? animalMeta.fleeHeadAnchor
+              : animalMeta?.headAnchor;
+          const baseX = anchor?.xPct ?? 50;
+          const baseY = anchor?.yPct ?? 22;
+          const effectiveFlip =
+            Boolean(stageReversed !== cardFlipX) !==
+            Boolean(is32Bit && resolvedClip.flipX);
+          const effectiveXPct = effectiveFlip ? 100 - baseX : baseX;
+
+          return (
+            <div
+              style={{ width: renderW, height: renderH }}
+              className="pointer-events-none absolute bottom-0 left-1/2 z-0 -translate-x-1/2 overflow-visible"
+            >
+              <div
+                style={{ left: `${effectiveXPct}%`, top: `${baseY}%` }}
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+              >
+                <VfxSprite
+                  vfxId={vfxId}
+                  size={Math.max(40, Math.round(spriteSize * 0.56))}
+                  playbackSpeed={speed}
+                  bare
+                />
+              </div>
+            </div>
+          );
+        })()}
+
         <div
-          className={`relative flex items-end justify-center ${
+          className={`relative z-10 flex items-end justify-center ${
+            vfxId === "crow_hit" ? "animate-crow-hit-shake" : ""
+          } ${
             !isFrameless32Bit
               ? isEnteringGate
                 ? "ring-2 ring-yellow-200 shadow-[0_0_12px_rgba(254,240,138,0.75)]"
@@ -413,13 +477,20 @@ const QueueSlotCard = memo(function QueueSlotCard({
           )}
         </div>
 
-        {/* Lớp phủ VFX pixel art (pháo nổ / bụi sét / dấu X chặn / mặt nạ) */}
-        {vfxId && (
-          <div className="pointer-events-none absolute inset-0 z-30 flex items-end justify-center pb-1">
+        {/* Lớp phủ VFX pixel art phía trước (pháo nổ / bụi sét / dấu X chặn / mặt nạ) */}
+        {vfxId && vfxId !== "crow_hit" && (
+          <div
+            className={`pointer-events-none absolute inset-0 z-30 flex justify-center ${
+              theme?.vfx?.[vfxId]?.centered
+                ? "items-center"
+                : "items-end pb-1"
+            }`}
+          >
             <VfxSprite
               vfxId={vfxId}
               size={spriteSize}
               intervalMs={speed === 1 ? 160 : Math.round(115 / speed)}
+              playbackSpeed={speed}
               bare
             />
           </div>

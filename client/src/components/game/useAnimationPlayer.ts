@@ -1733,16 +1733,36 @@ export function useAnimationPlayer({
 
             case "BANISH": {
               const actor = findCardInQueue(working, event.actorCardId);
+              const isCrow = event.style === "crow";
               const vfxType: VfxId =
-                event.style === "firecracker" ? "firecracker" : "dust_spark";
+                event.style === "firecracker"
+                  ? "firecracker"
+                  : isCrow
+                    ? "crow_hit"
+                    : "dust_spark";
               const targetVfx: Record<string, VfxId> = {};
               event.targetCardIds.forEach((id) => {
                 targetVfx[id] = vfxType;
               });
 
+              const actorClip: SpriteAnimClip | undefined = isCrow
+                ? "crow"
+                : event.style === "apex_scare"
+                  ? "roar_front"
+                  : undefined;
+              const actorReplayNonce = actorClip ? nextReplayNonce() : 0;
+              const actorClipStart = Date.now();
+              const actorClipMeta =
+                actor && actorClip
+                  ? themeRef.current?.animals[actor.roleId]?.clips?.[actorClip]
+                  : undefined;
+              const hasCrowClip = isCrow && Boolean(actorClipMeta);
+
+              // Chỉ phát ngay tại t=0 cho firecracker/impact, hoặc fallback khi theme (VD placeholder)
+              // chưa có clip `crow` 32-bit. Với Dậu có clip `crow`, âm gáy nổ theo cue point step index 2!
               if (event.style === "firecracker") sfx("firecracker");
-              else if (event.style === "crow") sfx("rooster_banish");
-              else sfx("impact");
+              else if (isCrow && !hasCrowClip) sfx("rooster_banish");
+              else if (!isCrow) sfx("impact");
 
               const banishedTargets =
                 event.targetCardIds.length > 0
@@ -1757,12 +1777,59 @@ export function useAnimationPlayer({
                       .join(", ")
                   : unitName;
 
-              const actorClip: SpriteAnimClip | undefined =
-                event.style === "crow"
-                  ? "crow"
-                  : event.style === "apex_scare"
-                    ? "roar_front"
-                    : undefined;
+              const actorClipHoldMs = isCrow
+                ? scaleClipMs(
+                    Math.round(
+                      (Math.max(1, (actorClipMeta?.frames ?? 12) - 1) /
+                        Math.max(1, actorClipMeta?.fps ?? 10)) *
+                        1000,
+                    ),
+                  )
+                : 0;
+              const banishBanner = tr("events.banishCard", {
+                actor: getCardDisplayName(actor, roleText, unitName),
+                target: banishedTargets,
+                count: event.targetCardIds.length,
+                abilityName: actor ? roleText(actor.roleId).abilityName : "",
+              });
+
+              // Riêng chiêu gáy của Dậu (`crow`):
+              //   - Step index 2 (f02, mở mỏ vung cánh chữ V, t=+200ms @ 10fps): phát `rooster_banish` 32-bit (chống lặp).
+              //   - Step index 3 (f03, t=+300ms @ 10fps): bật VFX `crow_hit` 2 đợt + rung lắc mục tiêu trước khi `flee`!
+              if (isCrow) {
+                setAnimFx({
+                  ...EMPTY_ANIM_FX,
+                  activeEventType: "BANISH",
+                  actingCardIds: [event.actorCardId],
+                  cardClips: { [event.actorCardId]: "crow" },
+                  cardReplayNonce: { [event.actorCardId]: actorReplayNonce },
+                  bannerText: banishBanner,
+                });
+                const crowFps = Math.max(1, actorClipMeta?.fps ?? 10);
+                const crowSfxCueMs = scaleClipMs(Math.round((2 / crowFps) * 1000));
+                const crowWave1Ms = scaleClipMs(Math.round((3 / crowFps) * 1000));
+                let crowSfxFired = !hasCrowClip;
+
+                await rawWait(crowSfxCueMs);
+                if (isCancelled()) return;
+
+                if (!crowSfxFired) {
+                  crowSfxFired = true;
+                  sfx("rooster_banish");
+                }
+
+                await rawWait(Math.max(0, crowWave1Ms - crowSfxCueMs));
+                if (isCancelled()) return;
+
+                // Bật VFX `crow_hit` (2 đợt @ 11fps ≈ 545ms) + rung ngang mục tiêu
+                setAnimFx((prev) => ({
+                  ...prev,
+                  cardVfx: targetVfx,
+                }));
+                const crowHitPreFleeMs = scaleClipMs(280); // Giữ trúng đòn tới sát đợt sóng 2
+                await rawWait(crowHitPreFleeMs);
+                if (isCancelled()) return;
+              }
 
               const okFlee = await fleeCardsToSpawnBox(
                 [...event.targetCardIds],
@@ -1771,24 +1838,31 @@ export function useAnimationPlayer({
                     ? {
                         actorId: event.actorCardId,
                         clip: actorClip,
-                        replayNonce: nextReplayNonce(),
+                        replayNonce: actorReplayNonce,
                       }
                     : undefined,
                   activeEventType: "BANISH",
                   vfxById: targetVfx,
                   screenShake:
                     event.style === "firecracker" || event.style === "chase",
-                  bannerText: tr("events.banishCard", {
-                    actor: getCardDisplayName(actor, roleText, unitName),
-                    target: banishedTargets,
-                    count: event.targetCardIds.length,
-                    abilityName: actor ? roleText(actor.roleId).abilityName : "",
-                  }),
+                  bannerText: banishBanner,
                 },
               );
               if (!okFlee) return;
 
+              // Giữ nguyên queueIndex (chưa xóa target đã mờ hẳn) để `crow` phát trọn 12 bước
+              // mà không bị cắt sớm hoặc bị remount replay từ frame 0!
+              if (actorClipHoldMs > 0) {
+                const elapsed = Date.now() - actorClipStart;
+                if (elapsed < actorClipHoldMs) {
+                  await rawWait(actorClipHoldMs - elapsed);
+                  if (isCancelled()) return;
+                }
+              }
+
               const removedSet = new Set(event.targetCardIds);
+              const oldIdxMap = new Map<string, number>();
+              working.queue.forEach((c, idx) => oldIdxMap.set(c.id, idx));
               working.banishedZone.push(
                 ...working.queue.filter((c) => removedSet.has(c.id)),
               );
@@ -1796,9 +1870,52 @@ export function useAnimationPlayer({
                 (c) => !removedSet.has(c.id),
               );
 
-              setAnimFx(EMPTY_ANIM_FX);
+              // Cho mọi linh thú đứng sau chỗ trống (newIdx < oldIdx) phát clip `move` dồn lên
+              const slideClips: Record<string, SpriteAnimClip> = {};
+              const preMotion: Record<string, CardChoreography> = {};
+              const targetMotion: Record<string, CardChoreography> = {};
+              const slideMs = scaleMs(340);
+              let anySlide = false;
+              working.queue.forEach((c, newIdx) => {
+                const oldIdx = oldIdxMap.get(c.id) ?? newIdx;
+                if (newIdx < oldIdx) {
+                  anySlide = true;
+                  slideClips[c.id] = "move";
+                  preMotion[c.id] = {
+                    slotShift: -(oldIdx - newIdx),
+                    opacity: 1,
+                    instant: true,
+                  };
+                  targetMotion[c.id] = {
+                    slotShift: 0,
+                    opacity: 1,
+                    durationMs: slideMs,
+                    ease: "easeOut",
+                  };
+                }
+              });
+
               setDisplayState(cloneState(working));
-              await wait(240);
+              if (anySlide) {
+                setAnimFx({
+                  ...EMPTY_ANIM_FX,
+                  cardClips: slideClips,
+                  cardMotion: preMotion,
+                });
+                await rawWait(36);
+                if (isCancelled()) return;
+                setAnimFx((prev) => ({
+                  ...prev,
+                  cardMotion: targetMotion,
+                }));
+                await rawWait(slideMs);
+                if (isCancelled()) return;
+                setAnimFx(EMPTY_ANIM_FX);
+                await wait(120);
+              } else {
+                setAnimFx(EMPTY_ANIM_FX);
+                await wait(240);
+              }
               break;
             }
 

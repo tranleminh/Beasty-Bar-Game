@@ -32,6 +32,8 @@
       "shortLabel": "THÌN",
       "abilitySummary": "Đuổi hết Khỉ rồi bay lên đầu hàng; gặp Rồng khác sẽ tự rút lui.",
       "color": "#f59e0b",
+      "headAnchor": { "xPct": 59, "yPct": 20 },
+      "fleeHeadAnchor": { "xPct": 79, "yPct": 23 },
       "spriteFile": "sprites/12_apex.png",
       "spriteVariant": "portrait-32bit",
       "frameWidth": 180,
@@ -150,6 +152,8 @@
       "shortLabel": "DẬU",
       "abilitySummary": "Gáy vang trời đuổi thẳng 1 con bất kỳ trong hàng xuống Hạ Giới.",
       "color": "#e11d48",
+      "headAnchor": { "xPct": 54, "yPct": 42 },
+      "fleeHeadAnchor": { "xPct": 70, "yPct": 44 },
       "spriteFile": "sprites/02_banisher.png",
       "spriteVariant": "portrait-32bit",
       "frameWidth": 180,
@@ -178,6 +182,14 @@
           "fps": 9,
           "loop": true,
           "frameWidth": 280,
+          "frameHeight": 240
+        },
+        "crow": {
+          "file": "crow.webp",
+          "frames": 12,
+          "fps": 10,
+          "loop": false,
+          "frameWidth": 240,
           "frameHeight": 240
         }
       }
@@ -237,6 +249,17 @@
       "description": "Bay sang khi Mão (Mèo) mượn chiêu của con giáp khác.",
       "color": "#38bdf8",
       "spriteFile": "vfx/vfx_mask.png"
+    },
+    "crow_hit": {
+      "name": "Sóng Âm Gà Gáy",
+      "description": "2 đợt sóng âm vàng đồng tâm rung chấn mục tiêu khi trúng chiêu Dậu (Gà).",
+      "color": "#facc15",
+      "spriteFile": "vfx/crow_hit.webp",
+      "frames": 3,
+      "frameWidth": 230,
+      "frameHeight": 192,
+      "fps": 11,
+      "centered": true
     }
   },
   "boardAssets": {
@@ -269,7 +292,7 @@
       },
       "rooster_banish": {
         "name": "Gà Gáy / Đuổi",
-        "description": "Tiếng Dậu (Gà) gáy vang đuổi đối thủ.",
+        "description": "Tiếng Dậu (Gà) gáy vang chuẩn 32-bit arcade CPS2 (14kHz ZOH, IMA-ADPCM).",
         "file": "audio/rooster_banish.wav"
       },
       "kick_thunder": {

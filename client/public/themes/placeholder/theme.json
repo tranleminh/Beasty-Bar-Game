@@ -134,6 +134,14 @@
       "name": "VFX: Mimic",
       "description": "Hiệu ứng sao chép năng lực.",
       "color": "#06b6d4"
+    },
+    "crow_hit": {
+      "name": "VFX: Soundwave Hit",
+      "description": "Hiệu ứng sóng âm trúng mục tiêu.",
+      "color": "#facc15",
+      "frames": 3,
+      "fps": 11,
+      "centered": true
     }
   },
   "boardAssets": {},

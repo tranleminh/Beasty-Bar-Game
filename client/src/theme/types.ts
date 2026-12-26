@@ -8,6 +8,7 @@ export const VFX_IDS = [
   "dust_spark",
   "blocked",
   "mask",
+  "crow_hit",
 ] as const;
 export type VfxId = (typeof VFX_IDS)[number];
 
@@ -114,11 +115,22 @@ export interface ResolvedSpriteAsset {
   scaleAdjust: number;
 }
 
+export interface AnimalHeadAnchor {
+  /** Tọa độ ngang tâm đầu theo % khung slot (mặc định 50) */
+  xPct?: number;
+  /** Tọa độ dọc tâm đầu theo % khung slot (mặc định 22) */
+  yPct?: number;
+}
+
 export interface AnimalThemeMeta {
   name: string;
   shortLabel: string;
   abilitySummary: string;
   color: string;
+  /** Neo tọa độ tâm đầu khi đứng yên (`idle`, hướng gốc quay PHẢI) */
+  headAnchor?: AnimalHeadAnchor;
+  /** Neo tọa độ tâm đầu khi chạy trốn (`flee`, hướng gốc quay PHẢI) */
+  fleeHeadAnchor?: AnimalHeadAnchor;
   /** Spritesheet 4 frame dùng trên hàng chờ */
   spriteFile?: string;
   /** Chân dung cận mặt riêng cho HandCard & Modal (VD: "avatars/12_apex.webp", tối đa 160x160px) */
@@ -151,6 +163,15 @@ export interface VfxThemeMeta {
   description: string;
   color: string;
   spriteFile?: string;
+  /** Số frame ngang trong spritesheet VFX (mặc định 4 cho VFX legacy) */
+  frames?: number;
+  /** Kích thước khung gốc 1 frame (để giữ nguyên tỷ lệ chữ nhật, không ép vuông) */
+  frameWidth?: number;
+  frameHeight?: number;
+  /** FPS mặc định khi phát vòng lặp */
+  fps?: number;
+  /** true = phủ chính giữa thân/đầu mục tiêu thay vì neo đáy chân */
+  centered?: boolean;
 }
 
 export interface RoleDisplayText {
